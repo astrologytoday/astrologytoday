@@ -1726,15 +1726,17 @@ export default function HomePage({
               onMouseDown={startDragTransform("magazine", magazineDebug)}
             >
               <a
-                href="/astrological-report-sample.pdf"
+                href="#site-bottom"
                 className="home-mock-magazine-link"
-                aria-label="Open the sample astrological report in a new tab"
-                target="_blank"
-                rel="noreferrer"
+                aria-label="Scroll to bottom of page"
+                onClick={(event) => {
+                  event.preventDefault();
+                  scrollToPageBottom();
+                }}
               >
                 <img
-                  src="/astrological-report-sample-cover.png"
-                  alt="Cover of the sample astrological report"
+                  src="/october-2026-issue.png"
+                  alt="October 2026 Astrological Report cover"
                   className="home-mock-magazine-image"
                 />
               </a>
