@@ -209,15 +209,16 @@ const navLinksPrimary: NavLink[] = [
 
 const homeMarqueeItems = [
   "♅ ⋅ URANUS ENTERS GEMINI 04/26 ⋅ ♅",
-  "☉ ⋅ LIBRA SUN ⋅ 09/23 - 10/23 ⋅ LIBRA SUN ⋅ ☉",
-  "☽ ⋅ VIRGO MOON ⋅ 10/07 - 10/08 ⋅ VIRGO MOON ⋅ ☽",
-  "☿ ⋅ SCORPIO MERCURY ⋅ 09/30 - 12/05 ⋅ SCORPIO MERCURY ⋅ ☿",
-  "☽ ⋅ LIBRA NEW MOON ⋅ 10/09 - 10/10 ⋅ LIBRA NEW MOON ⋅ ☽",
+  "☉ ⋅ SAGITTARIUS SUN ⋅ 11/22 - 12/21 ⋅ SAGITTARIUS SUN ⋅ ☉",
+  "☽ ⋅ SAGITTARIUS NEW MOON ⋅ 12/07 - 12/09 ⋅ SAGITTARIUS NEW MOON ⋅ ☽",
+  "☿ ⋅ SAGITTARIUS MERCURY ⋅ 12/06 - 12/24 ⋅ SAGITTARIUS MERCURY ⋅ ☿",
+  "☽ ⋅ CAPRICORN MOON ⋅ 12/10 - 12/11 ⋅ CAPRICORN MOON ⋅ ☽",
   "♃ ⋅ JUPITER ENTERS LEO 06/30 ⋅ ♃",
-  "☽ ⋅ SCORPIO MOON ⋅ 10/11- 10/13 ⋅ SCORPIO MOON ⋅ ☽",
-  "♂ ⋅ LEO MARS ⋅ 09/28 - 11/24 ⋅ LEO MARS ⋅ ♂",
-  "☽ ⋅ SAGITTARIUS MOON ⋅ 10/14 - 10/15 ⋅ SAGITTARIUS MOON ⋅ ☽",
-  "♀ ⋅ SCORPIO VENUS ⋅ 09/10 - 01/07 ⋅ SCORPIO VENUS ⋅ ♀",
+  "☽ ⋅ AQUARIUS MOON ⋅ 12/12- 12/14 ⋅ AQUARIUS MOON ⋅ ☽",
+  "♂ ⋅ VIRGO MARS ⋅ 12/06 - 07/14 ⋅ VIRGO MARS ⋅ ♂",
+  "☽ ⋅ PISCES MOON ⋅ 12/15 - 12/16 ⋅ PISCES MOON ⋅ ☽",
+  "♀ ⋅ SCORPIO VENUS ⋅ 12/06 - 01/06 ⋅ SCORPIO VENUS ⋅ ♀",
+  "♄ ⋅ SATURN ENTERS ARIES 05/25 ⋅ ♄",
 ];
 
 const weeklyCards = [
