@@ -19,6 +19,7 @@ export type AstrologyPlacement = {
   sign: AstrologySignName;
   degree: number;
   longitude: number;
+  retrograde: boolean;
 };
 
 export type AstrologyHousePlanetKey =
