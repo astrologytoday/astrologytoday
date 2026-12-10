@@ -9080,6 +9080,18 @@ select {
   pointer-events: none;
 }
 
+.chart-cell-retrograde-marker {
+  position: absolute;
+  right: 10px;
+  bottom: 7px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1;
+  color: currentColor;
+  opacity: 0.78;
+  pointer-events: none;
+}
+
 .chart-cell-empty {
   min-width: 112px;
   height: 88px;
