@@ -6048,7 +6048,11 @@ export default function LoveComputerPage() {
                               </span>
                             ) : null}
                             {hasRetrograde ? (
-                              <span className="chart-cell-retrograde-marker" aria-label="Retrograde">
+                              <span
+                                className={`chart-cell-retrograde-marker${hasSamePlanetStar ? " chart-cell-retrograde-marker-shifted" : ""}`}
+                                aria-label="Retrograde"
+                                style={{ color: style.text }}
+                              >
                                 R
                               </span>
                             ) : null}
