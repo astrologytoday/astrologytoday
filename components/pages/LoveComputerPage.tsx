@@ -5229,6 +5229,7 @@ export default function LoveComputerPage() {
         ...existing,
         sex,
         placements: { ...placements },
+        retrogrades: { ...(target === "a" ? retrogradesA : retrogradesB) },
         houses: nextHouses,
         birthDetails: birthDetails ? { ...birthDetails } : existing.birthDetails,
         updatedAt: now,
@@ -5245,7 +5246,14 @@ export default function LoveComputerPage() {
       return true;
     }
 
-    const record = createSavedChartRecord(name, sex, placements, nextHouses, birthDetails);
+    const record = createSavedChartRecord(
+      name,
+      sex,
+      placements,
+      target === "a" ? retrogradesA : retrogradesB,
+      nextHouses,
+      birthDetails
+    );
     persistSavedCharts([record, ...savedCharts]);
     if (target === "a") {
       setLoadedChartIdA(record.id);
