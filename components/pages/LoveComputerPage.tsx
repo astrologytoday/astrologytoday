@@ -59,6 +59,7 @@ type GridViewMode = "couple" | "partner-a" | "partner-b";
 
 type ChartBody = Planet | "♇" | "⚷" | "⚸";
 type PlacementMap = Partial<Record<ChartBody, Sign | "">>;
+type RetrogradeMap = Partial<Record<ChartBody, boolean>>;
 
 type GridCell = {
   aPlanet: Planet;
@@ -212,6 +213,7 @@ type SavedChartRecord = {
   profileName: string;
   sex: Sex;
   placements: PlacementMap;
+  retrogrades: RetrogradeMap;
   houses: HouseAssignment[];
   birthDetails: BirthDetails | null;
   createdAt: string;
@@ -3654,6 +3656,7 @@ function createSavedChartRecord(
   name: string,
   sex: Sex,
   placements: PlacementMap,
+  retrogrades: RetrogradeMap,
   houses: HouseAssignment[],
   birthDetails: BirthDetails | null
 ): SavedChartRecord {
@@ -3670,6 +3673,7 @@ function createSavedChartRecord(
     profileName: name.trim() || "Unnamed Chart",
     sex,
     placements: { ...placements },
+    retrogrades: { ...retrogrades },
     houses: cloneHouseAssignments(houses),
     birthDetails: birthDetails ? { ...birthDetails } : null,
     createdAt: now,
@@ -3747,6 +3751,7 @@ function normalizeSavedChartRecords(records: Array<Partial<SavedChartRecord>>): 
     profileName: record.profileName?.trim() || "Unnamed Chart",
     sex: (record.sex === "female" || record.sex === "intersex" ? record.sex : "male") as Sex,
     placements: { ...createEmptyPlacementMap(), ...(record.placements ?? {}) },
+    retrogrades: { ...(record.retrogrades ?? {}) },
     houses: normalizeHouseAssignments(record.houses),
     birthDetails: normalizeBirthDetails(record.birthDetails),
     createdAt: record.createdAt ?? new Date().toISOString(),
@@ -4145,6 +4150,7 @@ export default function LoveComputerPage() {
   const [reportSkin, setReportSkin] = useState<"classic" | "teal">("classic");
   const [personAName, setPersonAName] = useState("Person A");
   const [personA, setPersonA] = useState<PlacementMap>(DEFAULT_A);
+  const [retrogradesA, setRetrogradesA] = useState<RetrogradeMap>({});
   const [personASex, setPersonASex] = useState<Sex>("male");
   const [birthDetailsA, setBirthDetailsA] = useState<BirthDetails>(() => createDefaultBirthDetails());
   const [calculationStatusA, setCalculationStatusA] = useState<CalculationStatus>({
@@ -4153,6 +4159,7 @@ export default function LoveComputerPage() {
   });
   const [personBName, setPersonBName] = useState("Person B");
   const [personB, setPersonB] = useState<PlacementMap>(DEFAULT_B);
+  const [retrogradesB, setRetrogradesB] = useState<RetrogradeMap>({});
   const [personBSex, setPersonBSex] = useState<Sex>("female");
   const [birthDetailsB, setBirthDetailsB] = useState<BirthDetails>(() => createDefaultBirthDetails());
   const [calculationStatusB, setCalculationStatusB] = useState<CalculationStatus>({
@@ -4971,6 +4978,8 @@ export default function LoveComputerPage() {
       const result = await parseAstroSeekSynastryFile(file, synastryOverridesA, synastryOverridesB);
       setPersonA({ ...createEmptyPlacementMap(), ...result.personA });
       setPersonB({ ...createEmptyPlacementMap(), ...result.personB });
+      setRetrogradesA({});
+      setRetrogradesB({});
       setImportWarnings(result.warnings);
       setImportStatus(
         result.warnings.length > 0
@@ -5077,6 +5086,8 @@ export default function LoveComputerPage() {
       const result = parseAstroSeekTextExport(textImportValue);
       setPersonA({ ...createEmptyPlacementMap(), ...result.personA });
       setPersonB({ ...createEmptyPlacementMap(), ...result.personB });
+      setRetrogradesA({});
+      setRetrogradesB({});
       setImportWarnings(result.warnings);
       setImportStatus(
         result.warnings.length > 0
@@ -5105,6 +5116,7 @@ export default function LoveComputerPage() {
       profileName: string;
       sex: Sex;
       placements: PlacementMap;
+      retrogrades: RetrogradeMap;
       houses: HouseAssignment[];
       birthDetails: BirthDetails | null;
     }
@@ -5115,22 +5127,25 @@ export default function LoveComputerPage() {
 
     const existing = savedCharts[existingIndex];
     const nextPlacements = { ...updates.placements };
+    const nextRetrogrades = { ...updates.retrogrades };
     const nextHouses = cloneHouseAssignments(updates.houses);
     const nextBirthDetails = updates.birthDetails ? { ...updates.birthDetails } : null;
     const nextProfileName = updates.profileName.trim() || existing.profileName;
     const placementsChanged = JSON.stringify(existing.placements) !== JSON.stringify(nextPlacements);
+    const retrogradesChanged = JSON.stringify(existing.retrogrades ?? {}) !== JSON.stringify(nextRetrogrades);
     const housesChanged = JSON.stringify(existing.houses) !== JSON.stringify(nextHouses);
     const birthDetailsChanged = JSON.stringify(existing.birthDetails ?? null) !== JSON.stringify(nextBirthDetails);
     const nameChanged = existing.profileName !== nextProfileName;
     const sexChanged = existing.sex !== updates.sex;
 
-    if (!placementsChanged && !housesChanged && !birthDetailsChanged && !nameChanged && !sexChanged) return;
+    if (!placementsChanged && !retrogradesChanged && !housesChanged && !birthDetailsChanged && !nameChanged && !sexChanged) return;
 
     const updatedRecord: SavedChartRecord = {
       ...existing,
       profileName: nextProfileName,
       sex: updates.sex,
       placements: nextPlacements,
+      retrogrades: nextRetrogrades,
       houses: nextHouses,
       birthDetails: nextBirthDetails,
       updatedAt: new Date().toISOString(),
@@ -5146,6 +5161,7 @@ export default function LoveComputerPage() {
     name: string,
     sex: Sex,
     placements: PlacementMap,
+    retrogrades: RetrogradeMap,
     houses: HouseAssignment[],
     birthDetails: BirthDetails | null
   ) => {
@@ -5167,7 +5183,7 @@ export default function LoveComputerPage() {
       return;
     }
 
-    const record = createSavedChartRecord(name, sex, placements, houses, birthDetails);
+    const record = createSavedChartRecord(name, sex, placements, retrogrades, houses, birthDetails);
     const next = [record, ...savedCharts];
     persistSavedCharts(next);
     if (target === "a") {
@@ -5254,6 +5270,7 @@ export default function LoveComputerPage() {
       setPersonAName(record.profileName);
       setPersonASex(record.sex);
       setPersonA({ ...record.placements });
+      setRetrogradesA({ ...(record.retrogrades ?? {}) });
       setHouseAssignmentsA(normalizeHouseAssignments(record.houses));
       setBirthDetailsA(record.birthDetails ? { ...record.birthDetails } : createDefaultBirthDetails());
       setCalculationStatusA({ kind: "idle", message: "" });
@@ -5262,6 +5279,7 @@ export default function LoveComputerPage() {
       setPersonBName(record.profileName);
       setPersonBSex(record.sex);
       setPersonB({ ...record.placements });
+      setRetrogradesB({ ...(record.retrogrades ?? {}) });
       setHouseAssignmentsB(normalizeHouseAssignments(record.houses));
       setBirthDetailsB(record.birthDetails ? { ...record.birthDetails } : createDefaultBirthDetails());
       setCalculationStatusB({ kind: "idle", message: "" });
@@ -5361,6 +5379,22 @@ export default function LoveComputerPage() {
     return `${String(hour24).padStart(2, "0")}:${String(minuteNumber).padStart(2, "0")}`;
   };
 
+  const getCalculatedRetrogrades = (result: AstrologyCalculateResponse): RetrogradeMap => ({
+    "☉": result.placements.sun.retrograde,
+    "☽": result.placements.moon?.retrograde ?? false,
+    "⥉": false,
+    "☿": result.placements.mercury.retrograde,
+    "♀": result.placements.venus.retrograde,
+    "♂": result.placements.mars.retrograde,
+    "♃": result.placements.jupiter.retrograde,
+    "♄": result.placements.saturn.retrograde,
+    "♅": result.placements.uranus.retrograde,
+    "♆": result.placements.neptune.retrograde,
+    "♇": result.placements.pluto.retrograde,
+    "⚷": result.placements.chiron?.retrograde ?? false,
+    "⚸": result.placements.lilith?.retrograde ?? false,
+  });
+
   const applyCalculatedPlacements = (result: AstrologyCalculateResponse): PlacementMap => ({
     ...createEmptyPlacementMap(),
     "☉": ASTROLOGY_SIGN_TO_SYMBOL[result.placements.sun.sign],
@@ -5383,6 +5417,7 @@ export default function LoveComputerPage() {
     name: string,
     details: BirthDetails,
     setPlacements: (next: PlacementMap) => void,
+    setRetrogrades: (next: RetrogradeMap) => void,
     setHouseAssignments: (next: HouseAssignment[]) => void,
     setBirthDetails: (next: BirthDetails) => void,
     setCalculationStatus: (next: CalculationStatus) => void
@@ -5427,6 +5462,7 @@ export default function LoveComputerPage() {
       }
 
       setPlacements(applyCalculatedPlacements(data));
+      setRetrogrades(getCalculatedRetrogrades(data));
       setHouseAssignments(buildHouseAssignmentsFromCalculation(data));
       setBirthDetails({
         ...details,
@@ -5455,20 +5491,22 @@ export default function LoveComputerPage() {
       profileName: personAName,
       sex: personASex,
       placements: personA,
+      retrogrades: retrogradesA,
       houses: houseAssignmentsA,
       birthDetails: birthDetailsA,
     });
-  }, [loadedChartIdA, personAName, personASex, personA, houseAssignmentsA, birthDetailsA, savedCharts]);
+  }, [loadedChartIdA, personAName, personASex, personA, retrogradesA, houseAssignmentsA, birthDetailsA, savedCharts]);
 
   useEffect(() => {
     syncLoadedChartRecord(loadedChartIdB, {
       profileName: personBName,
       sex: personBSex,
       placements: personB,
+      retrogrades: retrogradesB,
       houses: houseAssignmentsB,
       birthDetails: birthDetailsB,
     });
-  }, [loadedChartIdB, personBName, personBSex, personB, houseAssignmentsB, birthDetailsB, savedCharts]);
+  }, [loadedChartIdB, personBName, personBSex, personB, retrogradesB, houseAssignmentsB, birthDetailsB, savedCharts]);
   const hasRelationFocus = focusedRelations.length > 0;
   const hasFocusMode = hasAxisFocus || hasRelationFocus;
 
@@ -5705,6 +5743,7 @@ export default function LoveComputerPage() {
               personAName,
               birthDetailsA,
               setPersonA,
+              setRetrogradesA,
               setHouseAssignmentsA,
               setBirthDetailsA,
               setCalculationStatusA
@@ -5713,7 +5752,7 @@ export default function LoveComputerPage() {
           saveFeedback={
             saveFlashState?.target === "a" ? saveFlashState.kind : null
           }
-          onSave={() => saveChart("a", personAName, personASex, personA, houseAssignmentsA, birthDetailsA)}
+          onSave={() => saveChart("a", personAName, personASex, personA, retrogradesA, houseAssignmentsA, birthDetailsA)}
         />
         <PlacementCard
           title={personBName}
@@ -5734,6 +5773,7 @@ export default function LoveComputerPage() {
               personBName,
               birthDetailsB,
               setPersonB,
+              setRetrogradesB,
               setHouseAssignmentsB,
               setBirthDetailsB,
               setCalculationStatusB
@@ -5742,7 +5782,7 @@ export default function LoveComputerPage() {
           saveFeedback={
             saveFlashState?.target === "b" ? saveFlashState.kind : null
           }
-          onSave={() => saveChart("b", personBName, personBSex, personB, houseAssignmentsB, birthDetailsB)}
+          onSave={() => saveChart("b", personBName, personBSex, personB, retrogradesB, houseAssignmentsB, birthDetailsB)}
         />
         <div className="report-top-tools">
           <CompatibilityTable />
@@ -5970,6 +6010,12 @@ export default function LoveComputerPage() {
                       const hasSavedNote = (modalNotes[cellNoteKey] ?? "").trim().length > 0;
                       const noteRotation = getNoteMarkerRotation(cellNoteKey);
                       const hasSamePlanetStar = cellHasSamePlanetQualifier(cell);
+                      const hasRetrograde =
+                        gridViewMode === "partner-a"
+                          ? Boolean(retrogradesA[cell.aPlanet] || retrogradesA[cell.bPlanet])
+                          : gridViewMode === "partner-b"
+                            ? Boolean(retrogradesB[cell.aPlanet] || retrogradesB[cell.bPlanet])
+                            : Boolean(retrogradesA[cell.aPlanet] || retrogradesB[cell.bPlanet]);
                       const isFocused =
                         !hasFocusMode ||
                         focusedRows.includes(cell.aPlanet) ||
@@ -5991,6 +6037,11 @@ export default function LoveComputerPage() {
                             {hasSamePlanetStar ? (
                               <span className="chart-cell-star-marker" aria-hidden="true">
                                 ✦
+                              </span>
+                            ) : null}
+                            {hasRetrograde ? (
+                              <span className="chart-cell-retrograde-marker" aria-label="Retrograde">
+                                R
                               </span>
                             ) : null}
                             {hasSavedNote ? (
