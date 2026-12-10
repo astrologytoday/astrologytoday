@@ -9082,14 +9082,17 @@ select {
 
 .chart-cell-retrograde-marker {
   position: absolute;
+  top: 7px;
   right: 10px;
-  bottom: 7px;
   font-size: 0.72rem;
-  font-weight: 800;
+  font-weight: 500;
   line-height: 1;
-  color: currentColor;
-  opacity: 0.78;
+  opacity: 0.9;
   pointer-events: none;
+}
+
+.chart-cell-retrograde-marker-shifted {
+  right: 30px;
 }
 
 .chart-cell-empty {
