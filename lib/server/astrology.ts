@@ -99,6 +99,7 @@ function longitudeToPlacement(longitude: number): AstrologyPlacement {
     sign: SIGN_NAMES[signIndex],
     degree,
     longitude: Number(normalizedLongitude.toFixed(6)),
+    retrograde: false,
   };
 }
 
@@ -134,7 +135,10 @@ function getPlanetPlacement(bodyId: number, julianDayUT: number) {
   if (!("longitude" in result)) {
     throw new Error("Swiss Ephemeris returned an unexpected result.");
   }
-  return longitudeToPlacement(result.longitude);
+  return {
+    ...longitudeToPlacement(result.longitude),
+    retrograde: typeof result.longitudeSpeed === "number" && result.longitudeSpeed < 0,
+  };
 }
 
 function buildUtcDateParts(date: string, time: string, timezone: string) {
