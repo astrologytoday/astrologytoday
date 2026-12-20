@@ -1992,6 +1992,25 @@ function isSamePlanetPlacement(planet: Planet, sign: Sign) {
   return SIGN_RULERS[sign].includes(planet);
 }
 
+const DETRIMENT_PLANETS: Partial<Record<Sign, Planet>> = {
+  "♈︎": "♀",
+  "♉︎": "♂",
+  "♊︎": "♃",
+  "♋︎": "♄",
+  "♌︎": "♄",
+  "♍︎": "♃",
+  "♎︎": "♂",
+  "♏︎": "♀",
+  "♐︎": "☿",
+  "♑︎": "☽",
+  "♒︎": "☉",
+  "♓︎": "☿",
+};
+
+function isDetrimentPlacement(planet: Planet, sign: Sign) {
+  return DETRIMENT_PLANETS[sign] === planet;
+}
+
 function isOldNewPlacementMismatch(planet: Planet, sign: Sign) {
   const signIsNew = NEW_SIGNS.includes(sign);
   const signIsOld = OLD_SIGNS.includes(sign);
@@ -2130,7 +2149,12 @@ function getSoloSummaryInteractionText(cell: GridCell, name: string, sex: Sex) {
 }
 
 function cellHasSamePlanetQualifier(cell: GridCell) {
-  return isSamePlanetPlacement(cell.aPlanet, cell.aSign) || isSamePlanetPlacement(cell.bPlanet, cell.bSign);
+  return (
+    isSamePlanetPlacement(cell.aPlanet, cell.aSign) ||
+    isSamePlanetPlacement(cell.bPlanet, cell.bSign) ||
+    isDetrimentPlacement(cell.aPlanet, cell.aSign) ||
+    isDetrimentPlacement(cell.bPlanet, cell.bSign)
+  );
 }
 
 function cellHasOldNewQualifier(cell: GridCell) {
@@ -6073,9 +6097,15 @@ export default function LoveComputerPage() {
                                 <span>{getDecanMarker(cell.bSign, cell.bPlanet)}</span>
                               ) : null}
                             </span>
-                            {hasSamePlanetStar ? (
-                              <span className="chart-cell-star-marker" aria-hidden="true">
-                                ✦
+                            {(isSamePlanetPlacement(cell.aPlanet, cell.aSign) ||
+                              isSamePlanetPlacement(cell.bPlanet, cell.bSign) ||
+                              isDetrimentPlacement(cell.aPlanet, cell.aSign) ||
+                              isDetrimentPlacement(cell.bPlanet, cell.bSign)) ? (
+                              <span className="chart-cell-placement-markers" aria-hidden="true">
+                                {isSamePlanetPlacement(cell.aPlanet, cell.aSign) ? <span>✦</span> : null}
+                                {isDetrimentPlacement(cell.aPlanet, cell.aSign) ? <span>✧</span> : null}
+                                {isSamePlanetPlacement(cell.bPlanet, cell.bSign) ? <span>✦</span> : null}
+                                {isDetrimentPlacement(cell.bPlanet, cell.bSign) ? <span>✧</span> : null}
                               </span>
                             ) : null}
                             {hasRetrograde ? (
