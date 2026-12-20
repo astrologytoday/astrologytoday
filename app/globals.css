@@ -9107,6 +9107,25 @@ select {
   display: block;
 }
 
+.chart-cell-condition-markers {
+  position: absolute;
+  bottom: 7px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1;
+  color: rgba(45, 53, 52, 0.88);
+  pointer-events: none;
+}
+
+.chart-cell-condition-markers span {
+  display: block;
+}
+
 .chart-cell-retrograde-marker {
   position: absolute;
   top: 7px;
