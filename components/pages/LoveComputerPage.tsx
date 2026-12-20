@@ -5351,18 +5351,28 @@ export default function LoveComputerPage() {
       setPersonASex(record.sex);
       setPersonA({ ...record.placements });
       setRetrogradesA({ ...(record.retrogrades ?? {}) });
+      setDegreeMarkersA({});
       setHouseAssignmentsA(normalizeHouseAssignments(record.houses));
-      setBirthDetailsA(record.birthDetails ? { ...record.birthDetails } : createDefaultBirthDetails());
+      const restoredDetails = record.birthDetails ? { ...record.birthDetails } : createDefaultBirthDetails();
+      setBirthDetailsA(restoredDetails);
       setCalculationStatusA({ kind: "idle", message: "" });
+      if (record.birthDetails) {
+        void runPlacementCalculation("a", record.profileName, restoredDetails, setPersonA, setRetrogradesA, setDegreeMarkersA, setHouseAssignmentsA, setBirthDetailsA, setCalculationStatusA);
+      }
     } else {
       setLoadedChartIdB(record.id);
       setPersonBName(record.profileName);
       setPersonBSex(record.sex);
       setPersonB({ ...record.placements });
       setRetrogradesB({ ...(record.retrogrades ?? {}) });
+      setDegreeMarkersB({});
       setHouseAssignmentsB(normalizeHouseAssignments(record.houses));
-      setBirthDetailsB(record.birthDetails ? { ...record.birthDetails } : createDefaultBirthDetails());
+      const restoredDetails = record.birthDetails ? { ...record.birthDetails } : createDefaultBirthDetails();
+      setBirthDetailsB(restoredDetails);
       setCalculationStatusB({ kind: "idle", message: "" });
+      if (record.birthDetails) {
+        void runPlacementCalculation("b", record.profileName, restoredDetails, setPersonB, setRetrogradesB, setDegreeMarkersB, setHouseAssignmentsB, setBirthDetailsB, setCalculationStatusB);
+      }
     }
     setSaveStatus(`${record.profileName} loaded into ${target === "a" ? "Primary" : "Comparison"} Chart.`);
   };
@@ -6121,8 +6131,10 @@ export default function LoveComputerPage() {
                       const hasSavedNote = (modalNotes[cellNoteKey] ?? "").trim().length > 0;
                       const noteRotation = getNoteMarkerRotation(cellNoteKey);
                       const hasSamePlanetStar = cellHasSamePlanetQualifier(cell);
-                      const aDegreeMarker = degreeMarkersA[cell.aPlanet];
-                      const bDegreeMarker = degreeMarkersB[cell.bPlanet];
+                      const markerMapA = gridViewMode === "partner-b" ? degreeMarkersB : degreeMarkersA;
+                      const markerMapB = gridViewMode === "partner-a" ? degreeMarkersA : degreeMarkersB;
+                      const aDegreeMarker = markerMapA[cell.aPlanet];
+                      const bDegreeMarker = markerMapB[cell.bPlanet];
                       const hasRetrograde =
                         gridViewMode === "partner-a"
                           ? Boolean(retrogradesA[cell.aPlanet] || retrogradesA[cell.bPlanet])
