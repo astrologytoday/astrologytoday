@@ -60,6 +60,7 @@ type GridViewMode = "couple" | "partner-a" | "partner-b";
 type ChartBody = Planet | "♇" | "⚷" | "⚸";
 type PlacementMap = Partial<Record<ChartBody, Sign | "">>;
 type RetrogradeMap = Partial<Record<ChartBody, boolean>>;
+type DegreeMarkerMap = Partial<Record<ChartBody, "☯︎" | "CD">>;
 
 type GridCell = {
   aPlanet: Planet;
@@ -4220,6 +4221,7 @@ export default function LoveComputerPage() {
   const [personAName, setPersonAName] = useState("Person A");
   const [personA, setPersonA] = useState<PlacementMap>(DEFAULT_A);
   const [retrogradesA, setRetrogradesA] = useState<RetrogradeMap>({});
+  const [degreeMarkersA, setDegreeMarkersA] = useState<DegreeMarkerMap>({});
   const [personASex, setPersonASex] = useState<Sex>("male");
   const [birthDetailsA, setBirthDetailsA] = useState<BirthDetails>(() => createDefaultBirthDetails());
   const [calculationStatusA, setCalculationStatusA] = useState<CalculationStatus>({
@@ -4229,6 +4231,7 @@ export default function LoveComputerPage() {
   const [personBName, setPersonBName] = useState("Person B");
   const [personB, setPersonB] = useState<PlacementMap>(DEFAULT_B);
   const [retrogradesB, setRetrogradesB] = useState<RetrogradeMap>({});
+  const [degreeMarkersB, setDegreeMarkersB] = useState<DegreeMarkerMap>({});
   const [personBSex, setPersonBSex] = useState<Sex>("female");
   const [birthDetailsB, setBirthDetailsB] = useState<BirthDetails>(() => createDefaultBirthDetails());
   const [calculationStatusB, setCalculationStatusB] = useState<CalculationStatus>({
@@ -5456,6 +5459,24 @@ export default function LoveComputerPage() {
     return `${String(hour24).padStart(2, "0")}:${String(minuteNumber).padStart(2, "0")}`;
   };
 
+  const getCalculatedDegreeMarkers = (result: AstrologyCalculateResponse): DegreeMarkerMap => {
+    const markers: DegreeMarkerMap = {};
+    const placements: Partial<Record<ChartBody, AstrologyCalculateResponse["placements"][keyof AstrologyCalculateResponse["placements"]]>> = {
+      "☉": result.placements.sun, "☽": result.placements.moon, "⥉": result.placements.ascendant,
+      "☿": result.placements.mercury, "♀": result.placements.venus, "♂": result.placements.mars,
+      "♃": result.placements.jupiter, "♄": result.placements.saturn, "♅": result.placements.uranus,
+      "♆": result.placements.neptune, "♇": result.placements.pluto, "⚷": result.placements.chiron,
+      "⚸": result.placements.lilith,
+    };
+    for (const [body, placement] of Object.entries(placements) as [ChartBody, NonNullable<typeof placements[ChartBody]> | null][] ) {
+      if (!placement) continue;
+      const degree = Math.round(placement.degree);
+      if (degree === 0 || degree === 1 || degree === 30) markers[body] = "☯︎";
+      else if ((degree >= 2 && degree <= 3) || (degree >= 27 && degree <= 29)) markers[body] = "CD";
+    }
+    return markers;
+  };
+
   const getCalculatedRetrogrades = (result: AstrologyCalculateResponse): RetrogradeMap => ({
     "☉": result.placements.sun.retrograde,
     "☽": result.placements.moon?.retrograde ?? false,
@@ -5495,6 +5516,7 @@ export default function LoveComputerPage() {
     details: BirthDetails,
     setPlacements: (next: PlacementMap) => void,
     setRetrogrades: (next: RetrogradeMap) => void,
+    setDegreeMarkers: (next: DegreeMarkerMap) => void,
     setHouseAssignments: (next: HouseAssignment[]) => void,
     setBirthDetails: (next: BirthDetails) => void,
     setCalculationStatus: (next: CalculationStatus) => void
@@ -5540,6 +5562,7 @@ export default function LoveComputerPage() {
 
       setPlacements(applyCalculatedPlacements(data));
       setRetrogrades(getCalculatedRetrogrades(data));
+      setDegreeMarkers(getCalculatedDegreeMarkers(data));
       setHouseAssignments(buildHouseAssignmentsFromCalculation(data));
       setBirthDetails({
         ...details,
@@ -5821,6 +5844,7 @@ export default function LoveComputerPage() {
               birthDetailsA,
               setPersonA,
               setRetrogradesA,
+              setDegreeMarkersA,
               setHouseAssignmentsA,
               setBirthDetailsA,
               setCalculationStatusA
@@ -5851,6 +5875,7 @@ export default function LoveComputerPage() {
               birthDetailsB,
               setPersonB,
               setRetrogradesB,
+              setDegreeMarkersB,
               setHouseAssignmentsB,
               setBirthDetailsB,
               setCalculationStatusB
@@ -6087,6 +6112,8 @@ export default function LoveComputerPage() {
                       const hasSavedNote = (modalNotes[cellNoteKey] ?? "").trim().length > 0;
                       const noteRotation = getNoteMarkerRotation(cellNoteKey);
                       const hasSamePlanetStar = cellHasSamePlanetQualifier(cell);
+                      const aDegreeMarker = degreeMarkersA[cell.aPlanet];
+                      const bDegreeMarker = degreeMarkersB[cell.bPlanet];
                       const hasRetrograde =
                         gridViewMode === "partner-a"
                           ? Boolean(retrogradesA[cell.aPlanet] || retrogradesA[cell.bPlanet])
@@ -6143,6 +6170,12 @@ export default function LoveComputerPage() {
                                 {getPlacementConditionMarker(cell.bPlanet, cell.bSign) ? (
                                   <span>{getPlacementConditionMarker(cell.bPlanet, cell.bSign)}</span>
                                 ) : null}
+                              </span>
+                            ) : null}
+                            {(aDegreeMarker || bDegreeMarker) ? (
+                              <span className="chart-cell-degree-markers" aria-hidden="true">
+                                {aDegreeMarker ? <span>{aDegreeMarker}</span> : null}
+                                {bDegreeMarker ? <span>{bDegreeMarker}</span> : null}
                               </span>
                             ) : null}
                             {hasRetrograde ? (
