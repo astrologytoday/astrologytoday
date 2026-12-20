@@ -2011,6 +2011,32 @@ function isDetrimentPlacement(planet: Planet, sign: Sign) {
   return DETRIMENT_PLANETS[sign] === planet;
 }
 
+const FALL_PLANETS: Partial<Record<Sign, Planet>> = {
+  "♈︎": "♄",
+  "♋︎": "♂",
+  "♍︎": "♀",
+  "♎︎": "☉",
+  "♏︎": "☽",
+  "♑︎": "♃",
+  "♓︎": "☿",
+};
+
+const EXALTATION_PLANETS: Partial<Record<Sign, Planet>> = {
+  "♈︎": "☉",
+  "♉︎": "☽",
+  "♋︎": "♃",
+  "♍︎": "☿",
+  "♎︎": "♄",
+  "♑︎": "♂",
+  "♓︎": "♀",
+};
+
+function getPlacementConditionMarker(planet: Planet, sign: Sign) {
+  if (FALL_PLANETS[sign] === planet) return "FL";
+  if (EXALTATION_PLANETS[sign] === planet) return "XL";
+  return null;
+}
+
 function isOldNewPlacementMismatch(planet: Planet, sign: Sign) {
   const signIsNew = NEW_SIGNS.includes(sign);
   const signIsOld = OLD_SIGNS.includes(sign);
@@ -6106,6 +6132,17 @@ export default function LoveComputerPage() {
                                 {isDetrimentPlacement(cell.aPlanet, cell.aSign) ? <span>✧</span> : null}
                                 {isSamePlanetPlacement(cell.bPlanet, cell.bSign) ? <span>✦</span> : null}
                                 {isDetrimentPlacement(cell.bPlanet, cell.bSign) ? <span>✧</span> : null}
+                              </span>
+                            ) : null}
+                            {(getPlacementConditionMarker(cell.aPlanet, cell.aSign) ||
+                              getPlacementConditionMarker(cell.bPlanet, cell.bSign)) ? (
+                              <span className="chart-cell-condition-markers" aria-hidden="true">
+                                {getPlacementConditionMarker(cell.aPlanet, cell.aSign) ? (
+                                  <span>{getPlacementConditionMarker(cell.aPlanet, cell.aSign)}</span>
+                                ) : null}
+                                {getPlacementConditionMarker(cell.bPlanet, cell.bSign) ? (
+                                  <span>{getPlacementConditionMarker(cell.bPlanet, cell.bSign)}</span>
+                                ) : null}
                               </span>
                             ) : null}
                             {hasRetrograde ? (
