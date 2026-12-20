@@ -60,7 +60,7 @@ type GridViewMode = "couple" | "partner-a" | "partner-b";
 type ChartBody = Planet | "♇" | "⚷" | "⚸";
 type PlacementMap = Partial<Record<ChartBody, Sign | "">>;
 type RetrogradeMap = Partial<Record<ChartBody, boolean>>;
-type DegreeMarkerMap = Partial<Record<ChartBody, "☯︎" | "CD">>;
+type DegreeMarkerMap = Partial<Record<ChartBody, "☯︎" | "CD" | "BM" | "NM" | "FM">>;
 
 type GridCell = {
   aPlanet: Planet;
@@ -5470,6 +5470,13 @@ export default function LoveComputerPage() {
     };
     for (const [body, placement] of Object.entries(placements) as [ChartBody, NonNullable<typeof placements[ChartBody]> | null][] ) {
       if (!placement) continue;
+      if (body === "☽") {
+        const longitude = ((placement.longitude % 360) + 360) % 360;
+        if (longitude >= 324 && longitude < 360) markers[body] = "BM";
+        else if (longitude >= 0 && longitude <= 36) markers[body] = "NM";
+        else if (longitude >= 154 && longitude <= 216) markers[body] = "FM";
+        continue;
+      }
       const degree = Math.round(placement.degree);
       if (degree === 0 || degree === 1 || degree === 30) markers[body] = "☯︎";
       else if ((degree >= 2 && degree <= 3) || (degree >= 27 && degree <= 29)) markers[body] = "CD";
@@ -6174,8 +6181,13 @@ export default function LoveComputerPage() {
                             ) : null}
                             {(aDegreeMarker || bDegreeMarker) ? (
                               <span className="chart-cell-degree-markers" aria-hidden="true">
-                                {aDegreeMarker ? <span>{aDegreeMarker}</span> : null}
-                                {bDegreeMarker ? <span>{bDegreeMarker}</span> : null}
+                                {[{ partner: "a", marker: aDegreeMarker }, { partner: "b", marker: bDegreeMarker }]
+                                  .filter((entry): entry is { partner: "a" | "b"; marker: NonNullable<typeof entry.marker> } => Boolean(entry.marker))
+                                  .map((entry) => (
+                                    <span key={entry.partner} className="chart-cell-degree-marker-item">
+                                      {entry.marker}
+                                    </span>
+                                  ))}
                               </span>
                             ) : null}
                             {hasRetrograde ? (
