@@ -259,6 +259,25 @@ const PLANET_LABELS: Record<Planet, string> = {
   "♆": "Neptune",
 };
 
+const DECAN_MARKERS: Partial<Record<Sign, Partial<Record<Planet, string>>>> = {
+  "♈︎": { "♂": "2♧", "☉": "3♧", "♀": "4♧" },
+  "♉︎": { "☿": "5♢", "☽": "6♢", "♄": "7♢" },
+  "♊︎": { "♃": "8♤", "♂": "9♤", "☉": "10♤" },
+  "♋︎": { "♀": "2♡", "☿": "3♡", "☽": "4♡" },
+  "♌︎": { "♄": "5♧", "♃": "6♧", "♂": "7♧" },
+  "♍︎": { "☉": "8♢", "♀": "9♢", "☿": "10♢" },
+  "♎︎": { "☽": "2♤", "♄": "3♤", "♃": "4♤" },
+  "♏︎": { "♂": "5♡", "☉": "6♡", "♀": "7♡" },
+  "♐︎": { "☿": "8♧", "☽": "9♧", "♄": "10♧" },
+  "♑︎": { "♃": "2♢", "♂": "3♢", "☉": "4♢" },
+  "♒︎": { "♀": "5♤", "☿": "6♤", "☽": "7♤" },
+  "♓︎": { "♄": "8♡", "♃": "9♡", "♂": "10♡" },
+};
+
+function getDecanMarker(sign: Sign, planet: Planet): string | null {
+  return DECAN_MARKERS[sign]?.[planet] ?? null;
+}
+
 const PLACEMENT_CARD_PLANET_LABELS: Record<ChartBody, string> = {
   ...PLANET_LABELS,
   "♇": "Pluto",
@@ -6042,6 +6061,18 @@ export default function LoveComputerPage() {
                               borderColor: style.border,
                             }}
                           >
+                            <span
+                              className="chart-cell-decan-markers"
+                              aria-hidden="true"
+                              style={{ color: style.text }}
+                            >
+                              {getDecanMarker(cell.aSign, cell.aPlanet) ? (
+                                <span>{getDecanMarker(cell.aSign, cell.aPlanet)}</span>
+                              ) : null}
+                              {getDecanMarker(cell.bSign, cell.bPlanet) ? (
+                                <span>{getDecanMarker(cell.bSign, cell.bPlanet)}</span>
+                              ) : null}
+                            </span>
                             {hasSamePlanetStar ? (
                               <span className="chart-cell-star-marker" aria-hidden="true">
                                 ✦
