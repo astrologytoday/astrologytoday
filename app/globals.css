@@ -9069,6 +9069,21 @@ select {
   transform-origin: center;
 }
 
+.chart-cell-decan-markers {
+  position: absolute;
+  top: 7px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  font-size: 0.64rem;
+  font-weight: 500;
+  line-height: 1.05;
+  opacity: 0.82;
+  pointer-events: none;
+}
+
 .chart-cell-star-marker {
   position: absolute;
   top: 7px;
