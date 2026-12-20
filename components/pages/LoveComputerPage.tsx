@@ -5471,10 +5471,12 @@ export default function LoveComputerPage() {
     for (const [body, placement] of Object.entries(placements) as [ChartBody, NonNullable<typeof placements[ChartBody]> | null][] ) {
       if (!placement) continue;
       if (body === "☽") {
-        const longitude = ((placement.longitude % 360) + 360) % 360;
-        if (longitude >= 324 && longitude < 360) markers[body] = "BM";
-        else if (longitude >= 0 && longitude <= 36) markers[body] = "NM";
-        else if (longitude >= 154 && longitude <= 216) markers[body] = "FM";
+        const sunLongitude = result.placements.sun.longitude;
+        const moonLongitude = placement.longitude;
+        const phaseAngle = ((moonLongitude - sunLongitude) % 360 + 360) % 360;
+        if (phaseAngle >= 324 && phaseAngle < 360) markers[body] = "BM";
+        else if (phaseAngle >= 0 && phaseAngle <= 36) markers[body] = "NM";
+        else if (phaseAngle >= 154 && phaseAngle <= 216) markers[body] = "FM";
         continue;
       }
       const degree = Math.round(placement.degree);
