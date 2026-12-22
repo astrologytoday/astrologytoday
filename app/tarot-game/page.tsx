@@ -666,7 +666,7 @@ export default function TarotGamePage() {
     const item = placed.find((entry) => entry.cell === cell);
     if (!item) return;
     if (!joiningSourceIds.includes(item.card.id)) {
-      announce("Only your highest-scoring string can be offered to join.");
+      announce("You can offer any card on your field that has a legal connection.");
       return;
     }
     setJoiningCardId((current) => current === item.card.id ? null : item.card.id);
