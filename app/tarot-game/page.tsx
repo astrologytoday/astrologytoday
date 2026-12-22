@@ -312,6 +312,7 @@ export default function TarotGamePage() {
   const [prizePileViewer, setPrizePileViewer] = useState<string | null>(null);
   const [trashPile, setTrashPile] = useState<TarotCardData[]>([]);
   const [trashPileViewer, setTrashPileViewer] = useState(false);
+  const [hangedAlert, setHangedAlert] = useState<{ actor: string; target: string } | null>(null);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
@@ -528,6 +529,7 @@ export default function TarotGamePage() {
           ? { ...player, hand: player.hand.filter((card) => card.id !== "The Hanged Man") }
           : player));
         announce(hangedHolder.name + " played The Hanged Man and excluded " + excluded + " from this round's prize distribution. " + excluded + "'s share will go to the trash.");
+        if (excluded === "You") setHangedAlert({ actor: hangedHolder.name, target: "You" });
         resolvePrize(excluded, team);
       } else {
         // A computer holding Hanged Man may choose not to spend it when alone.
@@ -804,6 +806,12 @@ export default function TarotGamePage() {
       : "The winning team received the selected string from each field. Extra strings and wild cards went to the trash. Prize cards were dealt evenly and randomly, starting with the dealer or next winning player.");
   }
   function finishGame() {
+    const cardsStillHeld = hand.length + aiPlayers.reduce((sum, player) => sum + player.hand.length, 0);
+    if (cardsStillHeld > 0) {
+      announce("The game cannot end yet. " + cardsStillHeld + " cards are still in players' hands. Continue playing until every card has been played.");
+      setPhase("results");
+      return;
+    }
     const names = ["You", ...aiPlayers.map((player) => player.name)];
     const totals = names.map((name) => ({ name, points: (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0) }));
     const high = Math.max(0, ...totals.map((entry) => entry.points));
@@ -824,6 +832,7 @@ export default function TarotGamePage() {
 
   return (
     <main className="tarot-game-shell">
+      {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">The Hanged Man</h2><p><strong>{hangedAlert.actor}</strong> played The Hanged Man against you.</p><p>You have been excluded from this round’s prize-card distribution. Your share will be sent to the trash pile.</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
       <header className="tarot-topbar">
         <a className="tarot-brand" href="/">ASTROLOGY TODAY <span>✦</span></a>
         <div className="tarot-topbar-right"><span className="prototype-pill">PLAYABLE PROTOTYPE</span><span className="tarot-round-label">ROUND {round}</span></div>
@@ -865,7 +874,9 @@ export default function TarotGamePage() {
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
             {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
             {phase === "ai-asking" && <><p className="asking-turn-label">{askingCursor < askingQueue.length ? (aiPlayers.find((player) => player.id === askingQueue[askingCursor])?.name ?? "Next computer") + " is next to ask." : "All computer turns are complete. Resolve the winning team."}</p><button className="quiet-button" onClick={runAIAskingTurn}>{askingCursor < askingQueue.length ? "Run next computer asking turn" : "Resolve winning team"}</button></>}
-            {phase === "results" && (deck.length ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next round</button> : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
+            {phase === "results" && (deck.length || hand.length + aiPlayers.reduce((sum, player) => sum + player.hand.length, 0) > 0
+              ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next round / continue playing</button>
+              : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
             <div className="trash-pile-summary" role="button" tabIndex={0} onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { setPrizePileViewer(null); setTrashPileViewer(true); } }}><div><strong>TRASH PILE · VIEW CARDS</strong><span>{trashPile.length} cards · {trashPile.reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{trashPile.slice(-4).map((card, index) => <CardFace key={card.id + "-trash-" + index} card={card} small />)}</div></div>
           </div>
         </aside>
