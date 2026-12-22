@@ -968,33 +968,59 @@ export default function TarotGamePage() {
     const acceptingScore = groupScore(acceptingGroup);
     const joiningScore = groupScore(joiningGroup);
     const combinedScore = acceptingScore + joiningScore;
-    // Evaluate the table as it exists now. Do not reject an alliance because
-    // rival players might form a hypothetical coalition later; those players
-    // get their own asking turns and make decisions against the updated teams.
-    const currentRivalBest = Math.max(0, ...rivalGroups.map(groupScore));
     const acceptingPrizeScore = groupPrizeScore(acceptingGroup);
     const joiningPrizeScore = groupPrizeScore(joiningGroup);
     const combinedPrizeScore = acceptingPrizeScore + joiningPrizeScore;
-    const currentRivalPrizeBest = Math.max(0, ...rivalGroups.map(groupPrizeScore));
+
+    // Look ahead across every legally achievable rival coalition, not just the
+    // strongest team as it exists at this instant. Each merge must fit the
+    // actual card strings under the game's connection and grid rules.
+    const rivalStrings = rivalGroups
+      .map((group) => group
+        .map((name) => bestString(fields[name] ?? []).map((item) => item.card))
+        .sort((a, b) => b.reduce((sum, card) => sum + card.points, 0) - a.reduce((sum, card) => sum + card.points, 0))[0] ?? [])
+      .filter((cards) => cards.length > 0);
+    const potentialMemo = new Map<string, number>();
+    const potentialScore = (strings: TarotCardData[][]): number => {
+      if (!strings.length) return 0;
+      const key = strings.map((cards) => cards.map((card) => card.id).sort().join(",")).sort().join("|");
+      const cached = potentialMemo.get(key);
+      if (cached !== undefined) return cached;
+      let best = Math.max(...strings.map((cards) => cards.reduce((sum, card) => sum + card.points, 0)));
+      for (let i = 0; i < strings.length; i++) {
+        for (let j = i + 1; j < strings.length; j++) {
+          const merged = mergeAIStrings(strings[i], strings[j]);
+          if (!merged) continue;
+          const next = strings.filter((_, index) => index !== i && index !== j);
+          next.push(merged);
+          best = Math.max(best, potentialScore(next));
+        }
+      }
+      potentialMemo.set(key, best);
+      return best;
+    };
+    const currentRivalBest = Math.max(0, ...rivalGroups.map(groupScore));
+    const rivalBest = potentialScore(rivalStrings);
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
-    // A team that is already ahead protects its prize share by declining
-    // unnecessary members. A team that is behind has nothing to protect:
-    // accept a legal alliance even if the combined score still cannot catch
-    // the leader, since joining does not make its current losing position worse.
-    const accepts = acceptingScore <= currentRivalBest;
+
+    // Accept when this alliance would put the team ahead of every rival
+    // coalition that could legally form from the remaining teams. This lets
+    // an AI leader recognize when a smaller player is the missing contribution
+    // that prevents a rival alliance from overtaking it.
+    const accepts = combinedScore > rivalBest || (rivalBest === 0 && combinedScore > 0);
     return {
       accepts,
       acceptingScore,
       joiningScore,
       combinedScore,
       currentRivalBest,
-      rivalBest: currentRivalBest,
+      rivalBest,
       contributionRatio,
       acceptingAlreadyLeads: acceptingScore > currentRivalBest,
       acceptingPrizeScore,
       joiningPrizeScore,
       combinedPrizeScore,
-      currentRivalPrizeBest,
+      currentRivalPrizeBest: Math.max(0, ...rivalGroups.map(groupPrizeScore)),
     };
   }
   function completeAsking() {
