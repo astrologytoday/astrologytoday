@@ -1554,12 +1554,13 @@ export default function TarotGamePage() {
               </div>
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
+                const aiField = visibleAIField(player);
                 const aiBoard = new Map<number, TarotCardData>();
-                visibleAIField(player).forEach(({ card, cell }) => aiBoard.set(cell, card));
+                aiField.forEach(({ card, cell }) => aiBoard.set(cell, card));
                 if (isJoinTarget) joiningPlaced.forEach((item) => aiBoard.set(item.cell, item.card));
                 return (
                   <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "")} key={player.id}>
-                    <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{player.points + (isJoinTarget ? joiningPlaced.reduce((sum, item) => sum + item.card.points, 0) : 0)} pts</span></div>
+                    <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{aiField.reduce((sum, item) => sum + item.card.points, 0) + (isJoinTarget ? joiningPlaced.reduce((sum, item) => sum + item.card.points, 0) : 0)} pts</span></div>
                     <div className="placement-grid ai-placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
                         const card = aiBoard.get(cell);
