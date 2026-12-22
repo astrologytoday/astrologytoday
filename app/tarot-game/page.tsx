@@ -463,24 +463,48 @@ export default function TarotGamePage() {
 
   function completeAsking() {
     const names = ["You", ...aiPlayers.map((player) => player.name)];
-    const groups = names.map((name) => {
-      const found = alliances.find((group) => group.includes(name));
-      return found ? Array.from(new Set(found)) : [name];
-    }).filter((group, index, all) => all.findIndex((other) => other.slice().sort().join("|") === group.slice().sort().join("|")) === index);
+    const parent = new Map(names.map((name) => [name, name]));
+    const find = (name: string): string => {
+      const current = parent.get(name) ?? name;
+      if (current === name) return name;
+      const root = find(current);
+      parent.set(name, root);
+      return root;
+    };
+    const unite = (first: string, second: string) => {
+      if (!parent.has(first) || !parent.has(second)) return;
+      const firstRoot = find(first);
+      const secondRoot = find(second);
+      if (firstRoot !== secondRoot) parent.set(secondRoot, firstRoot);
+    };
+    alliances.forEach((group) => {
+      for (let index = 1; index < group.length; index++) unite(group[0], group[index]);
+    });
+    const grouped = new Map<string, string[]>();
+    names.forEach((name) => {
+      const root = find(name);
+      grouped.set(root, [...(grouped.get(root) ?? []), name]);
+    });
     const scoreOf = (name: string) => name === "You"
       ? placed.reduce((sum, item) => sum + item.card.points, 0) + joiningPlaced.reduce((sum, item) => sum + item.card.points, 0)
       : (aiPlayers.find((player) => player.name === name)?.points ?? 0);
-    const ranked = groups.map((group) => ({ group, points: group.reduce((sum, name) => sum + scoreOf(name), 0) }));
+    const ranked = Array.from(grouped.values()).map((group) => ({
+      group,
+      points: group.reduce((sum, name) => sum + scoreOf(name), 0),
+    }));
     const high = Math.max(0, ...ranked.map((entry) => entry.points));
     const winners = ranked.filter((entry) => entry.points === high && high > 0);
     if (winners.length !== 1) {
       setTeamNames([]);
+      announce(winners.length > 1
+        ? "The highest team scores are tied. No team receives prize cards; all field cards go to the trash."
+        : "No team scored any points. No prize cards are awarded; all field cards go to the trash.");
       resolvePrize(null, []);
       return;
     }
+    announce("Asking is complete. " + winners[0].group.join(" + ") + " is the sole winning team with " + high + " points. Only this team will split the prize cards.");
     beginPrizeSequence(winners[0].group);
   }
-
   function finishAsking() {
     if (phase !== "asking") return;
     startAIAsking();
