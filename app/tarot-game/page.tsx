@@ -1414,7 +1414,14 @@ export default function TarotGamePage() {
   }
 
   function resolvePrize(excluded: string | null, winningTeamOverride?: string[]) {
-    const resolvedTeam = winningTeamOverride ?? teamNames;
+    // A winning field can be hosted by one AI player while containing cards
+    // contributed by every member of that player's alliance. Always expand
+    // the supplied winner names back to their full alliance before awarding
+    // prizes, including when an AI plays The Hanged Man.
+    const requestedWinners = winningTeamOverride ?? teamNames;
+    const resolvedTeam = Array.from(new Set(requestedWinners.flatMap((name) =>
+      alliances.find((group) => group.includes(name)) ?? [name]
+    )));
     const fields = getFieldComponents();
     const prizeCards: TarotCardData[] = [];
     const discardedCards: TarotCardData[] = [];
