@@ -290,7 +290,7 @@ export default function TarotGamePage() {
     target.cards.forEach((card, index) => occupied.set(17 + index, card));
     joiningPlaced.forEach((entry) => occupied.set(entry.cell, entry.card));
     if (occupied.has(cell)) return;
-    const row = Math.floor(cell / 7), col = cell % 7;
+    const col = cell % 7;
     const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
       .filter((n) => n >= 0 && n < 35 && occupied.has(n));
     if (!neighbors.length) {
@@ -312,7 +312,7 @@ export default function TarotGamePage() {
     if (!target || !joiningPlaced.length) return;
     setNotice("Your string has joined " + target.name + ". The team has " +
       (target.points + joiningPlaced.reduce((sum, item) => sum + item.card.points, 0)) + " points.");
-    beginPrizeSequence(["You", target.name]);
+    beginJoining(target.id);
   }
 
   function endBuilding() {
@@ -352,7 +352,7 @@ export default function TarotGamePage() {
     const combinedWins = target.points + userPoints > rivalBest;
     const accepts = legal && !(aiCanWinAlone && partnerIsMuchSmaller) && combinedWins;
     if (accepts) {
-      setNotice(target.name + " accepts. Their string joins yours. The team has " + (target.points + userPoints) + " points.");
+      setNotice(target.name + " accepts. You must now place your cards on their grid.");
       beginPrizeSequence(["You", target.name]);
       return;
     }
