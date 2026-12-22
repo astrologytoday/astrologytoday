@@ -165,7 +165,7 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
 
 type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number; field?: PlacedCard[] };
-type ReplayFrame = { label: string; phase: GamePhase; fields: { name: string; cards: PlacedCard[] }[] };
+type ReplayFrame = { label: string; phase: GamePhase; fields: { name: string; cards: PlacedCard[] }[]; trashCards: TarotCardData[]; prizePiles: Record<string, TarotCardData[]>; alliances: string[][] };
 type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "ask-rejected" | "results" | "gameover";
 
 const aiCellForIndex = (index: number) => index; // Legacy fallback; active AI grids use layoutAIString().
@@ -230,6 +230,7 @@ function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolea
 
 function aiGridLayoutIsLegal(cards: TarotCardData[]): boolean {
   if (cards.length > 35) return false;
+  if (cards.length && layoutAIString(cards).length !== cards.length) return false;
   const occupied = new Map<number, TarotCardData>();
   layoutAIString(cards).forEach(({ card, cell }) => occupied.set(cell, card));
   for (const [cell, card] of occupied) {
@@ -327,9 +328,20 @@ function layoutAIString(cards: TarotCardData[]): PlacedCard[] {
     if (explored > searchLimit) break;
   }
 
-  // Last-resort legal compact path. It is still validated for every
-  // connection, and is preferable to rendering an invisible AI field.
+  // Deterministic fallback: a 23-cell induced path through the 7×5 grid.
+  // It preserves edge-to-edge legality while avoiding invisible fields when
+  // the randomized search reaches its exploration limit.
+  const fallbackCells = [0, 1, 2, 3, 4, 5, 6, 13, 20, 19, 18, 17, 16, 15, 14, 21, 28, 29, 30, 31, 32, 33, 34];
+  if (cards.length <= fallbackCells.length && cards.every((card, index) => index === 0 || canConnect(cards[index - 1], card))) {
+    return cards.map((card, index) => ({ card, cell: fallbackCells[index] }));
+  }
   return [];
+}
+
+function visibleAIField(player: AIPlayer): PlacedCard[] {
+  // An empty persisted field must not hide cards that still exist in the
+  // player's authoritative cards array. Rebuild a legal display layout.
+  return player.field?.length ? player.field : layoutAIString(player.cards);
 }
 
 function mergeAIStrings(target: TarotCardData[], source: TarotCardData[]): TarotCardData[] | null {
@@ -516,13 +528,14 @@ export default function TarotGamePage() {
   useEffect(() => { setHangedAlertMinimized(false); }, [hangedAlert]);
   useEffect(() => {
     if (!started || !locked || phase === "gameover") return;
-    const fields = [{ name: "You", cards: placed.map((item) => ({ ...item })) }, ...aiPlayers.map((player) => ({ name: player.name, cards: (player.field ?? layoutAIString(player.cards)).map((item) => ({ ...item })) }))];
+    const fields = [{ name: "You", cards: placed.map((item) => ({ ...item })) }, ...aiPlayers.map((player) => ({ name: player.name, cards: visibleAIField(player).map((item) => ({ ...item })) }))];
     const label = activityLog[activityLog.length - 1] || phase;
-    const signature = JSON.stringify({ phase, label, fields: fields.map((field) => [field.name, field.cards.map((item) => [item.card.id, item.cell])]) });
+    const frame = { label, phase, fields, trashCards: trashPile.slice(), prizePiles: Object.fromEntries(Object.entries(prizePiles).map(([name, cards]) => [name, cards.slice()])), alliances: alliances.map((group) => group.slice()) };
+    const signature = JSON.stringify({ phase, label, fields: fields.map((field) => [field.name, field.cards.map((item) => [item.card.id, item.cell])]), trash: frame.trashCards.map((card) => card.id), prizes: Object.fromEntries(Object.entries(frame.prizePiles).map(([name, cards]) => [name, cards.map((card) => card.id)])), alliances: frame.alliances });
     if (signature === lastReplaySignature.current) return;
     lastReplaySignature.current = signature;
-    setReplayFrames((frames) => [...frames, { label, phase, fields }]);
-  }, [started, locked, phase, placed, aiPlayers, activityLog]);
+    setReplayFrames((frames) => [...frames, frame]);
+  }, [started, locked, phase, placed, aiPlayers, activityLog, trashPile, prizePiles, alliances]);
   const [userAskedThisTurn, setUserAskedThisTurn] = useState(false);
   const [rejectedBy, setRejectedBy] = useState<string | null>(null);
   const [roundTieSummary, setRoundTieSummary] = useState<string | null>(null);
@@ -1542,7 +1555,7 @@ export default function TarotGamePage() {
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
                 const aiBoard = new Map<number, TarotCardData>();
-                (player.field ?? layoutAIString(player.cards)).forEach(({ card, cell }) => aiBoard.set(cell, card));
+                visibleAIField(player).forEach(({ card, cell }) => aiBoard.set(cell, card));
                 if (isJoinTarget) joiningPlaced.forEach((item) => aiBoard.set(item.cell, item.card));
                 return (
                   <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "")} key={player.id}>
@@ -1624,7 +1637,7 @@ export default function TarotGamePage() {
             <button className="quiet-button" onClick={() => { setReplayOpen((open) => !open); setReplayIndex(0); }}>{replayOpen ? "Close round replay" : "Replay round step by step"}</button>
             {replayOpen && <div className="round-replay">
               <div className="replay-controls"><button className="ask-button" disabled={replayIndex <= 0} onClick={() => setReplayIndex((index) => Math.max(0, index - 1))}>Previous</button><span>Step {Math.min(replayIndex + 1, replayFrames.length)} of {replayFrames.length}</span><button className="ask-button" disabled={replayIndex >= replayFrames.length - 1} onClick={() => setReplayIndex((index) => Math.min(replayFrames.length - 1, index + 1))}>Next</button></div>
-              {replayFrames[replayIndex] ? <><p className="replay-event">{replayFrames[replayIndex].label}</p><div className="replay-fields">{replayFrames[replayIndex].fields.map((field) => <div key={field.name}><strong>{field.name}</strong><span>{field.cards.reduce((sum, item) => sum + item.card.points, 0)} pts · {field.cards.length} cards</span><small>{field.cards.slice().sort((a, b) => a.cell - b.cell).map((item) => item.card.name + " (cell " + item.cell + ")").join(" · ") || "Empty field"}</small></div>)}</div></> : <p>No board snapshots were recorded for this round.</p>}
+              {replayFrames[replayIndex] ? <><p className="replay-event">{replayFrames[replayIndex].label}</p><div className="replay-fields">{replayFrames[replayIndex].fields.map((field) => <div key={field.name}><strong>{field.name}</strong><span>{field.cards.reduce((sum, item) => sum + item.card.points, 0)} pts · {field.cards.length} cards</span><small>{field.cards.slice().sort((a, b) => a.cell - b.cell).map((item) => item.card.name + " (cell " + item.cell + ")").join(" · ") || "Empty field"}</small></div>)}</div><div className="replay-state-summary"><p><strong>Alliances:</strong> {replayFrames[replayIndex].alliances.map((group) => group.join(" + ")).join(" | ") || "None"}</p><p><strong>Prize piles:</strong> {Object.entries(replayFrames[replayIndex].prizePiles).map(([name, cards]) => name + ": " + cards.length + " cards / " + cards.reduce((sum, card) => sum + card.points, 0) + " pts").join(" · ")}</p><p><strong>Trash:</strong> {replayFrames[replayIndex].trashCards.length} cards · {replayFrames[replayIndex].trashCards.reduce((sum, card) => sum + card.points, 0)} pts</p></div></> : <p>No board snapshots were recorded for this round.</p>}
             </div>}
             {excludedPlayer && hangedBy && <p>{hangedBy} used The Hanged Man against {excludedPlayer === "You" ? "you" : excludedPlayer}. {excludedPlayer === "You" ? "You collected no prize points this round." : excludedPlayer + " collected no prize points this round."} Their share went to the trash.</p>}
             {excludedPlayer && !hangedBy && <p>{excludedPlayer} was excluded by The Hanged Man; their share went to the trash.</p>}
