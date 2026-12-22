@@ -864,11 +864,16 @@ export default function TarotGamePage() {
     const firstIndex = askingStartIndex === null
       ? Math.floor(Math.random() * seats.length)
       : askingStartIndex % seats.length;
-    const queue = seats.map((_, index) => seats[(firstIndex + index) % seats.length]);
+    const orderedSeats = seats.map((_, index) => seats[(firstIndex + index) % seats.length]);
+    const humanHasCardsToOffer = placed.length > 0 || hasPlayableCards(hand);
+    const queue = humanHasCardsToOffer ? orderedSeats : orderedSeats.filter((seat) => seat !== "You");
     setAskingStartIndex((firstIndex + 1) % seats.length);
     setAskingQueue(queue);
     setAskingCursor(0);
     setPendingInvite(null);
+    if (!humanHasCardsToOffer) {
+      announce("You have no cards on your field or playable cards in your hand, so your asking turn is skipped.");
+    }
     if (!queue.length) {
       completeAsking();
       return;
