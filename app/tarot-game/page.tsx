@@ -590,7 +590,7 @@ export default function TarotGamePage() {
       return;
     }
     const targetPlayer = aiPlayers.find((player) => player.name === target.name);
-    const rivalBest = Math.max(0, placed.reduce((sum, item) => sum + item.card.points, 0),
+    const rivalBest = Math.max(0, bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0),
       ...aiPlayers.filter((player) => !actorGroup.includes(player.name) && player.name !== target.name).map((player) => player.points));
     const accepts = !!targetPlayer && actor.points + targetPlayer.points > rivalBest && targetPlayer.points < actor.points * 1.8;
     if (accepts) {
