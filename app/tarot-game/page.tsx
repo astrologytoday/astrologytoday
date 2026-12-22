@@ -157,7 +157,7 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
   );
 }
 
-type PlacedCard = { card: TarotCardData; cell: number };
+type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number };
 type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "results" | "gameover";
 
@@ -186,7 +186,7 @@ function buildAIString(hand: TarotCardData[]): TarotCardData[] {
 
     const last = path[path.length - 1];
     const nextCards = remaining
-      .filter((card) => canConnect(last, card))
+      .filter((card) => canConnect(last, card) && !path.some((item) => item.id === "The Fool") && card.id !== "The Fool" || (card.id === "The Fool" && path.length === 1 && !path.some((item) => item.id === "The Fool")))
       .sort((a, b) => b.points - a.points);
 
     for (const next of nextCards) {
@@ -209,8 +209,35 @@ function buildAIString(hand: TarotCardData[]): TarotCardData[] {
 
 function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolean {
   if (!first.length || !second.length) return false;
-  if (first.some((card) => card.id === "The Fool") || second.some((card) => card.id === "The Fool")) return true;
+  // The Fool can have only one neighbour, so a Fool already in a string
+  // cannot be used as a second bridge into another string.
+  if (first.some((card) => card.id === "The Fool") || second.some((card) => card.id === "The Fool")) return false;
   return first.some((a) => second.some((b) => canConnect(a, b)));
+}
+
+function mergeAIStrings(target: TarotCardData[], source: TarotCardData[]): TarotCardData[] | null {
+  if (!target.length || !source.length || target.length + source.length > 35) return null;
+  const orientations = (cards: TarotCardData[]) => [cards, [...cards].reverse()];
+  for (const left of orientations(target)) {
+    for (const right of orientations(source)) {
+      if (canConnect(left[left.length - 1], right[0])) return [...left, ...right];
+    }
+  }
+  return null;
+}
+
+function foolPlacementIsValid(card: TarotCardData, adjacent: TarotCardData[], field: PlacedCard[]): boolean {
+  if (card.id === "The Fool" && adjacent.length > 1) return false;
+  for (const neighbour of adjacent) {
+    if (neighbour.id !== "The Fool") continue;
+    const placedNeighbour = field.find((item) => item.card.id === neighbour.id);
+    if (!placedNeighbour) continue;
+    const col = placedNeighbour.cell % 7;
+    const cells = [placedNeighbour.cell - 7, placedNeighbour.cell + 7, ...(col > 0 ? [placedNeighbour.cell - 1] : []), ...(col < 6 ? [placedNeighbour.cell + 1] : [])];
+    const degree = cells.filter((cell) => field.some((item) => item.cell === cell)).length;
+    if (degree >= 1) return false;
+  }
+  return true;
 }
 
 function connectedComponents(items: PlacedCard[]): PlacedCard[][] {
@@ -359,6 +386,10 @@ export default function TarotGamePage() {
     const col = cell % 7;
     const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])];
     const adjacent = neighbors.filter((n) => n >= 0 && n < 35 && placedByCell.has(n)).map((n) => placedByCell.get(n)!);
+    if (!foolPlacementIsValid(selectedCard, adjacent, placed)) {
+      announce("The Fool can connect to only one card. It cannot be used as a bridge.");
+      return;
+    }
     if (adjacent.length && !adjacent.some((other) => canConnect(selectedCard, other))) {
       announce("That placement would create an invalid connection. Choose another space.");
       return;
@@ -420,14 +451,24 @@ export default function TarotGamePage() {
       announce("Your card must touch the accepting player's string.");
       return;
     }
-    if (neighbors.length > 4 || neighbors.some((n) => !canConnect(item.card, occupied.get(n)!))) {
+    if (!foolPlacementIsValid(item.card, neighbors.map((n) => occupied.get(n)!), [...target.cards.map((card, index) => ({ card, cell: aiCellForIndex(index) })), ...joiningPlaced]) || neighbors.length > 4 || neighbors.some((n) => !canConnect(item.card, occupied.get(n)!))) {
       announce("That placement creates an invalid edge connection. Choose another space.");
       return;
     }
-    setJoiningPlaced((items) => [...items, { card: item.card, cell }]);
+    setJoiningPlaced((items) => [...items, { card: item.card, cell, originalCell: item.cell }]);
     setPlaced((items) => items.filter((entry) => entry.card.id !== item.card.id));
     setJoiningCardId(null);
     announce("Card joined successfully. You can add another card or finish joining.");
+  }
+
+  function undoJoinedCard(cell: number) {
+    if (phase !== "joining") return;
+    const item = joiningPlaced.find((entry) => entry.cell === cell);
+    if (!item) return;
+    const restoreCell = item.originalCell;
+    setJoiningPlaced((items) => items.filter((entry) => entry.cell !== cell));
+    if (restoreCell !== undefined) setPlaced((items) => [...items, { card: item.card, cell: restoreCell }]);
+    announce(item.card.name + " returned to your grid at its original position.");
   }
 
   function finishJoining() {
@@ -592,10 +633,18 @@ export default function TarotGamePage() {
     const targetPlayer = aiPlayers.find((player) => player.name === target.name);
     const rivalBest = Math.max(0, bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0),
       ...aiPlayers.filter((player) => !actorGroup.includes(player.name) && player.name !== target.name).map((player) => player.points));
-    const accepts = !!targetPlayer && actor.points + targetPlayer.points > rivalBest && targetPlayer.points < actor.points * 1.8;
+    const accepts = !!targetPlayer && targetPlayer.points <= rivalBest && actor.points + targetPlayer.points > rivalBest;
     if (accepts) {
-      mergeAlliance(actor.name, target.name);
-      announce(actor.name + " asked " + target.name + " to join. " + target.name + " accepted.");
+      const mergedCards = targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
+      if (!targetPlayer || !mergedCards) {
+        announce(actor.name + " asked " + target.name + " to join, but the strings could not be legally fitted together on one grid. The invitation was declined.");
+      } else {
+        setAiPlayers((players) => players.map((player) => player.id === targetPlayer.id
+          ? { ...player, cards: mergedCards, points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
+          : player.id === actor.id ? { ...player, cards: [], points: 0 } : player));
+        mergeAlliance(actor.name, target.name);
+        announce(actor.name + " asked " + target.name + " to join. " + target.name + " accepted. " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
+      }
     } else {
       const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
       const judgementWins = hasJudgement && actor.points + target.points > rivalBest;
@@ -828,13 +877,13 @@ export default function TarotGamePage() {
                     <div className="placement-grid ai-placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
                         const card = aiBoard.get(cell);
-                        return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (isJoinTarget && !card && phase === "joining" ? " can-place" : "")} onClick={() => { if (isJoinTarget && !card) placeJoinAt(cell); }} role="button" tabIndex={0} aria-label={card ? card.name : "Join card here"} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && isJoinTarget && !card) placeJoinAt(cell); }}>
+                        return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (isJoinTarget && !card && phase === "joining" ? " can-place" : "")} onClick={() => { if (isJoinTarget && !card) placeJoinAt(cell); else if (isJoinTarget && card && joiningPlaced.some((item) => item.cell === cell)) undoJoinedCard(cell); }} role="button" tabIndex={0} aria-label={card ? card.name : "Join card here"} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && isJoinTarget && !card) placeJoinAt(cell); else if ((event.key === "Enter" || event.key === " ") && isJoinTarget && card && joiningPlaced.some((item) => item.cell === cell)) undoJoinedCard(cell); }}>
                           {card && <CardFace card={card} small />}
                           {!card && isJoinTarget && phase === "joining" && joiningCardId && <span className="cell-plus">+</span>}
                         </div>;
                       })}
                     </div>
-                    {alliances.some((group) => group.includes(player.name) && group.length > 1) && <div className="alliance-connected-strip"><strong>CONNECTED STRING</strong>{alliances.find((group) => group.includes(player.name))?.filter((name) => name !== player.name).map((member) => { const teammate = aiPlayers.find((other) => other.name === member); return <div className="alliance-connected-member" key={member}><span>{member}</span><div>{(member === "You" ? userBestString.map((item) => item.card) : teammate?.cards ?? []).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>; })}</div>}
+                    
                     <div className="prize-pile-summary prize-pile-clickable" role="button" tabIndex={0} onClick={() => setPrizePileViewer(player.name)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setPrizePileViewer(player.name); }}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles[player.name] ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
                     <div className="ai-decision">
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
