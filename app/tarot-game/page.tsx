@@ -1095,7 +1095,7 @@ export default function TarotGamePage() {
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
             {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
             {phase === "ai-asking" && <p className="asking-turn-label">{askingCursor < askingQueue.length ? (aiPlayers.find((player) => player.id === askingQueue[askingCursor])?.name ?? "Next computer") + " is considering an alliance…" : "All computer turns are complete. Resolving the winning team."}</p>}
-            {phase === "results" && (deck.length || hand.length + aiPlayers.reduce((sum, player) => sum + player.hand.length, 0) > 0
+            {phase === "results" && (deck.length > 0
               ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next round / continue playing</button>
               : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
             <div className="trash-pile-summary" role="button" tabIndex={0} onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { setPrizePileViewer(null); setTrashPileViewer(true); } }}><div><strong>TRASH PILE · VIEW CARDS</strong><span>{trashPile.length} cards · {trashPile.reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{trashPile.slice(-4).map((card, index) => <CardFace key={card.id + "-trash-" + index} card={card} small />)}</div></div>
@@ -1194,8 +1194,8 @@ export default function TarotGamePage() {
             <p>{trashPile.length} cards in the trash pile. The playing fields remain visible so you can inspect every card before continuing.</p>
             {excludedPlayer && hangedBy && <p>{hangedBy} used The Hanged Man against {excludedPlayer === "You" ? "you" : excludedPlayer}. {excludedPlayer === "You" ? "You collected no prize points this round." : excludedPlayer + " collected no prize points this round."} Their share went to the trash.</p>}
             {excludedPlayer && !hangedBy && <p>{excludedPlayer} was excluded by The Hanged Man; their share went to the trash.</p>}
-            <button className="gold-button" onClick={() => deck.length || hand.length + aiPlayers.reduce((sum, player) => sum + player.hand.length, 0) > 0 ? startRound(round + 1) : finishGame()}>
-              {deck.length || hand.length + aiPlayers.reduce((sum, player) => sum + player.hand.length, 0) > 0 ? "Start next round" : "Finish game and reveal winner"}
+            <button className="gold-button" onClick={() => deck.length > 0 ? startRound(round + 1) : finishGame()}>
+              {deck.length > 0 ? "Start next round" : "Finish game and reveal winner"}
             </button>
           </>}
           {trashPileViewer && <>
