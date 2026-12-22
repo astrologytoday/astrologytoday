@@ -1003,11 +1003,12 @@ export default function TarotGamePage() {
     const rivalBest = potentialScore(rivalStrings);
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
 
-    // Accept when this alliance would put the team ahead of every rival
-    // coalition that could legally form from the remaining teams. This lets
-    // an AI leader recognize when a smaller player is the missing contribution
-    // that prevents a rival alliance from overtaking it.
-    const accepts = combinedScore > rivalBest || (rivalBest === 0 && combinedScore > 0);
+    // Only accept a new member when their contribution changes the
+    // strategic outcome: the team is currently behind (or tied) against the
+    // strongest legally achievable rival coalition, and joining moves it ahead.
+    // A team that already leads should protect its prize share rather than
+    // dilute it with an unnecessary alliance.
+    const accepts = acceptingScore <= rivalBest && combinedScore > rivalBest;
     return {
       accepts,
       acceptingScore,
