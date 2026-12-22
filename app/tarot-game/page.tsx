@@ -393,8 +393,6 @@ export default function TarotGamePage() {
     const target = aiPlayers.find((player) => player.id === joiningTarget);
     if (!target || !joiningPlaced.length) return;
     setAlliances((current) => [...current, ["You", target.name]]);
-    setJoiningTarget(null);
-    setJoiningPlaced([]);
     startAIAsking();
   }
 
@@ -719,7 +717,7 @@ export default function TarotGamePage() {
                   })}
                 </div>
                 <small className="zone-help">{phase === "joining" ? "Choose a card here to move it to the accepting player’s grid." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
-                <button type="button" className="prize-pile-summary" onClick={() => setPrizePileViewer("You")}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles.You ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></button>
+                <div className="prize-pile-summary prize-pile-clickable" role="button" tabIndex={0} onClick={() => setPrizePileViewer("You")} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setPrizePileViewer("You"); }}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles.You ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
               </div>
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
@@ -738,7 +736,7 @@ export default function TarotGamePage() {
                         </div>;
                       })}
                     </div>
-                    <button type="button" className="prize-pile-summary" onClick={() => setPrizePileViewer(player.name)}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles[player.name] ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></button>
+                    <div className="prize-pile-summary prize-pile-clickable" role="button" tabIndex={0} onClick={() => setPrizePileViewer(player.name)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setPrizePileViewer(player.name); }}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles[player.name] ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
                     <div className="ai-decision">
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
                       {phase === "ai-asking" && askingQueue[askingCursor] === player.id && <small>Taking asking turn…</small>}
