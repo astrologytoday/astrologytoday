@@ -353,7 +353,7 @@ export default function TarotGamePage() {
     const accepts = legal && !(aiCanWinAlone && partnerIsMuchSmaller) && combinedWins;
     if (accepts) {
       setNotice(target.name + " accepts. You must now place your cards on their grid.");
-      beginPrizeSequence(["You", target.name]);
+      beginJoining(target.id);
       return;
     }
     setNotice(!legal ? target.name + " rejects. The strings do not have a legal connecting edge." : target.name + " rejects. Their own string gives them a better chance of winning without splitting the prize.");
@@ -380,7 +380,7 @@ export default function TarotGamePage() {
       return;
     }
     setNotice("The Last Judgement is used. The legal strings are forced together.");
-    beginPrizeSequence(["You", target.name]);
+    beginJoining(target.id);
   }
 
   function resolvePrize(excluded: string | null) {
