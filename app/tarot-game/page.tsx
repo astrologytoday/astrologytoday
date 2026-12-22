@@ -1,0 +1,293 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import "./tarot-game.css";
+
+type CardKind = "PC" | "SC" | "EC" | "WC";
+type TarotCardData = {
+  id: string;
+  name: string;
+  kind: CardKind;
+  points: number;
+  sign?: string;
+  planet?: string;
+  element?: string;
+  modality?: string;
+  major?: boolean;
+  suit?: string;
+  glyph: string;
+};
+
+const signData = [
+  ["Aries", "♈", "Fire", "Cardinal", "Mars"],
+  ["Taurus", "♉", "Earth", "Fixed", "Venus"],
+  ["Gemini", "♊", "Air", "Mutable", "Mercury"],
+  ["Cancer", "♋", "Water", "Cardinal", "Moon"],
+  ["Leo", "♌", "Fire", "Fixed", "Sun"],
+  ["Virgo", "♍", "Earth", "Mutable", "Mercury"],
+  ["Libra", "♎", "Air", "Cardinal", "Venus"],
+  ["Scorpio", "♏", "Water", "Fixed", "Mars"],
+  ["Sagittarius", "♐", "Fire", "Mutable", "Jupiter"],
+  ["Capricorn", "♑", "Earth", "Cardinal", "Saturn"],
+  ["Aquarius", "♒", "Air", "Fixed", "Saturn"],
+  ["Pisces", "♓", "Water", "Mutable", "Jupiter"],
+] as const;
+
+const majors = [
+  ["The Emperor", "Aries"], ["The Hierophant", "Taurus"], ["The Lovers", "Gemini"],
+  ["The Chariot", "Cancer"], ["Strength", "Leo"], ["The Hermit", "Virgo"],
+  ["Justice", "Libra"], ["Death", "Scorpio"], ["Temperance", "Sagittarius"],
+  ["The Devil", "Capricorn"], ["The Star", "Aquarius"], ["The Moon", "Pisces"],
+] as const;
+
+const planetCards = [
+  ["The Magician", "Mercury", "☿"], ["The High Priestess", "Moon", "☽"],
+  ["The Empress", "Venus", "♀"], ["Wheel of Fortune", "Jupiter", "♃"],
+  ["The Tower", "Mars", "♂"], ["The Sun", "Sun", "☉"], ["The World", "Saturn", "♄"],
+] as const;
+
+const suits = [
+  { name: "Wands", element: "Fire", glyph: "♣", signs: ["Aries", "Leo", "Sagittarius"], decans: ["Mars", "Sun", "Venus", "Saturn", "Jupiter", "Mars", "Mercury", "Moon", "Saturn"], court: ["Sagittarius", "Leo", "Aries"] },
+  { name: "Cups", element: "Water", glyph: "♥", signs: ["Cancer", "Scorpio", "Pisces"], decans: ["Venus", "Mercury", "Moon", "Mars", "Sun", "Venus", "Saturn", "Jupiter", "Mars"], court: ["Pisces", "Scorpio", "Cancer"] },
+  { name: "Swords", element: "Air", glyph: "♠", signs: ["Libra", "Aquarius", "Gemini"], decans: ["Moon", "Saturn", "Jupiter", "Venus", "Mercury", "Moon", "Jupiter", "Mars", "Sun"], court: ["Gemini", "Aquarius", "Libra"] },
+  { name: "Pentacles", element: "Earth", glyph: "♦", signs: ["Capricorn", "Taurus", "Virgo"], decans: ["Jupiter", "Mars", "Sun", "Mercury", "Moon", "Saturn", "Sun", "Venus", "Mercury"], court: ["Virgo", "Taurus", "Capricorn"] },
+];
+
+const signGlyph = (name?: string) => signData.find((s) => s[0] === name)?.[1] ?? "✦";
+const signElement = (name?: string) => signData.find((s) => s[0] === name)?.[2];
+const signModality = (name?: string) => signData.find((s) => s[0] === name)?.[3];
+const signRuler = (name?: string) => signData.find((s) => s[0] === name)?.[4];
+const sisterSigns: Record<string, string> = {
+  Aries: "Libra", Taurus: "Scorpio", Gemini: "Sagittarius", Cancer: "Capricorn",
+  Leo: "Aquarius", Virgo: "Pisces", Libra: "Aries", Scorpio: "Taurus",
+  Sagittarius: "Gemini", Capricorn: "Cancer", Aquarius: "Leo", Pisces: "Virgo",
+};
+
+function buildDeck(): TarotCardData[] {
+  const cards: TarotCardData[] = [];
+  planetCards.forEach(([name, planet, glyph]) => cards.push({ id: name, name, kind: "PC", points: 8, planet, glyph }));
+  majors.forEach(([name, sign]) => cards.push({ id: name, name, kind: "SC", points: 8, sign, planet: signRuler(sign), element: signElement(sign), modality: signModality(sign), major: true, glyph: signGlyph(sign) }));
+  suits.forEach((suit) => {
+    cards.push({ id: "Ace of " + suit.name, name: "Ace of " + suit.name, kind: "EC", points: 5, element: suit.element, suit: suit.name, glyph: suit.glyph });
+    cards.push({ id: "Page of " + suit.name, name: "Page of " + suit.name, kind: "EC", points: 2, element: suit.element, suit: suit.name, glyph: suit.glyph });
+    for (let n = 2; n <= 10; n++) {
+      const index = n - 2;
+      const sign = suit.signs[Math.floor(index / 3)];
+      cards.push({ id: n + " of " + suit.name, name: n + " of " + suit.name, kind: "SC", points: 1, sign, planet: suit.decans[index], element: suit.element, modality: signModality(sign), suit: suit.name, glyph: signGlyph(sign) });
+    }
+    ["Knight", "Queen", "King"].forEach((rank, index) => {
+      const sign = suit.court[index];
+      cards.push({ id: rank + " of " + suit.name, name: rank + " of " + suit.name, kind: "SC", points: 5, sign, planet: signRuler(sign), element: suit.element, modality: signModality(sign), suit: suit.name, glyph: signGlyph(sign) });
+    });
+  });
+  cards.push(
+    { id: "The Fool", name: "The Fool", kind: "WC", points: 0, glyph: "☼" },
+    { id: "The Hanged Man", name: "The Hanged Man", kind: "WC", points: 0, glyph: "⊹" },
+    { id: "Judgement", name: "Judgement", kind: "WC", points: 0, glyph: "♧" },
+  );
+  return cards;
+}
+
+const FULL_DECK = buildDeck();
+
+function shuffle<T,>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function canConnect(a: TarotCardData, b: TarotCardData): boolean {
+  if (a.kind === "WC" || b.kind === "WC") return a.id === "The Fool" || b.id === "The Fool";
+  if (a.kind === "EC" && b.kind === "SC") return a.element === b.element;
+  if (b.kind === "EC" && a.kind === "SC") return a.element === b.element;
+  if (a.kind === "PC" && b.kind === "SC") return b.planet === a.planet || signRuler(b.sign) === a.planet;
+  if (b.kind === "PC" && a.kind === "SC") return a.planet === b.planet || signRuler(a.sign) === b.planet;
+  if (a.kind === "SC" && b.kind === "SC") {
+    if (!a.sign || !b.sign) return false;
+    if (a.sign === b.sign || sisterSigns[a.sign] === b.sign) return true;
+    if (a.major && (b.sign === "Libra" && a.sign === "Aries")) return false;
+    return false;
+  }
+  return false;
+}
+
+function CardFace({ card, small = false, onClick, selected = false }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean }) {
+  const suitClass = card.element?.toLowerCase() ?? (card.kind === "PC" ? "planet" : card.kind === "WC" ? "wild" : "spirit");
+  return (
+    <button type="button" className={"tarot-card " + suitClass + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "")} onClick={onClick} aria-label={card.name}>
+      <span className="tarot-card-inner">
+        <span className="tarot-card-title">{card.name}</span>
+        <span className="tarot-card-art" aria-hidden="true">
+          <span className="art-sun" />
+          <span className="art-horizon" />
+          <span className="art-symbol">{card.glyph}</span>
+          <span className="art-caption">{card.sign ? card.sign : card.planet ?? card.element ?? "The Arcana"}</span>
+        </span>
+        <span className="tarot-card-footer">{card.kind} <span>{card.points} pts</span></span>
+      </span>
+    </button>
+  );
+}
+
+type PlacedCard = { card: TarotCardData; cell: number };
+
+export default function TarotGamePage() {
+  const [playerCount, setPlayerCount] = useState(4);
+  const [started, setStarted] = useState(false);
+  const [hand, setHand] = useState<TarotCardData[]>([]);
+  const [deck, setDeck] = useState<TarotCardData[]>([]);
+  const [placed, setPlaced] = useState<PlacedCard[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [seconds, setSeconds] = useState(60);
+  const [locked, setLocked] = useState(false);
+  const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
+  const [round, setRound] = useState(1);
+
+  const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
+  const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
+  const score = placed.reduce((sum, item) => sum + item.card.points, 0);
+
+  useEffect(() => {
+    if (!started || locked || seconds <= 0) return;
+    const timer = window.setInterval(() => setSeconds((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [started, locked, seconds]);
+
+  useEffect(() => {
+    if (seconds === 0 && started) {
+      setLocked(true);
+      setSelected(null);
+      setNotice("Time is up. Your playing field is locked for this practice round.");
+    }
+  }, [seconds, started]);
+
+  function startRound(nextRound = 1) {
+    const shuffled = shuffle(FULL_DECK);
+    const handSize = nextRound === 1 ? 9 : 7;
+    setDeck(shuffled.slice(handSize));
+    setHand(shuffled.slice(0, handSize));
+    setPlaced([]);
+    setSelected(null);
+    setSeconds(60);
+    setLocked(false);
+    setStarted(true);
+    setRound(nextRound);
+    setNotice("Select a card from your hand, then choose a space on your playing field.");
+  }
+
+  function placeAt(cell: number) {
+    if (!selectedCard || locked || placedByCell.has(cell)) return;
+    const row = Math.floor(cell / 7);
+    const col = cell % 7;
+    const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])];
+    const adjacent = neighbors.filter((n) => n >= 0 && n < 35 && placedByCell.has(n)).map((n) => placedByCell.get(n)!);
+    if (adjacent.length && !adjacent.some((other) => canConnect(selectedCard, other))) {
+      setNotice("That placement would create an invalid connection. Choose another space.");
+      return;
+    }
+    if (adjacent.length > 0 && adjacent.some((other) => !canConnect(selectedCard, other))) {
+      setNotice("Every touching edge must form a valid connection. Choose a different space.");
+      return;
+    }
+    setPlaced((items) => [...items, { card: selectedCard, cell }]);
+    setHand((items) => items.filter((card) => card.id !== selectedCard.id));
+    setSelected(null);
+    setNotice(adjacent.length ? "Valid connection placed." : "Single card placed. It can remain unconnected.");
+  }
+
+  function removePlaced(cell: number) {
+    if (locked) return;
+    const item = placed.find((entry) => entry.cell === cell);
+    if (!item) return;
+    setPlaced((items) => items.filter((entry) => entry.cell !== cell));
+    setHand((items) => [...items, item.card]);
+    setNotice("Card returned to your hand.");
+  }
+
+  const opponentNames = ["North Star", "Moon Garden", "The Seeker", "Sun Keeper", "Wild Rose", "The Oracle", "Stargazer"];
+
+  return (
+    <main className="tarot-game-shell">
+      <header className="tarot-topbar">
+        <a className="tarot-brand" href="/">ASTROLOGY TODAY <span>✦</span></a>
+        <div className="tarot-topbar-right"><span className="prototype-pill">PLAYABLE PROTOTYPE</span><span className="tarot-round-label">ROUND {round}</span></div>
+      </header>
+
+      <section className="tarot-intro">
+        <p className="tarot-eyebrow">A game of symbols, strategy & connection</p>
+        <h1>The Tarot Game</h1>
+        <p>Build connections across the astrological deck. Arrange your cards, read the table, and create the strongest string before the clock runs out.</p>
+      </section>
+
+      <section className="tarot-game-layout">
+        <aside className="tarot-sidebar">
+          <div className="tarot-panel">
+            <div className="panel-kicker">GAME SETUP</div>
+            <h2>Gather your players</h2>
+            <label className="setup-label" htmlFor="player-count">Players</label>
+            <select id="player-count" value={playerCount} onChange={(event) => setPlayerCount(Number(event.target.value))} disabled={started && !locked}>
+              {[3, 4, 5, 6, 7, 8].map((count) => <option key={count} value={count}>{count} players</option>)}
+            </select>
+            <button className="gold-button" onClick={() => startRound(1)}> {started ? "Restart practice round" : "Start practice round"} </button>
+            <p className="setup-note">Local practice mode · {playerCount} seats · 78-card deck</p>
+          </div>
+
+          <div className="tarot-panel tarot-score-panel">
+            <div className="panel-kicker">YOUR PLAYING FIELD</div>
+            <div className="score-line"><span>String points</span><strong>{score}</strong></div>
+            <div className="score-line"><span>Cards placed</span><strong>{placed.length}</strong></div>
+            <div className="score-line"><span>Cards in hand</span><strong>{hand.length}</strong></div>
+            <div className="score-line"><span>Deck remaining</span><strong>{deck.length}</strong></div>
+          </div>
+
+          <div className="tarot-panel tarot-rules-panel">
+            <div className="panel-kicker">ROUND TIMER</div>
+            <div className={"timer-readout" + (seconds <= 10 ? " timer-warning" : "")}>{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</div>
+            <div className="timer-track"><span style={{ width: (seconds / 60) * 100 + "%" }} /></div>
+            <p>{locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
+            {locked && <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next practice round</button>}
+          </div>
+        </aside>
+
+        <div className="tarot-main-column">
+          <section className="table-surface">
+            <div className="table-heading"><div><span className="panel-kicker">THE TABLE</span><h2>Playing fields</h2></div><span className="table-status">{started ? (locked ? "ROUND LOCKED" : "BUILDING PHASE") : "WAITING TO START"}</span></div>
+            <div className="player-zones" style={{ gridTemplateColumns: playerCount > 4 ? "repeat(4, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))" }}>
+              <div className="player-zone your-zone">
+                <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{score} pts</span></div>
+                <div className="placement-grid">
+                  {Array.from({ length: 35 }, (_, cell) => {
+                    const card = placedByCell.get(cell);
+                    return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (selectedCard && !card && !locked ? " can-place" : "")} onClick={() => card ? removePlaced(cell) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? "Remove " + card.name : "Place selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") card ? removePlaced(cell) : placeAt(cell); }}>
+                      {card && <CardFace card={card} small />}
+                      {!card && selectedCard && !locked && <span className="cell-plus">+</span>}
+                    </div>;
+                  })}
+                </div>
+                <small className="zone-help">{locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
+              </div>
+              {opponentNames.slice(0, playerCount - 1).map((name, index) => (
+                <div className="player-zone opponent-zone" key={name}>
+                  <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>OPPONENT {index + 1}</small></div><span className="opponent-state">Waiting</span></div>
+                  <div className="opponent-empty"><span>✧</span><small>Player field appears here</small></div>
+                </div>
+              ))}
+            </div>
+            <div className="table-footer"><span>✦ Each card has four connection edges</span><span>Cards cannot be rotated</span><span>Maximum four neighbours per card</span></div>
+          </section>
+
+          <section className="hand-panel">
+            <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
+            {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} onClick={() => { if (!locked) { setSelected(card.id === selected ? null : card.id); setNotice(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
+            <p className="game-notice" role="status">{notice}</p>
+          </section>
+        </div>
+      </section>
+
+      <footer className="tarot-footer"><span>ASTROLOGY TODAY</span><span>THE TAROT GAME · EARLY PLAYABLE BUILD</span></footer>
+    </main>
+  );
+}
