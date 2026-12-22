@@ -1006,7 +1006,7 @@ export default function TarotGamePage() {
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
                 const aiBoard = new Map<number, TarotCardData>();
-                player.cards.forEach((card, cardIndex) => aiBoard.set(aiCellForIndex(cardIndex), card));
+                layoutAIString(player.cards).forEach(({ card, cell }) => aiBoard.set(cell, card));
                 if (isJoinTarget) joiningPlaced.forEach((item) => aiBoard.set(item.cell, item.card));
                 return (
                   <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "")} key={player.id}>
