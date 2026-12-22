@@ -138,8 +138,10 @@ function canConnect(a: TarotCardData, b: TarotCardData): boolean {
 }
 
 function CardFace({ card, small = false, onClick, selected = false }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean }) {
+  const rankWords: Record<string, string> = { "2": "Two", "3": "Three", "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Nine", "10": "Ten" };
+  const artworkName = card.name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => rankWords[rank] + " of ");
   const imageUrl = "https://commons.wikimedia.org/wiki/Special:FilePath/" +
-    encodeURIComponent(card.name + " (Rider-Waite Smith tarot deck).png");
+    encodeURIComponent(artworkName + " (Rider-Waite Smith tarot deck).png");
   return (
     <button type="button" className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "")} onClick={onClick} aria-label={card.name}>
       <span className="tarot-card-inner">
