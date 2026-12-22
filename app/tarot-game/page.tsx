@@ -1010,7 +1010,7 @@ export default function TarotGamePage() {
     // would turn that tie into a sole lead. Reject only when the best
     // achievable rival coalition would still equal or beat the combined team.
     const currentHighestTeamScore = Math.max(0, ...Array.from(uniqueGroups.values()).map(groupScore));
-    const accepts = combinedScore > rivalBest && combinedScore > acceptingScore;
+    const accepts = acceptingScore <= currentRivalBest && combinedScore > rivalBest && combinedScore > acceptingScore;
     return {
       accepts,
       acceptingScore,
@@ -1107,6 +1107,19 @@ export default function TarotGamePage() {
       return;
     }
     const actorGroup = alliances.find((group) => group.includes(actor.name)) ?? [actor.name];
+    // An alliance acts as one team during the asking phase. Once one member
+    // has used the team's asking turn, later members do not get another turn
+    // to chain additional invitations from the same alliance.
+    const earlierTeammate = actorGroup.find((name) => {
+      if (name === actor.name) return false;
+      const teammateIndex = askingQueue.indexOf(name);
+      return teammateIndex >= 0 && teammateIndex < askingCursor;
+    });
+    if (earlierTeammate) {
+      announce(actor.name + " is already part of " + actorGroup.join(" + ") + ". The team's asking turn was already used by " + earlierTeammate + ".");
+      setAskingCursor((value) => value + 1);
+      return;
+    }
     const currentFields = getFieldComponents();
     const currentScore = (name: string) => bestString(currentFields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
     const teamPoints = (group: string[]) => Math.max(0, ...group.map(currentScore));
@@ -1159,7 +1172,7 @@ export default function TarotGamePage() {
     });
     const target = candidates[0];
     if (!target) {
-      announce(actor.name + " had no legal player to ask.");
+      announce(actor.name + " had no mutually beneficial legal alliance to propose.");
       setAskingCursor((value) => value + 1);
       return;
     }
