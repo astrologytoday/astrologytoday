@@ -218,7 +218,7 @@ export default function TarotGamePage() {
   function startRound(nextRound = 1) {
     let remainingDeck = nextRound === 1 ? shuffle(FULL_DECK) : deck.slice();
     let nextHand = nextRound === 1 ? [] : hand.slice();
-    let nextAI = nextRound === 1
+    let nextAI: AIPlayer[] = nextRound === 1
       ? opponentNames.slice(0, playerCount - 1).map((name, index) => ({ id: "ai-" + index, name, hand: [], cards: [], points: 0 }))
       : aiPlayers.map((player) => ({ ...player, hand: player.hand.slice(), cards: [], points: 0 }));
     const nextDealer = nextRound === 1 ? 0 : (dealerIndex + 1) % playerCount;
