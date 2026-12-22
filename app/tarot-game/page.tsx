@@ -866,26 +866,19 @@ export default function TarotGamePage() {
       ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => ({ name: player.name, cards: player.cards, points: currentScore(player.name) })),
     ].filter((candidate) => !actorGroup.includes(candidate.name) && !!mergeAIStrings(candidate.cards, actorGroupCards))
       .sort((a, b) => {
-        const rivalScore = (partner: string) => Math.max(0,
-          currentScore("You") * (partner === "You" ? 0 : 1),
-          ...aiPlayers.filter((player) => player.name !== actor.name && player.name !== partner)
-            .map((player) => currentScore(player.name)));
-        const groupForCandidate = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
-        const groupScore = (group: string[]) => group.reduce((sum, name) => sum + currentScore(name), 0);
-        const aGroup = groupForCandidate(a.name);
-        const bGroup = groupForCandidate(b.name);
-        const aCanForce = actor.hand.some((card) => card.id === "Judgement") &&
-          groupScore(aGroup) > rivalScore(a.name) &&
-          actorGroup.reduce((sum, name) => sum + currentScore(name), 0) + groupScore(aGroup) > rivalScore(a.name);
-        const bCanForce = actor.hand.some((card) => card.id === "Judgement") &&
-          groupScore(bGroup) > rivalScore(b.name) &&
-          actorGroup.reduce((sum, name) => sum + currentScore(name), 0) + groupScore(bGroup) > rivalScore(b.name);
-        // A Judgement holder deliberately seeks a strong, currently winning
-        // AI alliance that is likely to reject, creating a valid forced-join opportunity.
-        if (aCanForce !== bCanForce) return aCanForce ? -1 : 1;
-        const aMargin = actor.points + a.points - rivalScore(a.name);
-        const bMargin = actor.points + b.points - rivalScore(b.name);
-        return bMargin - aMargin || b.points - a.points;
+        const allNames = ["You", ...aiPlayers.map((player) => player.name)];
+        const evaluate = (candidateName: string) => evaluateAllianceInvitation(
+          groupForCandidate(candidateName),
+          actorGroup,
+          currentFields,
+          allNames,
+        );
+        const aDecision = evaluate(a.name);
+        const bDecision = evaluate(b.name);
+        if (aDecision.accepts !== bDecision.accepts) return aDecision.accepts ? -1 : 1;
+        const aMargin = aDecision.combinedScore - aDecision.rivalBest;
+        const bMargin = bDecision.combinedScore - bDecision.rivalBest;
+        return bMargin - aMargin || bDecision.contributionRatio - aDecision.contributionRatio;
       });
     const target = candidates[0];
     if (!target) {
@@ -945,7 +938,7 @@ export default function TarotGamePage() {
       // Judgement is a response to rejection, not a reward reserved for the
       // currently strongest alliance. If the rejected strings can legally join,
       // the holder should normally spend the card and force that connection.
-      const forcedMerge = hasJudgement && targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
+      const forcedMerge = hasJudgement && targetPlayer ? mergeAIStrings(targetPlayer.cards, actorGroupCards) : null;
       if (forcedMerge && targetPlayer) {
         setAiPlayers((players) => players.map((player) =>
           player.id === targetPlayer.id
