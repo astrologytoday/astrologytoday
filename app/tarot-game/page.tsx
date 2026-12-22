@@ -165,7 +165,10 @@ const AI_CARD_PATH = [0, 1, 2, 3, 4, 5, 6, 13, 12, 11, 10, 9, 8, 7, 14, 15, 16, 
 const aiCellForIndex = (index: number) => AI_CARD_PATH[index] ?? -1;
 
 function buildAIString(hand: TarotCardData[]): TarotCardData[] {
-  if (!hand.length) return [];
+  // The Hanged Man and Judgement are held for their end-of-round effects.
+  // Only The Fool is a playable wild card.
+  const playableHand = hand.filter((card) => card.id !== "The Hanged Man" && card.id !== "Judgement");
+  if (!playableHand.length) return [];
 
   // Find the longest legal sequence the AI can build, rather than stopping at
   // the first compatible pair. Every new card must connect to the previous
@@ -182,7 +185,7 @@ function buildAIString(hand: TarotCardData[]): TarotCardData[] {
       best = path;
       bestPoints = points;
     }
-    if (!remaining.length || path.length === hand.length || explored >= searchLimit) return;
+    if (!remaining.length || path.length === playableHand.length || explored >= searchLimit) return;
 
     const last = path[path.length - 1];
     const nextCards = remaining
@@ -198,7 +201,7 @@ function buildAIString(hand: TarotCardData[]): TarotCardData[] {
     }
   }
 
-  const starts = hand.slice().sort((a, b) => b.points - a.points);
+  const starts = playableHand.slice().sort((a, b) => b.points - a.points);
   for (const first of starts) {
     search([first], hand.filter((card) => card.id !== first.id));
     if (best.length === hand.length || explored >= searchLimit) break;
@@ -320,6 +323,8 @@ export default function TarotGamePage() {
   const [hangedAlert, setHangedAlert] = useState<{ actor: string; target: string } | null>(null);
   const [userAskedThisTurn, setUserAskedThisTurn] = useState(false);
   const [rejectedBy, setRejectedBy] = useState<string | null>(null);
+  const [roundTieSummary, setRoundTieSummary] = useState<string | null>(null);
+  const [hangedBy, setHangedBy] = useState<string | null>(null);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
@@ -392,6 +397,8 @@ export default function TarotGamePage() {
     setPhase("building");
     setJudgementTarget(null);
     setExcludedPlayer(null);
+    setHangedBy(null);
+    setRoundTieSummary(null);
     setTeamNames([]);
     setWinningTeam([]);
     setRoundAward({});
@@ -417,6 +424,10 @@ export default function TarotGamePage() {
   }
   function placeAt(cell: number) {
     if (!selectedCard || locked || placedByCell.has(cell)) return;
+    if (selectedCard.id === "The Hanged Man" || selectedCard.id === "Judgement") {
+      announce(selectedCard.name + " cannot be played onto the field. Keep it in your hand for its special end-of-round effect.");
+      return;
+    }
     const row = Math.floor(cell / 7);
     const col = cell % 7;
     const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])];
@@ -555,6 +566,7 @@ export default function TarotGamePage() {
         setAiPlayers((players) => players.map((player) => player.id === hangedHolder.id
           ? { ...player, hand: player.hand.filter((card) => card.id !== "The Hanged Man") }
           : player));
+        setHangedBy(hangedHolder.name);
         announce(hangedHolder.name + " played The Hanged Man and excluded " + excluded + " from this round's prize distribution. " + excluded + "'s share will go to the trash.");
         if (excluded === "You") setHangedAlert({ actor: hangedHolder.name, target: "You" });
         resolvePrize(excluded, team);
@@ -637,9 +649,14 @@ export default function TarotGamePage() {
     const winners = ranked.filter((entry) => entry.points === high && high > 0);
     if (winners.length !== 1) {
       setTeamNames([]);
-      announce(winners.length > 1
-        ? "The highest team scores are tied. No team receives prize cards; all field cards go to the trash."
-        : "No team scored any points. No prize cards are awarded; all field cards go to the trash.");
+      if (winners.length > 1) {
+        const tiedTeams = winners.map((entry) => entry.group.join(" + ") + " had " + entry.points + " points");
+        setRoundTieSummary(tiedTeams.join("; "));
+        announce("Game tie. " + tiedTeams.join("; ") + ". No prize cards are awarded; all field cards go to the trash.");
+      } else {
+        setRoundTieSummary(null);
+        announce("No team scored any points. No prize cards are awarded; all field cards go to the trash.");
+      }
       resolvePrize(null, []);
       return;
     }
@@ -1003,15 +1020,20 @@ export default function TarotGamePage() {
         <section className="game-modal" role="dialog" aria-modal="true">
           {phase === "results" && !prizePileViewer && !trashPileViewer && <>
             <p className="panel-kicker">ROUND COMPLETE</p>
-            <h2>{winningTeam.length ? winningTeam.join(" + ") + " won the round" : "No winning team"}</h2>
-            <p>{winningTeam.length ? "Prize cards have been distributed among the winning team:" : "No prize cards were awarded this round."}</p>
+            <h2>{winningTeam.length ? winningTeam.join(" + ") + " won the round" : roundTieSummary ? "Game tie" : "No winning team"}</h2>
+            <p>{winningTeam.length
+              ? "Prize cards have been distributed among the winning team:"
+              : roundTieSummary
+                ? roundTieSummary + ". No prize cards were awarded this round."
+                : "No team scored any points. No prize cards were awarded this round."}</p>
             <div className="round-results-modal-list">
               {["You", ...aiPlayers.map((player) => player.name)].map((name) => (
                 <div key={name}><span>{name}</span><strong>{roundPrizeCards[name]?.length ?? 0} cards · {roundAward[name] ?? 0} points</strong></div>
               ))}
             </div>
             <p>{trashPile.length} cards in the trash pile. The playing fields remain visible so you can inspect every card before continuing.</p>
-            {excludedPlayer && <p>{excludedPlayer} was excluded by The Hanged Man; their share went to the trash.</p>}
+            {excludedPlayer && hangedBy && <p>{hangedBy} used The Hanged Man against {excludedPlayer === "You" ? "you" : excludedPlayer}. {excludedPlayer === "You" ? "You collected no prize points this round." : excludedPlayer + " collected no prize points this round."} Their share went to the trash.</p>}
+            {excludedPlayer && !hangedBy && <p>{excludedPlayer} was excluded by The Hanged Man; their share went to the trash.</p>}
             <button className="gold-button" onClick={() => startRound(round + 1)}>Start next round</button>
           </>}
           {trashPileViewer && <>
