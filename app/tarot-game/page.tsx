@@ -643,25 +643,30 @@ export default function TarotGamePage() {
       return;
     }
     const hangedHolder = aiPlayers.find((player) => player.hand.some((card) => card.id === "The Hanged Man"));
-    if (hangedHolder && team.includes(hangedHolder.name)) {
-      const otherTeammates = team.filter((name) => name !== hangedHolder.name);
-      if (otherTeammates.length) {
-        const excluded = otherTeammates.slice().sort((a, b) => {
-          const points = (name: string) => name === "You"
-            ? placed.reduce((sum, item) => sum + item.card.points, 0) + joiningPlaced.reduce((sum, item) => sum + item.card.points, 0)
-            : (aiPlayers.find((player) => player.name === name)?.points ?? 0);
-          return points(b) - points(a);
-        })[0];
+    if (hangedHolder) {
+      // The Hanged Man can be used by any player, not only someone on the
+      // winning team. The AI estimates each winner's share of the prize-point
+      // pool, then rolls a personality-like risk threshold from 15 to 35.
+      const fields = getFieldComponents();
+      const prizePointPool = Object.values(fields).reduce((total, components) => {
+        const selected = bestString(components);
+        return total + selected.reduce((sum, item) => sum + (item.card.kind === "WC" ? 0 : item.card.points), 0);
+      }, 0);
+      const expectedShare = prizePointPool / Math.max(1, team.length);
+      const triggerThreshold = 15 + Math.floor(Math.random() * 5) * 5;
+      const possibleTargets = team.filter((name) => name !== hangedHolder.name);
+      if (possibleTargets.length && expectedShare >= triggerThreshold) {
+        const points = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
+        const excluded = possibleTargets.slice().sort((a, b) => points(b) - points(a))[0];
         setAiPlayers((players) => players.map((player) => player.id === hangedHolder.id
           ? { ...player, hand: player.hand.filter((card) => card.id !== "The Hanged Man") }
           : player));
         setHangedBy(hangedHolder.name);
-        announce(hangedHolder.name + " played The Hanged Man and excluded " + excluded + " from this round's prize distribution. " + excluded + "'s share will go to the trash.");
+        announce(hangedHolder.name + " played The Hanged Man against " + excluded + ". The estimated prize share was " + Math.round(expectedShare) + " points, above its random " + triggerThreshold + "-point trigger.");
         if (excluded === "You") setHangedAlert({ actor: hangedHolder.name, target: "You" });
         resolvePrize(excluded, team);
       } else {
-        // A computer holding Hanged Man may choose not to spend it when alone.
-        announce(hangedHolder.name + " held The Hanged Man but did not play it because there was no teammate to exclude.");
+        announce(hangedHolder.name + " held The Hanged Man. The estimated prize share (" + Math.round(expectedShare) + " points) did not meet its random " + triggerThreshold + "-point trigger, or there was no eligible target.");
         resolvePrize(null, team);
       }
       return;
