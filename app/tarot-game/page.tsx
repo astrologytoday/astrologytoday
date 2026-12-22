@@ -787,6 +787,7 @@ export default function TarotGamePage() {
             {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
             {phase === "ai-asking" && <><p className="asking-turn-label">{askingCursor < askingQueue.length ? (aiPlayers.find((player) => player.id === askingQueue[askingCursor])?.name ?? "Next computer") + " is next to ask." : "All computer turns are complete. Resolve the winning team."}</p><button className="quiet-button" onClick={runAIAskingTurn}>{askingCursor < askingQueue.length ? "Run next computer asking turn" : "Resolve winning team"}</button></>}
             {phase === "results" && (deck.length ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next round</button> : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
+            <div className="trash-pile-summary" role="button" tabIndex={0} onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { setPrizePileViewer(null); setTrashPileViewer(true); } }}><div><strong>TRASH PILE · VIEW CARDS</strong><span>{trashPile.length} cards · {trashPile.reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{trashPile.slice(-4).map((card, index) => <CardFace key={card.id + "-trash-" + index} card={card} small />)}</div></div>
           </div>
         </aside>
 
@@ -825,6 +826,7 @@ export default function TarotGamePage() {
                         </div>;
                       })}
                     </div>
+                    {alliances.some((group) => group.includes(player.name) && group.length > 1) && <div className="alliance-connected-strip"><strong>CONNECTED STRING</strong>{alliances.find((group) => group.includes(player.name))?.filter((name) => name !== player.name).map((member) => { const teammate = aiPlayers.find((other) => other.name === member); return <div className="alliance-connected-member" key={member}><span>{member}</span><div>{(member === "You" ? placed.map((item) => item.card).concat(joiningPlaced.map((item) => item.card)) : teammate?.cards ?? []).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>; })}</div>}
                     <div className="prize-pile-summary prize-pile-clickable" role="button" tabIndex={0} onClick={() => setPrizePileViewer(player.name)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setPrizePileViewer(player.name); }}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles[player.name] ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
                     <div className="ai-decision">
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
@@ -862,8 +864,14 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || prizePileViewer) && <div className="game-modal-backdrop">
+      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
+          {trashPileViewer && <>
+            <p className="panel-kicker">TRASH PILE</p><h2>Discarded cards</h2>
+            <p>{trashPile.length} cards · {trashPile.reduce((sum, card) => sum + card.points, 0)} points</p>
+            <div className="prize-pile-gallery">{trashPile.map((card, index) => <div key={card.id + "-trash-" + index}><CardFace card={card} /><small>{card.name} · {card.points} pts</small></div>)}</div>
+            <button className="quiet-button" onClick={() => setTrashPileViewer(false)}>Close trash pile</button>
+          </>}
           {prizePileViewer && <>
             <p className="panel-kicker">PRIZE PILE</p><h2>{prizePileViewer}</h2>
             <p>{(prizePiles[prizePileViewer] ?? []).length} cards · {(prizePiles[prizePileViewer] ?? []).reduce((sum, card) => sum + card.points, 0)} points</p>
