@@ -701,11 +701,6 @@ export default function TarotGamePage() {
   function beginJoining(playerId: string) {
     const target = aiPlayers.find((player) => player.id === playerId);
     if (!target) return;
-    if (!canAllianceGroupsMerge(allianceFor("You"), allianceFor(target.name))) {
-      announce("You cannot join " + target.name + ": alliances are limited to " + maxAllianceSize() + " players in a " + playerCount + "-player game.");
-      setPhase("asking");
-      return;
-    }
     const source = placed;
     const targetField = visibleAIField(target);
     const hasLegalPlacement = canAnyCardAttachToField(source, targetField);
@@ -776,15 +771,6 @@ export default function TarotGamePage() {
   function finishJoining() {
     const target = aiPlayers.find((player) => player.id === joiningTarget);
     if (!target) return;
-    if (!canAllianceGroupsMerge(allianceFor("You"), allianceFor(target.name))) {
-      announce("The alliance cannot be completed because it would exceed the " + maxAllianceSize() + "-player limit.");
-      setJoiningTarget(null);
-      setJoiningCardId(null);
-      setJoiningPlaced([]);
-      setJoiningSourceIds([]);
-      setPhase("asking");
-      return;
-    }
     if (!joiningPlaced.length) {
       announce("Place at least one card on the accepting team's grid before finishing the alliance.");
       return;
@@ -936,23 +922,7 @@ export default function TarotGamePage() {
     }
   }
 
-  function maxAllianceSize() {
-    return Math.ceil(playerCount / 2);
-  }
-
-  function allianceFor(name: string) {
-    return alliances.find((group) => group.includes(name)) ?? [name];
-  }
-
-  function canAllianceGroupsMerge(first: string[], second: string[]) {
-    return new Set([...first, ...second]).size <= maxAllianceSize();
-  }
-
   function mergeAlliance(first: string, second: string) {
-    if (!canAllianceGroupsMerge(allianceFor(first), allianceFor(second))) {
-      announce("That alliance would exceed the " + maxAllianceSize() + "-player limit for this game.");
-      return;
-    }
     setAlliances((current) => {
       const matching = current.filter((group) => group.includes(first) || group.includes(second));
       const merged = Array.from(new Set([first, second, ...matching.flat()]));
@@ -981,27 +951,77 @@ export default function TarotGamePage() {
     acceptingGroup: string[],
     joiningGroup: string[],
     fields: Record<string, PlacedCard[][]>,
-    _allNames: string[],
+    allNames: string[],
   ) {
     const scoreOf = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
+    const prizeScoreOf = (name: string) => (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0);
+    const groupFor = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
+    const uniqueGroups = new Map<string, string[]>();
+    allNames.forEach((name) => {
+      const group = groupFor(name);
+      uniqueGroups.set(group.slice().sort().join("|"), group);
+    });
+    const excluded = new Set([...acceptingGroup, ...joiningGroup]);
+    const rivalGroups = Array.from(uniqueGroups.values()).filter((group) => !group.some((name) => excluded.has(name)));
     const groupScore = (group: string[]) => Math.max(0, ...group.map(scoreOf));
+    const groupPrizeScore = (group: string[]) => group.reduce((sum, name) => sum + prizeScoreOf(name), 0);
     const acceptingScore = groupScore(acceptingGroup);
     const joiningScore = groupScore(joiningGroup);
     const combinedScore = acceptingScore + joiningScore;
+    const acceptingPrizeScore = groupPrizeScore(acceptingGroup);
+    const joiningPrizeScore = groupPrizeScore(joiningGroup);
+    const combinedPrizeScore = acceptingPrizeScore + joiningPrizeScore;
 
-    // Alliance decisions optimize the team's actual field score, not its
-    // probability of beating the current leader. Any positive legal partner
-    // increases the combined score, even when the resulting team may still lose.
-    // This encourages trailing teams to consolidate rather than remain isolated.
+    // Look ahead across every legally achievable rival coalition, not just the
+    // strongest team as it exists at this instant. Each merge must fit the
+    // actual card strings under the game's connection and grid rules.
+    const rivalStrings = rivalGroups
+      .map((group) => group
+        .map((name) => bestString(fields[name] ?? []).map((item) => item.card))
+        .sort((a, b) => b.reduce((sum, card) => sum + card.points, 0) - a.reduce((sum, card) => sum + card.points, 0))[0] ?? [])
+      .filter((cards) => cards.length > 0);
+    const potentialMemo = new Map<string, number>();
+    const potentialScore = (strings: TarotCardData[][]): number => {
+      if (!strings.length) return 0;
+      const key = strings.map((cards) => cards.map((card) => card.id).sort().join(",")).sort().join("|");
+      const cached = potentialMemo.get(key);
+      if (cached !== undefined) return cached;
+      let best = Math.max(...strings.map((cards) => cards.reduce((sum, card) => sum + card.points, 0)));
+      for (let i = 0; i < strings.length; i++) {
+        for (let j = i + 1; j < strings.length; j++) {
+          const merged = mergeAIStrings(strings[i], strings[j]);
+          if (!merged) continue;
+          const next = strings.filter((_, index) => index !== i && index !== j);
+          next.push(merged);
+          best = Math.max(best, potentialScore(next));
+        }
+      }
+      potentialMemo.set(key, best);
+      return best;
+    };
+    const currentRivalBest = Math.max(0, ...rivalGroups.map(groupScore));
+    const rivalBest = potentialScore(rivalStrings);
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
-    const accepts = joiningScore > 0 && combinedScore > acceptingScore;
 
+    // Only accept a new member when their contribution changes the
+    // strategic outcome: the team is currently behind (or tied) against the
+    // strongest legally achievable rival coalition, and joining moves it ahead.
+    // A team that already leads should protect its prize share rather than
+    // dilute it with an unnecessary alliance.
+    const accepts = acceptingScore <= rivalBest && combinedScore > rivalBest;
     return {
       accepts,
       acceptingScore,
       joiningScore,
       combinedScore,
+      currentRivalBest,
+      rivalBest,
       contributionRatio,
+      acceptingAlreadyLeads: acceptingScore > currentRivalBest,
+      acceptingPrizeScore,
+      joiningPrizeScore,
+      combinedPrizeScore,
+      currentRivalPrizeBest: Math.max(0, ...rivalGroups.map(groupPrizeScore)),
     };
   }
   function completeAsking() {
@@ -1096,8 +1116,7 @@ export default function TarotGamePage() {
     const candidateGroups = Array.from(new Map(allNames.map((name) => {
       const group = groupForCandidate(name);
       return [group.slice().sort().join("|"), group] as [string, string[]];
-    })).values()).filter((group) => !group.some((name) => actorGroup.includes(name)) &&
-      canAllianceGroupsMerge(actorGroup, group));
+    })).values()).filter((group) => !group.some((name) => actorGroup.includes(name)));
     const candidates = candidateGroups.map((group) => {
       const host = group.find((name) => (currentFields[name] ?? []).some((component) => component.length)) ?? group[0];
       return {
@@ -1108,14 +1127,21 @@ export default function TarotGamePage() {
     }).filter((candidate) => {
       if (!mergeAIStrings(candidate.cards, actorGroupCards)) return false;
       const candidateGroup = groupForCandidate(candidate.name);
-      // Both sides evaluate the alliance by the points it adds to their field.
-      // Winning odds are deliberately not a condition for seeking a partner.
       return evaluateAllianceInvitation(actorGroup, candidateGroup, currentFields, allNames).accepts;
     }).sort((a, b) => {
-      const aDecision = evaluateAllianceInvitation(actorGroup, groupForCandidate(a.name), currentFields, allNames);
-      const bDecision = evaluateAllianceInvitation(actorGroup, groupForCandidate(b.name), currentFields, allNames);
-      return bDecision.combinedScore - aDecision.combinedScore ||
-        bDecision.joiningScore - aDecision.joiningScore;
+      const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
+        actorGroup,
+        groupForCandidate(candidateName),
+        currentFields,
+        allNames,
+      );
+      const aDecision = evaluateForActor(a.name);
+      const bDecision = evaluateForActor(b.name);
+      const aMargin = aDecision.combinedScore - aDecision.rivalBest;
+      const bMargin = bDecision.combinedScore - bDecision.rivalBest;
+      const aPrizeMargin = aDecision.combinedPrizeScore - aDecision.currentRivalPrizeBest;
+      const bPrizeMargin = bDecision.combinedPrizeScore - bDecision.currentRivalPrizeBest;
+      return bMargin - aMargin || bPrizeMargin - aPrizeMargin || bDecision.contributionRatio - aDecision.contributionRatio;
     });
     const target = candidates[0];
     if (!target) {
@@ -1178,8 +1204,7 @@ export default function TarotGamePage() {
       // the holder should normally spend the card and force that connection.
       // Judgement can override the target team's rejection, but it cannot
       // override the requesting team's own majority decision.
-      const forcedMerge = hasJudgement && actorApproved && !targetApproved && targetPlayer &&
-        canAllianceGroupsMerge(actorGroup, targetGroup)
+      const forcedMerge = hasJudgement && actorApproved && !targetApproved && targetPlayer
         ? mergeAIStrings(targetPlayer.cards, actorGroupCards)
         : null;
       if (forcedMerge && targetPlayer) {
@@ -1212,13 +1237,6 @@ export default function TarotGamePage() {
     if (pendingInvite.requestTeam && pendingInvite.targetTeam) {
       const requestTeam = pendingInvite.requestTeam;
       const targetTeam = pendingInvite.targetTeam;
-      if (!canAllianceGroupsMerge(requestTeam, targetTeam)) {
-        announce("The proposed alliance exceeds the " + maxAllianceSize() + "-player limit for this game. No cards were moved.");
-        setPendingInvite(null);
-        setPhase("ai-asking");
-        setAskingCursor((value) => value + 1);
-        return;
-      }
       const fields = getFieldComponents();
       const allNames = ["You", ...aiPlayers.map((player) => player.name)];
       const requestEvaluation = evaluateAllianceInvitation(requestTeam, targetTeam, fields, allNames);
@@ -1281,13 +1299,6 @@ export default function TarotGamePage() {
     }
 
     if (accept) {
-      if (!canAllianceGroupsMerge(allianceFor("You"), allianceFor(actor.name))) {
-        announce("You cannot join " + actor.name + ": alliances are limited to " + maxAllianceSize() + " players in this game.");
-        setPendingInvite(null);
-        setPhase("ai-asking");
-        setAskingCursor((value) => value + 1);
-        return;
-      }
       // Let the player choose the exact legal placement on the AI grid. The previous
       // automatic straight-line placement could silently fail on occupied/edge cells.
       setPendingInvite(null);
@@ -1299,7 +1310,7 @@ export default function TarotGamePage() {
       stringsCanJoin(actor.cards, bestString(connectedComponents(placed)).map((item) => item.card)) &&
       actor.points + bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0) >
         Math.max(0, ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => player.points));
-    if (canUseJudgement && canAllianceGroupsMerge(allianceFor(actor.name), allianceFor("You"))) {
+    if (canUseJudgement) {
       // The AI is forcing the human player onto its field. Consume Judgement,
       // but preserve the human's manual placement choice instead of merging
       // alliance state without actually moving any cards.
@@ -1324,15 +1335,8 @@ export default function TarotGamePage() {
     setUserAskedThisTurn(true);
     const clickedTarget = aiPlayers.find((player) => player.id === playerId);
     if (!clickedTarget) return;
-    const requestTeam = allianceFor("You");
-    const targetTeam = allianceFor(clickedTarget.name);
-    if (!canAllianceGroupsMerge(requestTeam, targetTeam)) {
-      showAskFeedback(
-        "Alliance limit reached",
-        "This alliance would contain " + new Set([...requestTeam, ...targetTeam]).size + " players, exceeding the " + maxAllianceSize() + "-player maximum for a " + playerCount + "-player game. No cards were moved."
-      );
-      return;
-    }
+    const requestTeam = alliances.find((group) => group.includes("You")) ?? ["You"];
+    const targetTeam = alliances.find((group) => group.includes(clickedTarget.name)) ?? [clickedTarget.name];
     if (targetTeam.some((name) => requestTeam.includes(name))) {
       announce("That player is already part of your team.");
       return;
@@ -1424,12 +1428,6 @@ export default function TarotGamePage() {
       return;
     }
     const targetField = target ? visibleAIField(target) : [];
-    if (target && !canAllianceGroupsMerge(allianceFor("You"), allianceFor(target.name))) {
-      setPhase("asking");
-      announce("The Last Judgement cannot force this alliance because it would exceed the " + maxAllianceSize() + "-player limit.");
-      startAIAsking();
-      return;
-    }
     if (!target || !canAnyCardAttachToField(placed, targetField)) {
       setPhase("asking");
       announce("The Last Judgement cannot force this alliance because none of your cards can legally connect to " + (target?.name ?? "that team") + "'s grid. The card remains in your hand.");
