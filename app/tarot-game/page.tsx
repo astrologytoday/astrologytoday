@@ -1123,7 +1123,7 @@ export default function TarotGamePage() {
       } else {
         setAiPlayers((players) => players.map((player) => player.id === targetPlayer.id
           ? { ...player, cards: mergedCards, field: layoutAIString(mergedCards), points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
-          : player.id === (actorGroupHostPlayer?.id ?? actor.id) ? { ...player, cards: [], points: 0 } : player));
+          : player.id === (actorGroupHostPlayer?.id ?? actor.id) ? { ...player, cards: [], field: [], points: 0 } : player));
         mergeAlliance(actor.name, target.name);
         announce(actor.name + " asked " + targetGroup.join(" + ") + " to join. Both teams approved by majority: " + actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length + ", and " + targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length + ". " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
       }
@@ -1142,7 +1142,7 @@ export default function TarotGamePage() {
           player.id === targetPlayer.id
             ? { ...player, cards: forcedMerge, field: layoutAIString(forcedMerge), points: forcedMerge.reduce((sum, card) => sum + card.points, 0) }
             : player.id === (actorGroupHostPlayer?.id ?? actor.id)
-              ? { ...player, cards: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
+              ? { ...player, cards: [], field: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
               : player
         ));
         mergeAlliance(actor.name, target.name);
@@ -1215,7 +1215,7 @@ export default function TarotGamePage() {
         if (targetPlayer && mergedCards) {
           setAiPlayers((players) => players.map((player) => player.id === targetPlayer.id
             ? { ...player, cards: mergedCards, field: layoutAIString(mergedCards), points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
-            : player.id === actor.id ? { ...player, cards: [], points: 0 } : player));
+            : player.id === actor.id ? { ...player, cards: [], field: [], points: 0 } : player));
           mergeAlliance(actor.name, targetPlayer.name);
           announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and " + targetTeam.join(" + ") + " approved " + targetYes + "/" + targetTeam.length + ".");
         } else {
