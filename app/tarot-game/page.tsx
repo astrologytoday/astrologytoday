@@ -1038,14 +1038,36 @@ export default function TarotGamePage() {
     if (!target) return;
     const userCards = bestString(connectedComponents(placed)).map((item) => item.card);
     const legal = stringsCanJoin(userCards, target.cards);
-    const userPoints = userCards.reduce((sum, card) => sum + card.points, 0);
-    const rivalBest = Math.max(0,
-      ...aiPlayers.filter((player) => player.id !== playerId).map((player) => player.points));
     const targetGroup = alliances.find((group) => group.includes(target.name)) ?? [target.name];
+    const targetNames = new Set(targetGroup);
+    // Estimate the strongest opposing alliance that could legally form from
+    // the remaining fields. This includes the human player's field: rejecting
+    // the offer leaves that player free to join another opponent.
+    const rivalFields = [
+      { name: "You", cards: userCards },
+      ...aiPlayers
+        .filter((player) => !targetNames.has(player.name) && player.cards.length > 0)
+        .map((player) => ({ name: player.name, cards: player.cards })),
+    ].filter((field) => field.cards.length > 0);
+    const scoreCards = (cards: TarotCardData[]) => cards.reduce((sum, card) => sum + card.points, 0);
+    let rivalBest = 0;
+    const exploreRivalAlliances = (cards: TarotCardData[], remaining: typeof rivalFields) => {
+      rivalBest = Math.max(rivalBest, scoreCards(cards));
+      remaining.forEach((field, index) => {
+        const merged = mergeAIStrings(cards, field.cards);
+        if (merged) exploreRivalAlliances(merged, remaining.filter((_, next) => next !== index));
+      });
+    };
+    rivalFields.forEach((field, index) =>
+      exploreRivalAlliances(field.cards, rivalFields.filter((_, next) => next !== index))
+    );
+    const userPoints = scoreCards(userCards);
     const groupVoters = targetGroup
       .map((name) => aiPlayers.find((player) => player.name === name))
       .filter((player): player is AIPlayer => !!player);
-    const acceptingVotes = groupVoters.filter((member) => member.points + userPoints > rivalBest).length;
+    const acceptingVotes = groupVoters.filter((member) =>
+      scoreCards(target.cards) + userPoints > rivalBest
+    ).length;
     const requiredVotes = Math.floor(targetGroup.length / 2) + 1;
     const accepts = legal && acceptingVotes >= requiredVotes;
     if (accepts) {
