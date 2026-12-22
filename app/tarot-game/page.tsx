@@ -515,7 +515,7 @@ export default function TarotGamePage() {
   useEffect(() => { setModalMinimized(false); }, [phase, prizePileViewer, trashPileViewer]);
   useEffect(() => { setHangedAlertMinimized(false); }, [hangedAlert]);
   useEffect(() => {
-    if (!started || !locked || phase === "results" || phase === "gameover") return;
+    if (!started || !locked || phase === "gameover") return;
     const fields = [{ name: "You", cards: placed.map((item) => ({ ...item })) }, ...aiPlayers.map((player) => ({ name: player.name, cards: (player.field ?? layoutAIString(player.cards)).map((item) => ({ ...item })) }))];
     const label = activityLog[activityLog.length - 1] || phase;
     const signature = JSON.stringify({ phase, label, fields: fields.map((field) => [field.name, field.cards.map((item) => [item.card.id, item.cell])]) });
@@ -1122,7 +1122,7 @@ export default function TarotGamePage() {
         announce(actor.name + " asked " + target.name + " to join, but the strings could not be legally fitted together on one grid. The invitation was declined.");
       } else {
         setAiPlayers((players) => players.map((player) => player.id === targetPlayer.id
-          ? { ...player, cards: mergedCards, points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
+          ? { ...player, cards: mergedCards, field: layoutAIString(mergedCards), points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
           : player.id === (actorGroupHostPlayer?.id ?? actor.id) ? { ...player, cards: [], points: 0 } : player));
         mergeAlliance(actor.name, target.name);
         announce(actor.name + " asked " + targetGroup.join(" + ") + " to join. Both teams approved by majority: " + actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length + ", and " + targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length + ". " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
@@ -1140,7 +1140,7 @@ export default function TarotGamePage() {
       if (forcedMerge && targetPlayer) {
         setAiPlayers((players) => players.map((player) =>
           player.id === targetPlayer.id
-            ? { ...player, cards: forcedMerge, points: forcedMerge.reduce((sum, card) => sum + card.points, 0) }
+            ? { ...player, cards: forcedMerge, field: layoutAIString(forcedMerge), points: forcedMerge.reduce((sum, card) => sum + card.points, 0) }
             : player.id === (actorGroupHostPlayer?.id ?? actor.id)
               ? { ...player, cards: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
               : player
@@ -1198,7 +1198,7 @@ export default function TarotGamePage() {
         if (forcedMerge && targetPlayer) {
           setAiPlayers((players) => players.map((player) =>
             player.id === targetPlayer.id
-              ? { ...player, cards: forcedMerge, points: forcedMerge.reduce((sum, card) => sum + card.points, 0) }
+              ? { ...player, cards: forcedMerge, field: layoutAIString(forcedMerge), points: forcedMerge.reduce((sum, card) => sum + card.points, 0) }
               : player.id === actor.id
                 ? { ...player, cards: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
                 : player
@@ -1214,7 +1214,7 @@ export default function TarotGamePage() {
         const mergedCards = targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
         if (targetPlayer && mergedCards) {
           setAiPlayers((players) => players.map((player) => player.id === targetPlayer.id
-            ? { ...player, cards: mergedCards, points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
+            ? { ...player, cards: mergedCards, field: layoutAIString(mergedCards), points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
             : player.id === actor.id ? { ...player, cards: [], points: 0 } : player));
           mergeAlliance(actor.name, targetPlayer.name);
           announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and " + targetTeam.join(" + ") + " approved " + targetYes + "/" + targetTeam.length + ".");
