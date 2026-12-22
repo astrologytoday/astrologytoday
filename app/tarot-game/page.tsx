@@ -159,7 +159,7 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
 
 type PlacedCard = { card: TarotCardData; cell: number };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number };
-type GamePhase = "building" | "asking" | "joining" | "judgement" | "hanged" | "exclude" | "results" | "gameover";
+type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "results" | "gameover";
 
 function buildAIString(hand: TarotCardData[]): TarotCardData[] {
   if (!hand.length) return [];
@@ -235,6 +235,11 @@ export default function TarotGamePage() {
   const [joiningTarget, setJoiningTarget] = useState<string | null>(null);
   const [joiningCardId, setJoiningCardId] = useState<string | null>(null);
   const [joiningPlaced, setJoiningPlaced] = useState<PlacedCard[]>([]);
+  const [askingQueue, setAskingQueue] = useState<string[]>([]);
+  const [askingCursor, setAskingCursor] = useState(0);
+  const [alliances, setAlliances] = useState<string[][]>([]);
+  const [pendingInvite, setPendingInvite] = useState<{ from: string; to: string } | null>(null);
+  const [prizePileViewer, setPrizePileViewer] = useState<string | null>(null);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
@@ -298,6 +303,11 @@ export default function TarotGamePage() {
     setJoiningTarget(null);
     setJoiningCardId(null);
     setJoiningPlaced([]);
+    setAskingQueue([]);
+    setAskingCursor(0);
+    setAlliances([]);
+    setPendingInvite(null);
+    setPrizePileViewer(null);
     setPlaced([]);
     setSelected(null);
     setSeconds(60);
@@ -382,7 +392,10 @@ export default function TarotGamePage() {
   function finishJoining() {
     const target = aiPlayers.find((player) => player.id === joiningTarget);
     if (!target || !joiningPlaced.length) return;
-    beginPrizeSequence(["You", target.name]);
+    setAlliances((current) => [...current, ["You", target.name]]);
+    setJoiningTarget(null);
+    setJoiningPlaced([]);
+    startAIAsking();
   }
 
   function endBuilding() {
@@ -420,20 +433,125 @@ export default function TarotGamePage() {
     resolvePrize(null, team);
   }
 
-  function finishAsking() {
-    if (phase !== "asking") return;
-    const contenders = [
-      { name: "You", points: placed.reduce((sum, item) => sum + item.card.points, 0) },
-      ...aiPlayers.map((player) => ({ name: player.name, points: player.points })),
-    ];
-    const high = Math.max(0, ...contenders.map((player) => player.points));
-    const winners = contenders.filter((player) => player.points === high && high > 0);
+  function startAIAsking() {
+    const queue = aiPlayers.map((player) => player.id);
+    setAskingQueue(queue);
+    setAskingCursor(0);
+    setPendingInvite(null);
+    setPhase("ai-asking");
+    setNotice("Your asking turn is complete. Each computer now gets an opportunity to ask another player to join.");
+    if (!queue.length) completeAsking();
+  }
+
+  function mergeAlliance(first: string, second: string) {
+    setAlliances((current) => {
+      const matching = current.filter((group) => group.includes(first) || group.includes(second));
+      const merged = Array.from(new Set([first, second, ...matching.flat()]));
+      return [...current.filter((group) => !matching.includes(group)), merged];
+    });
+  }
+
+  function completeAsking() {
+    const names = ["You", ...aiPlayers.map((player) => player.name)];
+    const groups = names.map((name) => {
+      const found = alliances.find((group) => group.includes(name));
+      return found ? Array.from(new Set(found)) : [name];
+    }).filter((group, index, all) => all.findIndex((other) => other.slice().sort().join("|") === group.slice().sort().join("|")) === index);
+    const scoreOf = (name: string) => name === "You"
+      ? placed.reduce((sum, item) => sum + item.card.points, 0) + joiningPlaced.reduce((sum, item) => sum + item.card.points, 0)
+      : (aiPlayers.find((player) => player.name === name)?.points ?? 0);
+    const ranked = groups.map((group) => ({ group, points: group.reduce((sum, name) => sum + scoreOf(name), 0) }));
+    const high = Math.max(0, ...ranked.map((entry) => entry.points));
+    const winners = ranked.filter((entry) => entry.points === high && high > 0);
     if (winners.length !== 1) {
       setTeamNames([]);
       resolvePrize(null, []);
       return;
     }
-    beginPrizeSequence([winners[0].name]);
+    beginPrizeSequence(winners[0].group);
+  }
+
+  function finishAsking() {
+    if (phase !== "asking") return;
+    startAIAsking();
+  }
+
+  function runAIAskingTurn() {
+    if (phase !== "ai-asking") return;
+    if (askingCursor >= askingQueue.length) {
+      completeAsking();
+      return;
+    }
+    const actor = aiPlayers.find((player) => player.id === askingQueue[askingCursor]);
+    if (!actor) {
+      setAskingCursor((value) => value + 1);
+      return;
+    }
+    const actorGroup = alliances.find((group) => group.includes(actor.name)) ?? [actor.name];
+    const candidates = [
+      { name: "You", cards: placed.map((item) => item.card), points: placed.reduce((sum, item) => sum + item.card.points, 0) },
+      ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => ({ name: player.name, cards: player.cards, points: player.points })),
+    ].filter((candidate) => !actorGroup.includes(candidate.name) && stringsCanJoin(actor.cards, candidate.cards))
+      .sort((a, b) => b.points - a.points);
+    const target = candidates[0];
+    if (!target) {
+      setNotice(actor.name + " has no legal player to ask. Continue to the next computer.");
+      setAskingCursor((value) => value + 1);
+      return;
+    }
+    if (target.name === "You") {
+      setPendingInvite({ from: actor.name, to: "You" });
+      setPhase("ai-invite");
+      setNotice(actor.name + " is asking you to join strings. Decide whether to accept.");
+      return;
+    }
+    const targetPlayer = aiPlayers.find((player) => player.name === target.name);
+    const rivalBest = Math.max(0, placed.reduce((sum, item) => sum + item.card.points, 0),
+      ...aiPlayers.filter((player) => !actorGroup.includes(player.name) && player.name !== target.name).map((player) => player.points));
+    const accepts = !!targetPlayer && actor.points + targetPlayer.points > rivalBest && targetPlayer.points < actor.points * 1.8;
+    if (accepts) {
+      mergeAlliance(actor.name, target.name);
+      setNotice(actor.name + " asked " + target.name + " to join, and they accepted.");
+    } else {
+      const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
+      const judgementWins = hasJudgement && actor.points + target.points > rivalBest;
+      if (judgementWins) {
+        mergeAlliance(actor.name, target.name);
+        setAiPlayers((players) => players.map((player) => player.id === actor.id ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") } : player));
+        setNotice(actor.name + " was rejected but used The Last Judgement to force the legal connection.");
+      } else {
+        setNotice(actor.name + " asked " + target.name + " to join, but they declined.");
+      }
+    }
+    setAskingCursor((value) => value + 1);
+  }
+
+  function respondToAIInvite(accept: boolean) {
+    if (!pendingInvite) return;
+    const actor = aiPlayers.find((player) => player.name === pendingInvite.from);
+    if (!actor) return;
+    if (accept) {
+      mergeAlliance(actor.name, "You");
+      setPendingInvite(null);
+      setPhase("ai-asking");
+      setAskingCursor((value) => value + 1);
+      setNotice("You accepted " + actor.name + "'s invitation. The alliance is recorded.");
+      return;
+    }
+    const canUseJudgement = actor.hand.some((card) => card.id === "Judgement") &&
+      stringsCanJoin(actor.cards, placed.map((item) => item.card)) &&
+      actor.points + placed.reduce((sum, item) => sum + item.card.points, 0) >
+        Math.max(0, ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => player.points));
+    if (canUseJudgement) {
+      setAiPlayers((players) => players.map((player) => player.id === actor.id ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") } : player));
+      mergeAlliance(actor.name, "You");
+      setNotice(actor.name + " was rejected but chose to use The Last Judgement to force the legal connection.");
+    } else {
+      setNotice("You declined " + actor.name + "'s invitation.");
+    }
+    setPendingInvite(null);
+    setPhase("ai-asking");
+    setAskingCursor((value) => value + 1);
   }
 
   function askAI(playerId: string) {
@@ -579,7 +697,8 @@ export default function TarotGamePage() {
             <div className="timer-track"><span style={{ width: (seconds / 60) * 100 + "%" }} /></div>
             <p>{phase === "gameover" ? "Game complete" : locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
-            {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish asking and determine winner</button>}
+            {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
+            {phase === "ai-asking" && <button className="quiet-button" onClick={runAIAskingTurn}>{askingCursor < askingQueue.length ? "Continue: next computer's asking turn" : "Finish asking sequence"}</button>}
             {phase === "results" && (deck.length ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next round</button> : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
           </div>
         </aside>
@@ -600,7 +719,7 @@ export default function TarotGamePage() {
                   })}
                 </div>
                 <small className="zone-help">{phase === "joining" ? "Choose a card here to move it to the accepting player’s grid." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
-                <div className="prize-pile-summary"><div><strong>PRIZE PILE</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles.You ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
+                <button type="button" className="prize-pile-summary" onClick={() => setPrizePileViewer("You")}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles.You ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></button>
               </div>
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
@@ -619,13 +738,14 @@ export default function TarotGamePage() {
                         </div>;
                       })}
                     </div>
-                    <div className="prize-pile-summary"><div><strong>PRIZE PILE</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles[player.name] ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
+                    <button type="button" className="prize-pile-summary" onClick={() => setPrizePileViewer(player.name)}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles[player.name] ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></button>
                     <div className="ai-decision">
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
+                      {phase === "ai-asking" && askingQueue[askingCursor] === player.id && <small>Taking asking turn…</small>}
                       {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining} disabled={!joiningPlaced.length}>Finish joining</button>}
                       {phase === "joining" && !isJoinTarget && <small>Waiting while you join {aiPlayers.find((p) => p.id === joiningTarget)?.name}'s grid</small>}
                       {phase === "results" && <small>Prize cards this round: {roundPrizeCards[player.name]?.length ?? 0} · Pile total: {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</small>}
-                      {phase !== "asking" && phase !== "joining" && phase !== "results" && <small>{teamNames.includes(player.name) ? "Joined your team" : "Waiting for a challenge"}</small>}
+                      {phase !== "asking" && phase !== "ai-asking" && phase !== "ai-invite" && phase !== "joining" && phase !== "results" && <small>{teamNames.includes(player.name) ? "Joined your team" : "Waiting for a challenge"}</small>}
                     </div>
                   </div>
                 );
@@ -654,8 +774,19 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(phase === "judgement" || phase === "hanged" || phase === "exclude") && <div className="game-modal-backdrop">
+      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || prizePileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
+          {prizePileViewer && <>
+            <p className="panel-kicker">PRIZE PILE</p><h2>{prizePileViewer}</h2>
+            <p>{(prizePiles[prizePileViewer] ?? []).length} cards · {(prizePiles[prizePileViewer] ?? []).reduce((sum, card) => sum + card.points, 0)} points</p>
+            <div className="prize-pile-gallery">{(prizePiles[prizePileViewer] ?? []).map((card, index) => <div key={card.id + "-" + index}><CardFace card={card} /><small>{card.name} · {card.points} pts</small></div>)}</div>
+            <button className="quiet-button" onClick={() => setPrizePileViewer(null)}>Close prize pile</button>
+          </>}
+          {phase === "ai-invite" && pendingInvite && <>
+            <p className="panel-kicker">INVITATION TO JOIN</p><h2>{pendingInvite.from} asks you to join</h2>
+            <p>Would you like to connect your string with {pendingInvite.from}'s? You can accept or reject.</p>
+            <div className="modal-actions"><button className="quiet-button" onClick={() => respondToAIInvite(false)}>Reject</button><button className="gold-button" onClick={() => respondToAIInvite(true)}>Accept</button></div>
+          </>}
           {phase === "judgement" && <>
             <p className="panel-kicker">SPECIAL CARD</p><h2>Use The Last Judgement?</h2>
             <p>You were rejected by {aiPlayers.find((player) => player.id === judgementTarget)?.name}. Judgement can force the strings together only if the connection is legal.</p>
