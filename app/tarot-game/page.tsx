@@ -1293,10 +1293,17 @@ export default function TarotGamePage() {
       actor.points + bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0) >
         Math.max(0, ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => player.points));
     if (canUseJudgement) {
-      setAiPlayers((players) => players.map((player) => player.id === actor.id ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") } : player));
-      mergeAlliance(actor.name, "You");
+      // The AI is forcing the human player onto its field. Consume Judgement,
+      // but preserve the human's manual placement choice instead of merging
+      // alliance state without actually moving any cards.
+      setAiPlayers((players) => players.map((player) => player.id === actor.id
+        ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") }
+        : player));
       setHangedAlert({ actor: actor.name, target: "You", card: "The Last Judgement" });
-      announce(actor.name + " was rejected but chose to use The Last Judgement to force the legal connection with you.");
+      setPendingInvite(null);
+      beginJoining(actor.id);
+      announce(actor.name + " used The Last Judgement to override your rejection. Choose and place at least one of your cards on " + actor.name + "'s field to complete the forced alliance.");
+      return;
     } else {
       announce("You declined " + actor.name + "'s invitation.");
     }
