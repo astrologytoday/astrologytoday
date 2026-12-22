@@ -1131,7 +1131,7 @@ export default function TarotGamePage() {
       // under the acceptance policy it will refuse any alliance.
       // Check real board attachment rather than only end-to-end string order.
       const targetPlayer = aiPlayers.find((player) => player.name === candidate.name);
-      const targetField = targetPlayer ? visibleAIField(targetPlayer) : [];
+      const targetField = candidate.name === "You" ? placed : targetPlayer ? visibleAIField(targetPlayer) : [];
       const highestScore = Math.max(0, ...Array.from(new Map(allNames.map((name) => {
         const group = groupForCandidate(name);
         return [group.slice().sort().join("|"), group] as [string, string[]];
