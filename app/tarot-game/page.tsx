@@ -719,11 +719,35 @@ export default function TarotGamePage() {
     const actor = aiPlayers.find((player) => player.name === pendingInvite.from);
     if (!actor) return;
     if (accept) {
+      const userString = bestString(connectedComponents(placed));
+      const aiString = actor.cards;
+      let moved: PlacedCard[] | null = null;
+      const directions = [-7, 7, -1, 1];
+      for (const userItem of userString) {
+        for (const direction of directions) {
+          const cells = aiString.map((_, index) => userItem.cell + direction * (index + 1));
+          if (cells.some((cell) => cell < 0 || cell >= 35 || (direction === 1 && Math.floor(cell / 7) !== Math.floor(userItem.cell / 7)) || (direction === -1 && Math.floor(cell / 7) !== Math.floor(userItem.cell / 7)) || placed.some((item) => item.cell === cell))) continue;
+          const ordered = direction < 0 || direction === -7 ? [...aiString].reverse() : aiString;
+          if (!canConnect(userItem.card, ordered[0])) continue;
+          moved = ordered.map((card, index) => ({ card, cell: cells[index] }));
+          break;
+        }
+        if (moved) break;
+      }
+      if (!moved) {
+        announce("You accepted " + actor.name + "'s invitation, but the strings could not be fitted into your grid without breaking the connection rules.");
+        setPendingInvite(null);
+        setPhase("ai-asking");
+        setAskingCursor((value) => value + 1);
+        return;
+      }
+      setPlaced((items) => [...items, ...moved!]);
+      setAiPlayers((players) => players.map((player) => player.id === actor.id ? { ...player, cards: [], points: 0 } : player));
       mergeAlliance(actor.name, "You");
       setPendingInvite(null);
       setPhase("ai-asking");
       setAskingCursor((value) => value + 1);
-      announce("You accepted " + actor.name + "'s invitation. The alliance is recorded. Move your string onto " + actor.name + "'s grid to complete the connection.");
+      announce("You accepted " + actor.name + "'s invitation. Their cards moved onto your grid and the alliance is connected.");
       return;
     }
     const canUseJudgement = actor.hand.some((card) => card.id === "Judgement") &&
