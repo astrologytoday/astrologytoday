@@ -719,7 +719,7 @@ export default function TarotGamePage() {
     const item = placed.find((entry) => entry.card.id === joiningCardId);
     if (!target || !item) return;
     const occupied = new Map<number, TarotCardData>();
-    (target.field ?? layoutAIString(target.cards)).forEach(({ card, cell }) => occupied.set(cell, card));
+    (visibleAIField(target)).forEach(({ card, cell }) => occupied.set(cell, card));
     joiningPlaced.forEach((entry) => occupied.set(entry.cell, entry.card));
     if (occupied.has(cell)) return;
     const col = cell % 7;
@@ -729,7 +729,7 @@ export default function TarotGamePage() {
       announce("Your card must touch the accepting player's string.");
       return;
     }
-    if (!foolPlacementIsValid(item.card, neighbors.map((n) => occupied.get(n)!), [...(target.field ?? layoutAIString(target.cards)), ...joiningPlaced]) || neighbors.length > 4 || neighbors.some((n) => !canConnect(item.card, occupied.get(n)!))) {
+    if (!foolPlacementIsValid(item.card, neighbors.map((n) => occupied.get(n)!), [...(visibleAIField(target)), ...joiningPlaced]) || neighbors.length > 4 || neighbors.some((n) => !canConnect(item.card, occupied.get(n)!))) {
       announce("That placement creates an invalid edge connection. Choose another space.");
       return;
     }
@@ -756,7 +756,7 @@ export default function TarotGamePage() {
     // exact cells validated during placement so the cards stay on the field.
     if (joiningPlaced.length) {
       const committedCards = joiningPlaced.map((item) => item.card);
-      const committedField = [...(target.field ?? layoutAIString(target.cards)), ...joiningPlaced];
+      const committedField = [...(visibleAIField(target)), ...joiningPlaced];
       setAiPlayers((players) => players.map((player) => player.id === target.id
         ? {
             ...player,
@@ -895,7 +895,7 @@ export default function TarotGamePage() {
   function getFieldComponents() {
     const fields: Record<string, PlacedCard[]> = { You: placed };
     aiPlayers.forEach((player) => {
-      const cards = player.field ?? layoutAIString(player.cards);
+      const cards = visibleAIField(player);
       fields[player.name] = player.id === joiningTarget ? [...cards, ...joiningPlaced] : cards;
     });
     return Object.fromEntries(Object.entries(fields).map(([name, items]) => [name, connectedComponents(items)])) as Record<string, PlacedCard[][]>;
@@ -1331,7 +1331,7 @@ export default function TarotGamePage() {
       }
       if (sourceHost.name === player.name && sourceHost.name !== "You") {
         const remainingCards = player.cards.filter((card) => !movedIds.has(card.id));
-        const remainingField = (player.field ?? layoutAIString(player.cards)).filter((item) => !movedIds.has(item.card.id));
+        const remainingField = (visibleAIField(player)).filter((item) => !movedIds.has(item.card.id));
         return { ...player, cards: remainingCards, field: remainingField, points: remainingCards.reduce((sum, card) => sum + card.points, 0) };
       }
       return player;
@@ -1370,7 +1370,7 @@ export default function TarotGamePage() {
       if (player.id === target.id) return { ...player, cards: mergedField.map((item) => item.card), field: mergedField, points: mergedField.reduce((sum, item) => sum + item.card.points, 0) };
       if (sourceHost.name === player.name) {
         const remainingCards = player.cards.filter((card) => !movedIds.has(card.id));
-        const remainingField = (player.field ?? layoutAIString(player.cards)).filter((item) => !movedIds.has(item.card.id));
+        const remainingField = (visibleAIField(player)).filter((item) => !movedIds.has(item.card.id));
         return { ...player, cards: remainingCards, field: remainingField, points: remainingCards.reduce((sum, card) => sum + card.points, 0) };
       }
       return player;
