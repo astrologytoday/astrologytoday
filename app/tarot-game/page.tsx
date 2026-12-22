@@ -676,21 +676,32 @@ export default function TarotGamePage() {
 
   function resolvePrize(excluded: string | null, winningTeamOverride?: string[]) {
     const resolvedTeam = winningTeamOverride ?? teamNames;
-    const allCards = [
-      ...placed.map((item) => item.card),
-      ...joiningPlaced.map((item) => item.card),
-      ...aiPlayers.flatMap((player) => player.cards),
-    ].filter((card) => card.kind !== "WC");
+    const fields = getFieldComponents();
+    const prizeCards: TarotCardData[] = [];
+    const discardedCards: TarotCardData[] = [];
+    Object.values(fields).forEach((components) => {
+      const selected = bestString(components);
+      const selectedCells = new Set(selected.map((item) => item.cell));
+      components.flat().forEach((item) => {
+        if (!selectedCells.has(item.cell) || item.card.kind === "WC" || !resolvedTeam.length) discardedCards.push(item.card);
+        else prizeCards.push(item.card);
+      });
+    });
     const order = ["You", ...aiPlayers.map((player) => player.name)];
     const clockwise = [...order.slice(dealerIndex), ...order.slice(0, dealerIndex)];
-    const recipients = resolvedTeam.length ? clockwise.filter((name) => resolvedTeam.includes(name) && name !== excluded) : [];
+    const recipients = resolvedTeam.length ? clockwise.filter((name) => resolvedTeam.includes(name)) : [];
     const piles: Record<string, TarotCardData[]> = {};
     if (recipients.length) {
-      shuffle(allCards).forEach((card, index) => {
+      shuffle(prizeCards).forEach((card, index) => {
         const recipient = recipients[index % recipients.length];
-        if (!piles[recipient]) piles[recipient] = [];
-        piles[recipient].push(card);
+        if (recipient === excluded) discardedCards.push(card);
+        else {
+          if (!piles[recipient]) piles[recipient] = [];
+          piles[recipient].push(card);
+        }
       });
+    } else {
+      discardedCards.push(...prizeCards);
     }
     const totals: Record<string, number> = {};
     Object.entries(piles).forEach(([name, cards]) => { totals[name] = cards.reduce((sum, card) => sum + card.points, 0); });
@@ -704,16 +715,16 @@ export default function TarotGamePage() {
       Object.entries(piles).forEach(([name, cards]) => { next[name] = [...(next[name] ?? []), ...cards]; });
       return next;
     });
+    setTrashPile((current) => [...current, ...discardedCards]);
     setPlaced([]);
     setJoiningPlaced([]);
     setJoiningTarget(null);
     setAiPlayers((players) => players.map((player) => ({ ...player, cards: [], points: 0, hand: excluded === player.name ? player.hand.filter((card) => card.id !== "The Hanged Man") : player.hand })));
     setPhase("results");
     announce(!resolvedTeam.length
-      ? "There was a tie for the highest score. All field cards go to the trash."
-      : "The winning team collected all field cards. Prize cards were shuffled and dealt among team members, starting at the dealer.");
+      ? "No single winning team. All active field cards were sent to the trash pile."
+      : "The winning team received the selected string from each field. Extra strings and wild cards went to the trash. Prize cards were dealt evenly and randomly, starting with the dealer or next winning player.");
   }
-
   function finishGame() {
     const names = ["You", ...aiPlayers.map((player) => player.name)];
     const totals = names.map((name) => ({ name, points: (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0) }));
