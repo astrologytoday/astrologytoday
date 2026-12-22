@@ -343,6 +343,61 @@ function mergeAIStrings(target: TarotCardData[], source: TarotCardData[]): Tarot
   return null;
 }
 
+/**
+ * Tests whether a whole rival string can be attached anywhere on a 7x5 field.
+ * Unlike mergeAIStrings(), this does not require an end-to-end connection:
+ * the joining string may bend around the host and attach to any exposed card.
+ * Every touching edge is checked, and the Fool may have at most two neighbours.
+ */
+function canAttachAIString(target: TarotCardData[], source: TarotCardData[]): boolean {
+  if (!target.length || !source.length || target.length + source.length > 35) return false;
+  const targetLayout = layoutAIString(target);
+  if (targetLayout.length !== target.length) return false;
+  const width = 7;
+  const neighborsOf = (cell: number) => {
+    const row = Math.floor(cell / width);
+    const col = cell % width;
+    return [
+      ...(row > 0 ? [cell - width] : []),
+      ...(row < 4 ? [cell + width] : []),
+      ...(col > 0 ? [cell - 1] : []),
+      ...(col < 6 ? [cell + 1] : []),
+    ];
+  };
+  const base = new Map<number, TarotCardData>(targetLayout.map(({ card, cell }) => [cell, card]));
+  const orientations = [source, [...source].reverse()];
+  for (const oriented of orientations) {
+    const search = (index: number, occupied: Map<number, TarotCardData>): boolean => {
+      if (index === oriented.length) return true;
+      const card = oriented[index];
+      const candidateCells = index === 0
+        ? Array.from(occupied.keys()).flatMap((cell) => neighborsOf(cell))
+        : neighborsOf(Array.from(occupied.entries()).find(([, value]) => value.id === oriented[index - 1].id)?.[0] ?? -1);
+      for (const cell of new Set(candidateCells)) {
+        if (cell < 0 || cell >= 35 || occupied.has(cell)) continue;
+        const adjacentCells = neighborsOf(cell).filter((neighbor) => occupied.has(neighbor));
+        if (!adjacentCells.length) continue;
+        const adjacentCards = adjacentCells.map((neighbor) => occupied.get(neighbor)!);
+        if (adjacentCards.some((neighbor) => !canConnect(card, neighbor))) continue;
+        if (card.id === "The Fool" && adjacentCards.length > 2) continue;
+        const foolWouldOverflow = adjacentCells.some((neighbor) => {
+          const adjacent = occupied.get(neighbor)!;
+          if (adjacent.id !== "The Fool") return false;
+          const degree = neighborsOf(neighbor).filter((next) => occupied.has(next)).length;
+          return degree >= 2;
+        });
+        if (foolWouldOverflow) continue;
+        const next = new Map(occupied);
+        next.set(cell, card);
+        if (search(index + 1, next)) return true;
+      }
+      return false;
+    };
+    if (search(0, new Map(base))) return true;
+  }
+  return false;
+}
+
 function foolPlacementIsValid(card: TarotCardData, adjacent: TarotCardData[], field: PlacedCard[]): boolean {
   // The Fool is a bridge: it may touch two cards, but never three or more.
   if (card.id === "The Fool" && adjacent.length > 2) return false;
@@ -777,16 +832,22 @@ export default function TarotGamePage() {
     const currentRivalBest = Math.max(0, ...rivalGroups.map(groupScore));
     const rivalFields = rivalGroups.map((group) => groupCards(group)).filter((cards) => cards.length);
     let rivalBest = currentRivalBest;
-    let explored = 0;
-    const explore = (cards: TarotCardData[], remaining: TarotCardData[][]) => {
-      rivalBest = Math.max(rivalBest, cards.reduce((sum, card) => sum + card.points, 0));
-      if (++explored > 12000) return;
+    let exploredCoalitions = 0;
+    const exploreCoalitions = (cards: TarotCardData[], remaining: TarotCardData[][]) => {
+      const coalitionScore = cards.reduce((sum, card) => sum + card.points, 0);
+      rivalBest = Math.max(rivalBest, coalitionScore);
+      exploredCoalitions++;
+      // There are at most seven rival groups in an eight-player game. Explore
+      // every ordering/subset instead of stopping at an arbitrary 12,000 steps.
       remaining.forEach((field, index) => {
-        const merged = mergeAIStrings(cards, field);
-        if (merged) explore(merged, remaining.filter((_, next) => next !== index));
+        if (canAttachAIString(cards, field)) {
+          exploreCoalitions([...cards, ...field], remaining.filter((_, next) => next !== index));
+        }
       });
     };
-    rivalFields.forEach((field, index) => explore(field, rivalFields.filter((_, next) => next !== index)));
+    rivalFields.forEach((field, index) => {
+      exploreCoalitions(field, rivalFields.filter((_, next) => next !== index));
+    });
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
     const acceptingAlreadyLeads = acceptingScore > currentRivalBest;
     // A leading team protects its prize share unless a real rival coalition
