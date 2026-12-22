@@ -210,6 +210,29 @@ function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolea
   return first.some((a) => second.some((b) => canConnect(a, b)));
 }
 
+function connectedComponents(items: PlacedCard[]): PlacedCard[][] {
+  const remaining = new Map(items.map((item) => [item.cell, item]));
+  const components: PlacedCard[][] = [];
+  while (remaining.size) {
+    const first = remaining.values().next().value as PlacedCard;
+    const queue = [first];
+    const component: PlacedCard[] = [];
+    remaining.delete(first.cell);
+    while (queue.length) {
+      const current = queue.shift()!;
+      component.push(current);
+      const col = current.cell % 7;
+      const neighbors = [current.cell - 7, current.cell + 7, ...(col > 0 ? [current.cell - 1] : []), ...(col < 6 ? [current.cell + 1] : [])];
+      neighbors.forEach((cell) => {
+        const next = remaining.get(cell);
+        if (next) { remaining.delete(cell); queue.push(next); }
+      });
+    }
+    components.push(component);
+  }
+  return components;
+}
+
 export default function TarotGamePage() {
   const [playerCount, setPlayerCount] = useState(4);
   const [started, setStarted] = useState(false);
@@ -241,6 +264,8 @@ export default function TarotGamePage() {
   const [alliances, setAlliances] = useState<string[][]>([]);
   const [pendingInvite, setPendingInvite] = useState<{ from: string; to: string } | null>(null);
   const [prizePileViewer, setPrizePileViewer] = useState<string | null>(null);
+  const [trashPile, setTrashPile] = useState<TarotCardData[]>([]);
+  const [trashPileViewer, setTrashPileViewer] = useState(false);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
@@ -276,6 +301,7 @@ export default function TarotGamePage() {
     const nextDealer = nextRound === 1 ? 0 : (dealerIndex + 1) % playerCount;
     if (nextRound === 1) {
       setPrizePiles(Object.fromEntries(["You", ...nextAI.map((player) => player.name)].map((name) => [name, []])));
+      setTrashPile([]);
       setGameWinner(null);
     }
     const order = ["You", ...nextAI.map((player) => player.name)];
@@ -461,6 +487,23 @@ export default function TarotGamePage() {
     });
   }
 
+
+  function getFieldComponents() {
+    const fields: Record<string, PlacedCard[]> = { You: placed };
+    aiPlayers.forEach((player) => {
+      const cards = player.cards.map((card, index) => ({ card, cell: 17 + index }));
+      fields[player.name] = player.id === joiningTarget ? [...cards, ...joiningPlaced] : cards;
+    });
+    return Object.fromEntries(Object.entries(fields).map(([name, items]) => [name, connectedComponents(items)])) as Record<string, PlacedCard[][]>;
+  }
+
+  function bestString(components: PlacedCard[][]) {
+    return components.slice().sort((a, b) => {
+      const points = (items: PlacedCard[]) => items.reduce((sum, item) => sum + item.card.points, 0);
+      return points(b) - points(a) || b.length - a.length;
+    })[0] ?? [];
+  }
+
   function completeAsking() {
     const names = ["You", ...aiPlayers.map((player) => player.name)];
     const parent = new Map(names.map((name) => [name, name]));
@@ -485,9 +528,8 @@ export default function TarotGamePage() {
       const root = find(name);
       grouped.set(root, [...(grouped.get(root) ?? []), name]);
     });
-    const scoreOf = (name: string) => name === "You"
-      ? placed.reduce((sum, item) => sum + item.card.points, 0) + joiningPlaced.reduce((sum, item) => sum + item.card.points, 0)
-      : (aiPlayers.find((player) => player.name === name)?.points ?? 0);
+    const fields = getFieldComponents();
+    const scoreOf = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
     const ranked = Array.from(grouped.values()).map((group) => ({
       group,
       points: group.reduce((sum, name) => sum + scoreOf(name), 0),
