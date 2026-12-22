@@ -409,3 +409,15 @@
 .hanged-alert-card .popup-minimize { border-color:rgba(255,255,255,.35); background:rgba(255,255,255,.1); color:#fff; }
 .popup-restore { position:fixed; right:18px; bottom:18px; z-index:1100; padding:8px 12px; border:1px solid #c7a66e; border-radius:7px; background:#f3e7cf; color:#59452b; box-shadow:0 4px 14px rgba(0,0,0,.2); font-size:.72rem; cursor:pointer; }
 .hanged-popup-restore { bottom:60px; }
+
+
+/* Round-by-round diagnostic replay */
+.round-replay { margin-top:14px; padding:13px; border:1px solid #cbbb9d; border-radius:9px; background:rgba(255,250,239,.72); }
+.replay-controls { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.replay-controls span { color:#806644; font-size:.72rem; font-variant-numeric:tabular-nums; }
+.replay-event { margin:12px 0 !important; padding:10px; border-left:3px solid #b28a4a; background:rgba(178,138,74,.1); color:#5e4a30 !important; }
+.replay-fields { display:grid; gap:8px; max-height:38vh; overflow:auto; }
+.replay-fields > div { display:grid; gap:4px; padding:9px; border:1px solid rgba(184,151,100,.28); border-radius:7px; background:rgba(255,255,255,.45); }
+.replay-fields strong { color:#624b2c; font-size:.76rem; }
+.replay-fields span { color:#8b6b37; font-size:.68rem; }
+.replay-fields small { color:#796c58; font-size:.65rem; line-height:1.5; }
