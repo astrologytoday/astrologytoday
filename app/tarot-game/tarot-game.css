@@ -287,9 +287,15 @@
   font-size:.62rem;
   letter-spacing:.13em;
 }
+.game-activity {
+  max-height:260px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+}
 .game-activity ol {
   display:grid;
-  gap:5px;
+  gap:7px;
   margin:0;
   padding-left:18px;
 }
