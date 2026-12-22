@@ -521,6 +521,7 @@ export default function TarotGamePage() {
   const [rejectedBy, setRejectedBy] = useState<string | null>(null);
   const [askFeedback, setAskFeedback] = useState<{ title: string; message: string; votes?: { label: string; yes: number; total: number; required: number }[]; next?: { type: "join"; targetId: string } } | null>(null);
   const [roundTieSummary, setRoundTieSummary] = useState<string | null>(null);
+  const [roundResultsMinimized, setRoundResultsMinimized] = useState(false);
   const [hangedBy, setHangedBy] = useState<string | null>(null);
   const [gameEnding, setGameEnding] = useState(false);
 
@@ -597,6 +598,7 @@ export default function TarotGamePage() {
   }, [seconds, started]);
 
   function startRound(nextRound = 1) {
+    setRoundResultsMinimized(false);
     if (nextRound === 1) setActivityLog([]);
     let remainingDeck = nextRound === 1 ? shuffle(FULL_DECK) : deck.slice();
     let nextHand = nextRound === 1 ? [] : hand.slice();
@@ -1688,7 +1690,7 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || phase === "results" || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
+      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
           {phase === "gameover" && !prizePileViewer && !trashPileViewer && <>
             <p className="panel-kicker">GAME COMPLETE</p>
@@ -1706,7 +1708,7 @@ export default function TarotGamePage() {
             <button className="gold-button" onClick={() => startRound(1)}>Start a new game</button>
           </>}
           {phase === "results" && !prizePileViewer && !trashPileViewer && <>
-            <p className="panel-kicker">ROUND COMPLETE</p>
+            <div className="round-results-modal-heading"><p className="panel-kicker">ROUND COMPLETE</p><button className="quiet-button round-minimize-button" onClick={() => setRoundResultsMinimized(true)}>Minimize</button></div>
             <h2>{winningTeam.length ? winningTeam.join(" + ") + " won the round" : roundTieSummary ? "Game tie" : "No winning team"}</h2>
             <p>{winningTeam.length
               ? "Prize cards have been distributed among the winning team:"
@@ -1784,6 +1786,7 @@ export default function TarotGamePage() {
           </>}
         </section>
       </div>}
+      {phase === "results" && roundResultsMinimized && <button className="round-results-restore" onClick={() => setRoundResultsMinimized(false)}>Round complete · View results</button>}
       <footer className="tarot-footer"><span>ASTROLOGY TODAY</span><span>THE TAROT GAME · EARLY PLAYABLE BUILD</span></footer>
     </main>
   );
