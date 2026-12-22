@@ -392,7 +392,7 @@ export default function TarotGamePage() {
   function finishJoining() {
     const target = aiPlayers.find((player) => player.id === joiningTarget);
     if (!target || !joiningPlaced.length) return;
-    setAlliances((current) => [...current, ["You", target.name]]);
+    mergeAlliance("You", target.name);
     startAIAsking();
   }
 
@@ -425,7 +425,22 @@ export default function TarotGamePage() {
     }
     const hangedHolder = aiPlayers.find((player) => player.hand.some((card) => card.id === "The Hanged Man"));
     if (hangedHolder && team.includes(hangedHolder.name)) {
-      resolvePrize(hangedHolder.name, team);
+      const otherTeammates = team.filter((name) => name !== hangedHolder.name);
+      if (otherTeammates.length) {
+        const excluded = otherTeammates.slice().sort((a, b) => {
+          const points = (name: string) => name === "You"
+            ? placed.reduce((sum, item) => sum + item.card.points, 0) + joiningPlaced.reduce((sum, item) => sum + item.card.points, 0)
+            : (aiPlayers.find((player) => player.name === name)?.points ?? 0);
+          return points(b) - points(a);
+        })[0];
+        setAiPlayers((players) => players.map((player) => player.id === hangedHolder.id
+          ? { ...player, hand: player.hand.filter((card) => card.id !== "The Hanged Man") }
+          : player));
+        resolvePrize(excluded, team);
+      } else {
+        // A computer holding Hanged Man may choose not to spend it when alone.
+        resolvePrize(null, team);
+      }
       return;
     }
     resolvePrize(null, team);
