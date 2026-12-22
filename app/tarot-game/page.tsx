@@ -775,20 +775,21 @@ export default function TarotGamePage() {
       return;
     }
     const actorGroup = alliances.find((group) => group.includes(actor.name)) ?? [actor.name];
+    const currentFields = getFieldComponents();
+    const currentScore = (name: string) => bestString(currentFields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
     const candidates = [
-      { name: "You", cards: bestString(connectedComponents(placed)).map((item) => item.card), points: bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0) },
-      ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => ({ name: player.name, cards: player.cards, points: player.points })),
+      { name: "You", cards: bestString(connectedComponents(placed)).map((item) => item.card), points: currentScore("You") },
+      ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => ({ name: player.name, cards: player.cards, points: currentScore(player.name) })),
     ].filter((candidate) => !actorGroup.includes(candidate.name) && !!mergeAIStrings(candidate.cards, actor.cards))
       .sort((a, b) => {
-        const pilePoints = (name: string) => (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0);
-        const rivalThreat = (name: string) => pilePoints(name);
-        const aCombined = actor.points + a.points;
-        const bCombined = actor.points + b.points;
-        const aThreat = Math.max(0, ...aiPlayers.filter((p) => p.name !== actor.name && p.name !== a.name).map((p) => p.points), ...[0]);
-        const bThreat = Math.max(0, ...aiPlayers.filter((p) => p.name !== actor.name && p.name !== b.name).map((p) => p.points), ...[0]);
-        const aWins = aCombined > aThreat ? 1 : 0;
-        const bWins = bCombined > bThreat ? 1 : 0;
-        return bWins - aWins || rivalThreat(b.name) - rivalThreat(a.name) || b.points - a.points;
+        const rivalScore = (partner: string) => Math.max(0,
+          currentScore("You") * (partner === "You" ? 0 : 1),
+          ...aiPlayers.filter((player) => player.name !== actor.name && player.name !== partner)
+            .map((player) => currentScore(player.name)));
+        const aMargin = actor.points + a.points - rivalScore(a.name);
+        const bMargin = actor.points + b.points - rivalScore(b.name);
+        // Prefer an alliance that most clearly secures the round, then the stronger partner.
+        return bMargin - aMargin || b.points - a.points;
       });
     const target = candidates[0];
     if (!target) {
@@ -803,9 +804,12 @@ export default function TarotGamePage() {
       return;
     }
     const targetPlayer = aiPlayers.find((player) => player.name === target.name);
-    const rivalBest = Math.max(0, bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0),
-      ...aiPlayers.filter((player) => !actorGroup.includes(player.name) && player.name !== target.name).map((player) => player.points));
-    const accepts = !!targetPlayer && targetPlayer.points <= rivalBest && actor.points + targetPlayer.points > rivalBest;
+    const rivalBest = Math.max(0,
+      currentScore("You") * (target.name === "You" ? 0 : 1),
+      ...aiPlayers.filter((player) => player.name !== actor.name && player.name !== target.name)
+        .map((player) => currentScore(player.name)));
+    const allianceScore = actor.points + target.points;
+    const accepts = !!targetPlayer && allianceScore > rivalBest;
     if (accepts) {
       const mergedCards = targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
       if (!targetPlayer || !mergedCards) {
@@ -866,12 +870,12 @@ export default function TarotGamePage() {
     if (!target) return;
     const userCards = bestString(connectedComponents(placed)).map((item) => item.card);
     const legal = stringsCanJoin(userCards, target.cards);
-    const rivalBest = Math.max(0, ...aiPlayers.filter((player) => player.id !== playerId).map((player) => player.points));
     const userPoints = userCards.reduce((sum, card) => sum + card.points, 0);
-    const aiCanWinAlone = target.points > rivalBest;
-    const partnerIsMuchSmaller = userPoints < target.points * 0.55;
-    const combinedWins = target.points + userPoints > rivalBest;
-    const accepts = legal && !(aiCanWinAlone && partnerIsMuchSmaller) && combinedWins;
+    const rivalBest = Math.max(0,
+      ...aiPlayers.filter((player) => player.id !== playerId).map((player) => player.points));
+    // Use the same decision rule as computer-to-computer invitations:
+    // accept a legal alliance when the combined string would beat every rival.
+    const accepts = legal && target.points + userPoints > rivalBest;
     if (accepts) {
       announce(target.name + " accepts. You must now place your cards on their grid.");
       beginJoining(target.id);
