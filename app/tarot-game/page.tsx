@@ -451,8 +451,8 @@ export default function TarotGamePage() {
       }
       setLocked(true);
       setSelected(null);
-      setPhase("asking");
-      announce("Time is up. Your field is locked. Choose a player to ask to join your string.");
+      beginAskingOrder();
+      announce("Time is up. Alliance invitations will proceed clockwise from the player after the dealer.");
     }
   }, [seconds, started]);
 
@@ -636,8 +636,8 @@ export default function TarotGamePage() {
     }
     setLocked(true);
     setSelected(null);
-    setPhase("asking");
-    announce("The fields are locked. Choose an opponent and ask them to join your string.");
+    beginAskingOrder();
+    announce("The fields are locked. Alliance invitations will proceed clockwise from the player after the dealer.");
   }
 
   function beginPrizeSequence(team: string[]) {
@@ -688,14 +688,43 @@ export default function TarotGamePage() {
     resolvePrize(null, team);
   }
 
-  function startAIAsking() {
-    const queue = aiPlayers.map((player) => player.id);
+  function beginAskingOrder() {
+    const seats = ["You", ...aiPlayers.map((player) => player.id)];
+    const queue = seats.map((_, index) => seats[(dealerIndex + index + 1) % seats.length]);
     setAskingQueue(queue);
     setAskingCursor(0);
     setPendingInvite(null);
-    setPhase("ai-asking");
-    announce("Your asking turn is complete. The computers will now take their turns one at a time. Select Continue to see each invitation and response.");
-    if (!queue.length) completeAsking();
+    if (!queue.length) {
+      completeAsking();
+      return;
+    }
+    if (queue[0] === "You") {
+      setPhase("asking");
+      announce("It is your asking turn. You are first clockwise after the dealer.");
+    } else {
+      setPhase("ai-asking");
+      announce((aiPlayers.find((player) => player.id === queue[0])?.name ?? "The next player") + " has the first asking turn. Invitations proceed clockwise.");
+    }
+  }
+
+  function startAIAsking() {
+    // The human has completed their turn (or declined an invitation). Advance
+    // exactly one seat in the clockwise asking queue rather than restarting
+    // the computer sequence from the beginning.
+    const nextCursor = askingCursor + 1;
+    setPendingInvite(null);
+    setAskingCursor(nextCursor);
+    if (nextCursor >= askingQueue.length) {
+      completeAsking();
+      return;
+    }
+    if (askingQueue[nextCursor] === "You") {
+      setPhase("asking");
+      announce("It is your asking turn.");
+    } else {
+      setPhase("ai-asking");
+      announce((aiPlayers.find((player) => player.id === askingQueue[nextCursor])?.name ?? "The next player") + " is taking the next clockwise asking turn.");
+    }
   }
 
   function mergeAlliance(first: string, second: string) {
@@ -846,6 +875,11 @@ export default function TarotGamePage() {
     if (phase !== "ai-asking") return;
     if (askingCursor >= askingQueue.length) {
       completeAsking();
+      return;
+    }
+    if (askingQueue[askingCursor] === "You") {
+      setPhase("asking");
+      announce("It is your asking turn.");
       return;
     }
     const actor = aiPlayers.find((player) => player.id === askingQueue[askingCursor]);
