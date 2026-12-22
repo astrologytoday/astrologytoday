@@ -862,12 +862,20 @@ export default function TarotGamePage() {
     const actorGroupHost = actorGroup.find((name) => (currentFields[name] ?? []).some((component) => component.length)) ?? actor.name;
     const actorGroupHostPlayer = aiPlayers.find((player) => player.name === actorGroupHost);
     const groupForCandidate = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
-    const candidates = [
-      { name: "You", cards: bestString(connectedComponents(placed)).map((item) => item.card), points: currentScore("You") },
-      ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => ({ name: player.name, cards: player.cards, points: currentScore(player.name) })),
-    ].filter((candidate) => !actorGroup.includes(candidate.name) && !!mergeAIStrings(candidate.cards, actorGroupCards))
+    const allNames = ["You", ...aiPlayers.map((player) => player.name)];
+    const candidateGroups = Array.from(new Map(allNames.map((name) => {
+      const group = groupForCandidate(name);
+      return [group.slice().sort().join("|"), group] as [string, string[]];
+    })).values()).filter((group) => !group.some((name) => actorGroup.includes(name)));
+    const candidates = candidateGroups.map((group) => {
+      const host = group.find((name) => (currentFields[name] ?? []).some((component) => component.length)) ?? group[0];
+      return {
+        name: host,
+        cards: bestString(currentFields[host] ?? []).map((item) => item.card),
+        points: Math.max(0, ...group.map(currentScore)),
+      };
+    }).filter((candidate) => !!mergeAIStrings(candidate.cards, actorGroupCards))
       .sort((a, b) => {
-        const allNames = ["You", ...aiPlayers.map((player) => player.name)];
         const evaluate = (candidateName: string) => evaluateAllianceInvitation(
           groupForCandidate(candidateName),
           actorGroup,
