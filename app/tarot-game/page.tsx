@@ -164,7 +164,7 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
 }
 
 type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number };
-type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number };
+type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number; field?: PlacedCard[] };
 type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "ask-rejected" | "results" | "gameover";
 
 const aiCellForIndex = (index: number) => index; // Legacy fallback; active AI grids use layoutAIString().
@@ -688,7 +688,7 @@ export default function TarotGamePage() {
     const item = placed.find((entry) => entry.card.id === joiningCardId);
     if (!target || !item) return;
     const occupied = new Map<number, TarotCardData>();
-    layoutAIString(target.cards).forEach(({ card, cell }) => occupied.set(cell, card));
+    (target.field ?? layoutAIString(target.cards)).forEach(({ card, cell }) => occupied.set(cell, card));
     joiningPlaced.forEach((entry) => occupied.set(entry.cell, entry.card));
     if (occupied.has(cell)) return;
     const col = cell % 7;
@@ -698,7 +698,7 @@ export default function TarotGamePage() {
       announce("Your card must touch the accepting player's string.");
       return;
     }
-    if (!foolPlacementIsValid(item.card, neighbors.map((n) => occupied.get(n)!), [...layoutAIString(target.cards), ...joiningPlaced]) || neighbors.length > 4 || neighbors.some((n) => !canConnect(item.card, occupied.get(n)!))) {
+    if (!foolPlacementIsValid(item.card, neighbors.map((n) => occupied.get(n)!), [...(target.field ?? layoutAIString(target.cards)), ...joiningPlaced]) || neighbors.length > 4 || neighbors.some((n) => !canConnect(item.card, occupied.get(n)!))) {
       announce("That placement creates an invalid edge connection. Choose another space.");
       return;
     }
@@ -721,9 +721,23 @@ export default function TarotGamePage() {
   function finishJoining() {
     const target = aiPlayers.find((player) => player.id === joiningTarget);
     if (!target) return;
+    // Commit temporary placements before clearing joiningPlaced. Preserve the
+    // exact cells validated during placement so the cards stay on the field.
+    if (joiningPlaced.length) {
+      const committedCards = joiningPlaced.map((item) => item.card);
+      const committedField = [...(target.field ?? layoutAIString(target.cards)), ...joiningPlaced];
+      setAiPlayers((players) => players.map((player) => player.id === target.id
+        ? {
+            ...player,
+            cards: [...player.cards, ...committedCards],
+            field: committedField,
+            points: committedCards.reduce((sum, card) => sum + card.points, player.points),
+          }
+        : player));
+    }
     mergeAlliance("You", target.name);
     if (joiningPlaced.length) {
-      announce("Your selected cards are attached to " + target.name + "'s grid. The alliance is complete.");
+      announce("Your selected cards are now saved on " + target.name + "'s grid and count toward the team's score. The alliance is complete.");
     } else {
       announce("You joined " + target.name + "'s team without moving any cards. Your field remains separate, and your turn is complete.");
     }
@@ -850,7 +864,7 @@ export default function TarotGamePage() {
   function getFieldComponents() {
     const fields: Record<string, PlacedCard[]> = { You: placed };
     aiPlayers.forEach((player) => {
-      const cards = layoutAIString(player.cards);
+      const cards = player.field ?? layoutAIString(player.cards);
       fields[player.name] = player.id === joiningTarget ? [...cards, ...joiningPlaced] : cards;
     });
     return Object.fromEntries(Object.entries(fields).map(([name, items]) => [name, connectedComponents(items)])) as Record<string, PlacedCard[][]>;
