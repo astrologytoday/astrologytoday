@@ -572,8 +572,8 @@ export default function TarotGamePage() {
     let remainingDeck = nextRound === 1 ? shuffle(FULL_DECK) : deck.slice();
     let nextHand = nextRound === 1 ? [] : hand.slice();
     let nextAI: AIPlayer[] = nextRound === 1
-      ? opponentNames.slice(0, playerCount - 1).map((name, index) => ({ id: "ai-" + index, name, hand: [], cards: [], points: 0 }))
-      : aiPlayers.map((player) => ({ ...player, hand: player.hand.slice(), cards: [], points: 0 }));
+      ? opponentNames.slice(0, playerCount - 1).map((name, index) => ({ id: "ai-" + index, name, hand: [], cards: [], points: 0, field: [] }))
+      : aiPlayers.map((player) => ({ ...player, hand: player.hand.slice(), cards: [], points: 0, field: [] }));
     const nextDealer = nextRound === 1 ? 0 : (dealerIndex + 1) % playerCount;
     if (nextRound === 1) {
       setGameEnding(false);
@@ -1200,7 +1200,7 @@ export default function TarotGamePage() {
             player.id === targetPlayer.id
               ? { ...player, cards: forcedMerge, field: layoutAIString(forcedMerge), points: forcedMerge.reduce((sum, card) => sum + card.points, 0) }
               : player.id === actor.id
-                ? { ...player, cards: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
+                ? { ...player, cards: [], field: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
                 : player
           ));
           mergeAlliance(actor.name, targetPlayer.name);
