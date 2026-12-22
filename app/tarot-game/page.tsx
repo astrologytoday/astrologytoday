@@ -1127,10 +1127,16 @@ export default function TarotGamePage() {
         points: Math.max(0, ...group.map(currentScore)),
       };
     }).filter((candidate) => {
-      // Every AI gets an opportunity to propose a legal alliance, including
-      // the current leader. The target team makes its own decision based on
-      // whether it is currently leading.
-      return !!mergeAIStrings(candidate.cards, actorGroupCards);
+      // Do not waste an invitation on a team that is currently leading:
+      // under the acceptance policy it will refuse any alliance.
+      // Check real board attachment rather than only end-to-end string order.
+      const targetPlayer = aiPlayers.find((player) => player.name === candidate.name);
+      const targetField = targetPlayer ? visibleAIField(targetPlayer) : [];
+      const highestScore = Math.max(0, ...Array.from(new Map(allNames.map((name) => {
+        const group = groupForCandidate(name);
+        return [group.slice().sort().join("|"), group] as [string, string[]];
+      })).values()).map((group) => Math.max(0, ...group.map(currentScore))));
+      return candidate.points < highestScore && !!attachAIStringToField(targetField, actorGroupCards);
     }).sort((a, b) => {
       const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
         actorGroup,
@@ -1185,18 +1191,24 @@ export default function TarotGamePage() {
       return { yesVotes, requiredVotes: Math.floor(team.length / 2) + 1 };
     };
     const targetVote = countTeamVotes(targetGroup, targetEvaluation);
-    const actorVote = countTeamVotes(actorGroup, actorEvaluation);
+    // The requesting team has already chosen to make this proposal. Its
+    // members approve their own invitation; only the target evaluates it.
+    const actorVote = {
+      yesVotes: actorGroup.length,
+      requiredVotes: Math.floor(actorGroup.length / 2) + 1,
+    };
     const targetApproved = targetVote.yesVotes >= targetVote.requiredVotes;
     const actorApproved = actorVote.yesVotes >= actorVote.requiredVotes;
     const accepts = !!targetPlayer && targetApproved && actorApproved;
     if (accepts) {
-      const mergedCards = targetPlayer ? mergeAIStrings(targetPlayer.cards, actorGroupCards) : null;
-      if (!targetPlayer || !mergedCards) {
-        announce(actor.name + " asked " + target.name + " to join, but the strings could not be legally fitted together on one grid. The invitation was declined.");
+      const mergedField = targetPlayer ? attachAIStringToField(visibleAIField(targetPlayer), actorGroupCards) : null;
+      const mergedCards = mergedField?.map((item) => item.card) ?? null;
+      if (!targetPlayer || !mergedField || !mergedCards) {
+        announce(actor.name + " asked " + target.name + " to join, but the strings could not be legally attached on the board. The invitation was declined.");
       } else {
         setAiPlayers((players) => players.map((player) => player.id === targetPlayer.id
-          ? { ...player, cards: mergedCards, field: layoutAIString(mergedCards), points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
-          : player.id === (actorGroupHostPlayer?.id ?? actor.id) ? { ...player, cards: [], field: [], points: 0 } : player));
+          ? { ...player, cards: mergedCards, field: mergedField, points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
+          : actorGroup.includes(player.name) ? { ...player, cards: [], field: [], points: 0 } : player));
         mergeAlliance(actor.name, target.name);
         announce(actor.name + " asked " + targetGroup.join(" + ") + " to join. Both teams approved by majority: " + actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length + ", and " + targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length + ". " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
       }
