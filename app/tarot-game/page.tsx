@@ -514,7 +514,7 @@ export default function TarotGamePage() {
 
   function completeAsking() {
     const names = ["You", ...aiPlayers.map((player) => player.name)];
-    const parent = new Map(names.map((name) => [name, name]));
+    const parent = new Map<string, string>(names.map((name) => [name, name] as [string, string]));
     const find = (name: string): string => {
       const current = parent.get(name) ?? name;
       if (current === name) return name;
