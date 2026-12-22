@@ -269,3 +269,36 @@
   max-height:88vh;
   overflow:auto;
 }
+
+
+.game-activity {
+  margin-top:12px;
+  padding:12px 14px;
+  border:1px solid rgba(184,151,100,.32);
+  border-radius:9px;
+  background:rgba(184,151,100,.09);
+  color:#786548;
+  font-size:.72rem;
+}
+.game-activity > strong {
+  display:block;
+  margin-bottom:7px;
+  color:#8d6b37;
+  font-size:.62rem;
+  letter-spacing:.13em;
+}
+.game-activity ol {
+  display:grid;
+  gap:5px;
+  margin:0;
+  padding-left:18px;
+}
+.game-activity li {
+  line-height:1.45;
+}
+.asking-turn-label {
+  margin:10px 0 0;
+  color:#8a7048;
+  font-size:.68rem;
+  line-height:1.4;
+}
