@@ -845,10 +845,17 @@ export default function TarotGamePage() {
     } else {
       const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
       const judgementWins = hasJudgement && actor.points + target.points > rivalBest;
-      if (judgementWins) {
+      const forcedMerge = judgementWins && targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
+      if (forcedMerge && targetPlayer) {
+        setAiPlayers((players) => players.map((player) =>
+          player.id === targetPlayer.id
+            ? { ...player, cards: forcedMerge, points: forcedMerge.reduce((sum, card) => sum + card.points, 0) }
+            : player.id === actor.id
+              ? { ...player, cards: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
+              : player
+        ));
         mergeAlliance(actor.name, target.name);
-        setAiPlayers((players) => players.map((player) => player.id === actor.id ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") } : player));
-        announce(actor.name + " asked " + target.name + " to join. " + target.name + " rejected, so " + actor.name + " used Judgement to force the legal connection.");
+        announce(actor.name + " asked " + target.name + " to join. " + target.name + " rejected, so " + actor.name + " used Judgement to force the legal connection. Their cards were joined on " + target.name + "'s grid.");
       } else {
         announce(actor.name + " asked " + target.name + " to join. " + target.name + " rejected.");
       }
@@ -971,10 +978,22 @@ export default function TarotGamePage() {
       Object.entries(piles).forEach(([name, cards]) => { next[name] = [...(next[name] ?? []), ...cards]; });
       return next;
     });
-    setTrashPile((current) => [...current, ...discardedCards]);
+    const finalRound = deck.length === 0;
+    // Any cards still held after the final deal have no remaining opportunity
+    // to be played. Move them to the trash so all 78 cards are accounted for
+    // and the game cannot become trapped in an empty extra round.
+    const strandedCards = finalRound
+      ? [...hand, ...aiPlayers.flatMap((player) => player.hand)]
+      : [];
+    setTrashPile((current) => [...current, ...discardedCards, ...strandedCards]);
+    if (finalRound) setHand([]);
     // Keep every field visible during the results review. startRound() clears
     // the boards only after the player explicitly starts the next round.
-    setAiPlayers((players) => players.map((player) => ({ ...player, points: player.cards.reduce((sum, card) => sum + card.points, 0), hand: excluded === player.name ? player.hand.filter((card) => card.id !== "The Hanged Man") : player.hand })));
+    setAiPlayers((players) => players.map((player) => ({
+      ...player,
+      points: player.cards.reduce((sum, card) => sum + card.points, 0),
+      hand: finalRound ? [] : excluded === player.name ? player.hand.filter((card) => card.id !== "The Hanged Man") : player.hand,
+    })));
     setPhase("results");
     announce(!resolvedTeam.length
       ? "No single winning team. All active field cards were sent to the trash pile."
@@ -1148,7 +1167,9 @@ export default function TarotGamePage() {
             <p>{trashPile.length} cards in the trash pile. The playing fields remain visible so you can inspect every card before continuing.</p>
             {excludedPlayer && hangedBy && <p>{hangedBy} used The Hanged Man against {excludedPlayer === "You" ? "you" : excludedPlayer}. {excludedPlayer === "You" ? "You collected no prize points this round." : excludedPlayer + " collected no prize points this round."} Their share went to the trash.</p>}
             {excludedPlayer && !hangedBy && <p>{excludedPlayer} was excluded by The Hanged Man; their share went to the trash.</p>}
-            <button className="gold-button" onClick={() => startRound(round + 1)}>Start next round</button>
+            <button className="gold-button" onClick={() => deck.length || hand.length + aiPlayers.reduce((sum, player) => sum + player.hand.length, 0) > 0 ? startRound(round + 1) : finishGame()}>
+              {deck.length || hand.length + aiPlayers.reduce((sum, player) => sum + player.hand.length, 0) > 0 ? "Start next round" : "Finish game and reveal winner"}
+            </button>
           </>}
           {trashPileViewer && <>
             <p className="panel-kicker">TRASH PILE</p><h2>Discarded cards</h2>
