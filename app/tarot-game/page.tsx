@@ -365,7 +365,7 @@ export default function TarotGamePage() {
     ];
     if (teamScore <= Math.max(0, ...rivalScores)) {
       setTeamNames([]);
-      resolvePrize(null);
+      resolvePrize(null, []);
       return;
     }
     setTeamNames(team);
@@ -376,10 +376,10 @@ export default function TarotGamePage() {
     }
     const hangedHolder = aiPlayers.find((player) => player.hand.some((card) => card.id === "The Hanged Man"));
     if (hangedHolder && team.includes(hangedHolder.name)) {
-      resolvePrize(hangedHolder.name);
+      resolvePrize(hangedHolder.name, team);
       return;
     }
-    resolvePrize(null);
+    resolvePrize(null, team);
   }
 
   function finishAsking() {
@@ -392,7 +392,7 @@ export default function TarotGamePage() {
     const winners = contenders.filter((player) => player.points === high && high > 0);
     if (winners.length !== 1) {
       setTeamNames([]);
-      resolvePrize(null);
+      resolvePrize(null, []);
       return;
     }
     beginPrizeSequence([winners[0].name]);
@@ -442,7 +442,8 @@ export default function TarotGamePage() {
     beginJoining(target.id);
   }
 
-  function resolvePrize(excluded: string | null) {
+  function resolvePrize(excluded: string | null, winningTeamOverride?: string[]) {
+    const resolvedTeam = winningTeamOverride ?? teamNames;
     const allCards = [
       ...placed.map((item) => item.card),
       ...joiningPlaced.map((item) => item.card),
@@ -450,7 +451,7 @@ export default function TarotGamePage() {
     ].filter((card) => card.kind !== "WC");
     const order = ["You", ...aiPlayers.map((player) => player.name)];
     const clockwise = [...order.slice(dealerIndex), ...order.slice(0, dealerIndex)];
-    const recipients = teamNames.length ? clockwise.filter((name) => teamNames.includes(name) && name !== excluded) : [];
+    const recipients = resolvedTeam.length ? clockwise.filter((name) => resolvedTeam.includes(name) && name !== excluded) : [];
     const piles: Record<string, TarotCardData[]> = {};
     if (recipients.length) {
       shuffle(allCards).forEach((card, index) => {
@@ -462,7 +463,7 @@ export default function TarotGamePage() {
     const totals: Record<string, number> = {};
     Object.entries(piles).forEach(([name, cards]) => { totals[name] = cards.reduce((sum, card) => sum + card.points, 0); });
     setExcludedPlayer(excluded);
-    setWinningTeam(teamNames);
+    setWinningTeam(resolvedTeam);
     setRoundAward(totals);
     setRoundPrizeCards(piles);
     setPrizePiles((current) => {
@@ -482,6 +483,17 @@ export default function TarotGamePage() {
     setNotice(!teamNames.length
       ? "There was a tie for the highest score. All field cards go to the trash."
       : "The winning team collected all field cards. Prize cards were shuffled and dealt among team members, starting at the dealer.");
+  }
+
+  function finishGame() {
+    const names = ["You", ...aiPlayers.map((player) => player.name)];
+    const totals = names.map((name) => ({ name, points: (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0) }));
+    const high = Math.max(0, ...totals.map((entry) => entry.points));
+    const leaders = totals.filter((entry) => entry.points === high);
+    setGameWinner(leaders.length === 1 ? leaders[0].name : "Tie: " + leaders.map((entry) => entry.name).join(", "));
+    setPhase("gameover");
+    setStarted(false);
+    setNotice("The deck is exhausted. Final scores are based on each player's own Prize Card Pile.");
   }
 
   function chooseHangedTarget(name: string) {
@@ -522,16 +534,16 @@ export default function TarotGamePage() {
             <div className="score-line"><span>String points</span><strong>{score}</strong></div>
             <div className="score-line"><span>Cards placed</span><strong>{placed.length}</strong></div>
             <div className="score-line"><span>Cards in hand</span><strong>{hand.length}</strong></div>
-            <div className="score-line"><span>Deck remaining</span><strong>{deck.length}</strong></div>
+            <div className="score-line"><span>Deck remaining</span><strong>{deck.length}</strong></div>\n            <div className="score-line"><span>Your prize pile</span><strong>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</strong></div>
           </div>
 
           <div className="tarot-panel tarot-rules-panel">
             <div className="panel-kicker">ROUND TIMER</div>
             <div className={"timer-readout" + (seconds <= 10 ? " timer-warning" : "")}>{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</div>
             <div className="timer-track"><span style={{ width: (seconds / 60) * 100 + "%" }} /></div>
-            <p>{locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
+            <p>{phase === "gameover" ? "Game complete" : locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
-            {phase === "results" && <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next practice round</button>}
+            {phase === "results" && (deck.length ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next round</button> : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
           </div>
         </aside>
 
@@ -550,7 +562,7 @@ export default function TarotGamePage() {
                     </div>;
                   })}
                 </div>
-                <small className="zone-help">{phase === "joining" ? "Choose a card here to move it to the accepting player’s grid." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
+                <small className="zone-help">{phase === "joining" ? "Choose a card here to move it to the accepting player’s grid." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>\n                <div className="prize-pile-summary"><strong>PRIZE PILE</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div>
               </div>
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
@@ -573,7 +585,7 @@ export default function TarotGamePage() {
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
                       {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining} disabled={!joiningPlaced.length}>Finish joining</button>}
                       {phase === "joining" && !isJoinTarget && <small>Waiting while you join {aiPlayers.find((p) => p.id === joiningTarget)?.name}'s grid</small>}
-                      {phase === "results" && <small>Prize points this round: {roundAward[player.name] ?? 0} · Total: {collectedPoints[player.name] ?? 0}</small>}
+                      {phase === "results" && <small>Prize cards this round: {roundPrizeCards[player.name]?.length ?? 0} · Pile total: {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</small>}
                       {phase !== "asking" && phase !== "joining" && phase !== "results" && <small>{teamNames.includes(player.name) ? "Joined your team" : "Waiting for a challenge"}</small>}
                     </div>
                   </div>
@@ -587,6 +599,12 @@ export default function TarotGamePage() {
             <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{phase === "joining" ? "Select one of your field cards, then place it on the accepting player’s grid" : locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
             {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} onClick={() => { if (!locked) { setSelected(card.id === selected ? null : card.id); setNotice(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
+            {phase === "gameover" && <div className="round-results game-final-results">
+              <strong>Game complete</strong>
+              <h2>{gameWinner === "You" ? "You win!" : gameWinner?.startsWith("Tie:") ? gameWinner : gameWinner + " wins!"}</h2>
+              <div>{["You", ...aiPlayers.map((player) => player.name)].map((name) => <span key={name}>{name}: {(prizePiles[name] ?? []).length} prize cards · {(prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0)} points</span>)}</div>
+              <button className="gold-button" onClick={() => startRound(1)}>Start a new game</button>
+            </div>}
             {phase === "results" && <div className="round-results">
               <strong>Round prize distribution</strong>
               <div>{Object.entries(roundAward).map(([name, points]) => <span key={name}>{name}: {points} points</span>)}</div>
