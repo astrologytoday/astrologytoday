@@ -1010,7 +1010,8 @@ export default function TarotGamePage() {
     // would turn that tie into a sole lead. Reject only when the best
     // achievable rival coalition would still equal or beat the combined team.
     const currentHighestTeamScore = Math.max(0, ...Array.from(uniqueGroups.values()).map(groupScore));
-    const accepts = acceptingScore <= currentRivalBest && combinedScore > rivalBest && combinedScore > acceptingScore;
+    // A team that is not currently leading should accept a legal alliance that increases its score. A tied leader should also accept if the new alliance breaks the tie. Do not require the combined team to immediately beat every rival's hypothetical future coalition.
+    const accepts = acceptingScore < currentHighestTeamScore || (acceptingScore === currentHighestTeamScore && combinedScore > currentHighestTeamScore);
     return {
       accepts,
       acceptingScore,
