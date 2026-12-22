@@ -215,12 +215,27 @@ function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolea
   return first.some((a) => second.some((b) => canConnect(a, b)));
 }
 
+function aiGridLayoutIsLegal(cards: TarotCardData[]): boolean {
+  if (cards.length > 35) return false;
+  const occupied = new Map<number, TarotCardData>();
+  cards.forEach((card, index) => occupied.set(aiCellForIndex(index), card));
+  for (const [cell, card] of occupied) {
+    const col = cell % 7;
+    const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
+      .filter((next) => next >= 0 && next < 35 && occupied.has(next));
+    if (neighbors.some((next) => !canConnect(card, occupied.get(next)!))) return false;
+    if (card.id === "The Fool" && neighbors.length > 1) return false;
+  }
+  return true;
+}
+
 function mergeAIStrings(target: TarotCardData[], source: TarotCardData[]): TarotCardData[] | null {
   if (!target.length || !source.length || target.length + source.length > 35) return null;
   const orientations = (cards: TarotCardData[]) => [cards, [...cards].reverse()];
   for (const left of orientations(target)) {
     for (const right of orientations(source)) {
-      if (canConnect(left[left.length - 1], right[0])) return [...left, ...right];
+      const merged = [...left, ...right];
+      if (canConnect(left[left.length - 1], right[0]) && aiGridLayoutIsLegal(merged)) return merged;
     }
   }
   return null;
@@ -494,6 +509,7 @@ export default function TarotGamePage() {
 
     setTeamNames(team);
     if (hand.some((card) => card.id === "The Hanged Man")) {
+      announce("You hold The Hanged Man. You may choose whether to play it before prize distribution.");
       setPhase("hanged");
       announce("A Hanged Man is in your hand. Decide whether to use it before prize cards are collected.");
       return;
@@ -511,9 +527,11 @@ export default function TarotGamePage() {
         setAiPlayers((players) => players.map((player) => player.id === hangedHolder.id
           ? { ...player, hand: player.hand.filter((card) => card.id !== "The Hanged Man") }
           : player));
+        announce(hangedHolder.name + " played The Hanged Man and excluded " + excluded + " from this round's prize distribution. " + excluded + "'s share will go to the trash.");
         resolvePrize(excluded, team);
       } else {
         // A computer holding Hanged Man may choose not to spend it when alone.
+        announce(hangedHolder.name + " held The Hanged Man but did not play it because there was no teammate to exclude.");
         resolvePrize(null, team);
       }
       return;
@@ -798,6 +816,7 @@ export default function TarotGamePage() {
 
   function chooseHangedTarget(name: string) {
     setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man"));
+    announce("You played The Hanged Man and excluded " + name + " from this round's prize distribution. " + name + "'s share will go to the trash.");
     resolvePrize(name);
   }
 
@@ -952,7 +971,7 @@ export default function TarotGamePage() {
           {phase === "hanged" && <>
             <p className="panel-kicker">SPECIAL CARD</p><h2>Use Hanged Man?</h2>
             <p>Choose whether to prevent one member of the winning team from receiving prize cards this round.</p>
-            <div className="modal-actions"><button className="quiet-button" onClick={() => { setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man")); resolvePrize(null); }}>No</button><button className="gold-button" onClick={() => setPhase("exclude")}>Yes</button></div>
+            <div className="modal-actions"><button className="quiet-button" onClick={() => { setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man")); announce("You chose not to play The Hanged Man. All winning teammates remain eligible for prize cards."); resolvePrize(null); }}>No</button><button className="gold-button" onClick={() => setPhase("exclude")}>Yes</button></div>
           </>}
           {phase === "exclude" && <>
             <p className="panel-kicker">THE HANGED MAN</p><h2>Choose a player to exclude</h2>
