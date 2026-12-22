@@ -186,7 +186,7 @@ function buildAIString(hand: TarotCardData[]): TarotCardData[] {
 
     const last = path[path.length - 1];
     const nextCards = remaining
-      .filter((card) => canConnect(last, card) && !path.some((item) => item.id === "The Fool") && card.id !== "The Fool" || (card.id === "The Fool" && path.length === 1 && !path.some((item) => item.id === "The Fool")))
+      .filter((card) => (canConnect(last, card) && !path.some((item) => item.id === "The Fool") && card.id !== "The Fool") || (card.id === "The Fool" && path.length === 1 && last.id !== "The Fool" && canConnect(last, card)) || (last.id === "The Fool" && path.length === 1 && canConnect(last, card)))
       .sort((a, b) => b.points - a.points);
 
     for (const next of nextCards) {
@@ -289,6 +289,7 @@ export default function TarotGamePage() {
   const [joiningTarget, setJoiningTarget] = useState<string | null>(null);
   const [joiningCardId, setJoiningCardId] = useState<string | null>(null);
   const [joiningPlaced, setJoiningPlaced] = useState<PlacedCard[]>([]);
+  const [joiningSourceIds, setJoiningSourceIds] = useState<string[]>([]);
   const [askingQueue, setAskingQueue] = useState<string[]>([]);
   const [askingCursor, setAskingCursor] = useState(0);
   const [alliances, setAlliances] = useState<string[][]>([]);
@@ -367,6 +368,7 @@ export default function TarotGamePage() {
     setJoiningTarget(null);
     setJoiningCardId(null);
     setJoiningPlaced([]);
+    setJoiningSourceIds([]);
     setAskingQueue([]);
     setAskingCursor(0);
     setAlliances([]);
@@ -419,6 +421,7 @@ export default function TarotGamePage() {
     setJoiningTarget(playerId);
     setJoiningCardId(null);
     setJoiningPlaced([]);
+    setJoiningSourceIds(userBestString.map((entry) => entry.card.id));
     setPhase("joining");
     announce(target.name + " accepts. Select a card from your field, then place it beside a compatible card on their grid. Finish joining when your string is complete.");
   }
@@ -427,7 +430,7 @@ export default function TarotGamePage() {
     if (phase !== "joining") return;
     const item = placed.find((entry) => entry.cell === cell);
     if (!item) return;
-    if (!userBestString.some((entry) => entry.card.id === item.card.id)) {
+    if (!joiningSourceIds.includes(item.card.id)) {
       announce("Only your highest-scoring string can be offered to join.");
       return;
     }
@@ -616,7 +619,7 @@ export default function TarotGamePage() {
     const candidates = [
       { name: "You", cards: bestString(connectedComponents(placed)).map((item) => item.card), points: bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0) },
       ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => ({ name: player.name, cards: player.cards, points: player.points })),
-    ].filter((candidate) => !actorGroup.includes(candidate.name) && stringsCanJoin(actor.cards, candidate.cards))
+    ].filter((candidate) => !actorGroup.includes(candidate.name) && !!mergeAIStrings(candidate.cards, actor.cards))
       .sort((a, b) => b.points - a.points);
     const target = candidates[0];
     if (!target) {
