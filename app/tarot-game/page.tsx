@@ -415,7 +415,7 @@ export default function TarotGamePage() {
   const [prizePileViewer, setPrizePileViewer] = useState<string | null>(null);
   const [trashPile, setTrashPile] = useState<TarotCardData[]>([]);
   const [trashPileViewer, setTrashPileViewer] = useState(false);
-  const [hangedAlert, setHangedAlert] = useState<{ actor: string; target: string } | null>(null);
+  const [hangedAlert, setHangedAlert] = useState<{ actor: string; target: string; card: "The Hanged Man" | "The Last Judgement" } | null>(null);
   const [userAskedThisTurn, setUserAskedThisTurn] = useState(false);
   const [rejectedBy, setRejectedBy] = useState<string | null>(null);
   const [roundTieSummary, setRoundTieSummary] = useState<string | null>(null);
@@ -675,7 +675,7 @@ export default function TarotGamePage() {
           ? "The deck is nearly exhausted, so the AI used its Hanged Man rather than risk finishing with it in hand."
           : "The estimated prize share was " + Math.round(expectedShare) + " points, meeting its random " + triggerThreshold + "-point trigger.";
         announce(hangedHolder.name + " played The Hanged Man against " + excluded + ". " + reason);
-        if (excluded === "You") setHangedAlert({ actor: hangedHolder.name, target: "You" });
+        setHangedAlert({ actor: hangedHolder.name, target: excluded, card: "The Hanged Man" });
         resolvePrize(excluded, team);
       } else {
         announce(hangedHolder.name + " held The Hanged Man. The estimated prize share (" + Math.round(expectedShare) + " points) did not meet its random " + triggerThreshold + "-point trigger, or there was no eligible target.");
@@ -909,7 +909,8 @@ export default function TarotGamePage() {
               : player
         ));
         mergeAlliance(actor.name, target.name);
-        announce(actor.name + " asked " + target.name + " to join. " + target.name + " rejected, so " + actor.name + " used Judgement to force the legal connection. Their cards were joined on " + target.name + "'s grid.");
+        setHangedAlert({ actor: actor.name, target: target.name, card: "The Last Judgement" });
+        announce(actor.name + " asked " + target.name + " to join. " + target.name + " rejected, so " + actor.name + " used The Last Judgement to force the legal connection. Their cards were joined on " + target.name + "'s grid.");
       } else {
         announce(actor.name + " asked " + targetGroup.join(" + ") + " to join. The team rejected the request (" + acceptingVotes + " of " + targetGroup.length + " votes to accept; " + requiredVotes + " required).");
       }
@@ -975,7 +976,8 @@ export default function TarotGamePage() {
                 : player
           ));
           mergeAlliance(actor.name, targetPlayer.name);
-          announce("Your team approved the proposal, but " + targetTeam.join(" + ") + " rejected it. " + actor.name + " used Judgement to force the legal connection.");
+          setHangedAlert({ actor: actor.name, target: targetPlayer.name, card: "The Last Judgement" });
+          announce("Your team approved the proposal, but " + targetTeam.join(" + ") + " rejected it. " + actor.name + " used The Last Judgement to force the legal connection.");
         } else {
           announce("Your team approved the proposal, but " + targetTeam.join(" + ") + " rejected it (" + targetYes + " of " + targetTeam.length + " votes to accept; " + targetRequired + " required).");
         }
@@ -1165,7 +1167,9 @@ export default function TarotGamePage() {
 
   function chooseHangedTarget(name: string) {
     setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man"));
-    announce("You played The Hanged Man and excluded " + name + " from this round's prize distribution. " + name + "'s share will go to the trash.");
+    setHangedBy("You");
+    setHangedAlert({ actor: "You", target: name, card: "The Hanged Man" });
+    announce("You played The Hanged Man against " + name + ". Their share of this round's prize cards will go to the trash.");
     resolvePrize(name);
   }
 
@@ -1173,7 +1177,7 @@ export default function TarotGamePage() {
 
   return (
     <main className="tarot-game-shell">
-      {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">The Hanged Man</h2><p><strong>{hangedAlert.actor}</strong> played The Hanged Man against you.</p><p>You have been excluded from this round’s prize-card distribution. Your share will be sent to the trash pile.</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
+      {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
       <header className="tarot-topbar">
         <a className="tarot-brand" href="/">ASTROLOGY TODAY <span>✦</span></a>
         <div className="tarot-topbar-right"><span className="prototype-pill">PLAYABLE PROTOTYPE</span><span className="tarot-round-label">ROUND {round}</span></div>
