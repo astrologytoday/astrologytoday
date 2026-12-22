@@ -152,8 +152,8 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
 }
 
 type PlacedCard = { card: TarotCardData; cell: number };
-type AIPlayer = { id: string; name: string; cards: TarotCardData[]; points: number };
-type GamePhase = "building" | "asking" | "joining" | "judgement" | "hanged" | "exclude" | "results";
+type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number };
+type GamePhase = "building" | "asking" | "joining" | "judgement" | "hanged" | "exclude" | "results" | "gameover";
 
 function buildAIString(hand: TarotCardData[]): TarotCardData[] {
   for (let i = 0; i < hand.length; i++) {
@@ -187,6 +187,10 @@ export default function TarotGamePage() {
   const [excludedPlayer, setExcludedPlayer] = useState<string | null>(null);
   const [collectedPoints, setCollectedPoints] = useState<Record<string, number>>({});
   const [roundAward, setRoundAward] = useState<Record<string, number>>({});
+  const [prizePiles, setPrizePiles] = useState<Record<string, TarotCardData[]>>({});
+  const [roundPrizeCards, setRoundPrizeCards] = useState<Record<string, TarotCardData[]>>({});
+  const [winningTeam, setWinningTeam] = useState<string[]>([]);
+  const [gameWinner, setGameWinner] = useState<string | null>(null);
   const [teamNames, setTeamNames] = useState<string[]>([]);
   const [dealerIndex, setDealerIndex] = useState(0);
   const [joiningTarget, setJoiningTarget] = useState<string | null>(null);
@@ -213,32 +217,57 @@ export default function TarotGamePage() {
   }, [seconds, started]);
 
   function startRound(nextRound = 1) {
-    const shuffled = shuffle(FULL_DECK);
-    const handSize = nextRound === 1 ? 9 : 7;
-    const playerNames = opponentNames.slice(0, playerCount - 1);
-    const nextAI: AIPlayer[] = playerNames.map((name, index) => {
-      const aiHand = shuffled.slice(handSize * (index + 1), handSize * (index + 2));
+    let remainingDeck = nextRound === 1 ? shuffle(FULL_DECK) : deck.slice();
+    let nextHand = nextRound === 1 ? [] : hand.slice();
+    let nextAI = nextRound === 1
+      ? opponentNames.slice(0, playerCount - 1).map((name, index) => ({ id: "ai-" + index, name, hand: [], cards: [], points: 0 }))
+      : aiPlayers.map((player) => ({ ...player, hand: player.hand.slice(), cards: [], points: 0 }));
+    const nextDealer = nextRound === 1 ? 0 : (dealerIndex + 1) % playerCount;
+    if (nextRound === 1) {
+      setPrizePiles(Object.fromEntries(["You", ...nextAI.map((player) => player.name)].map((name) => [name, []])));
+      setCollectedPoints({});
+      setGameWinner(null);
+    }
+    const order = ["You", ...nextAI.map((player) => player.name)];
+    const handMap: Record<string, TarotCardData[]> = { You: nextHand };
+    nextAI.forEach((player) => { handMap[player.name] = player.hand.slice(); });
+    for (let pass = 0; pass < (nextRound === 1 ? 9 : 7); pass++) {
+      for (let offset = 1; offset <= order.length; offset++) {
+        if (!remainingDeck.length) break;
+        const recipient = order[(nextDealer + offset) % order.length];
+        handMap[recipient].push(remainingDeck.shift()!);
+      }
+      if (!remainingDeck.length) break;
+    }
+    nextHand = handMap.You;
+    nextAI = nextAI.map((player) => {
+      const aiHand = handMap[player.name];
       const cards = buildAIString(aiHand);
-      return { id: "ai-" + index, name, cards, points: cards.reduce((sum, card) => sum + card.points, 0) };
+      const used = new Set(cards.map((card) => card.id));
+      return { ...player, hand: aiHand.filter((card) => !used.has(card.id)), cards, points: cards.reduce((sum, card) => sum + card.points, 0) };
     });
-    setDeck(shuffled.slice(handSize * playerCount));
-    setHand(shuffled.slice(0, handSize));
+    setDeck(remainingDeck);
+    setHand(nextHand);
     setAiPlayers(nextAI);
     setPhase("building");
     setJudgementTarget(null);
     setExcludedPlayer(null);
     setTeamNames([]);
+    setWinningTeam([]);
     setRoundAward({});
-    setDealerIndex(0);
+    setRoundPrizeCards({});
+    setDealerIndex(nextDealer);
+    setJoiningTarget(null);
+    setJoiningCardId(null);
+    setJoiningPlaced([]);
     setPlaced([]);
     setSelected(null);
     setSeconds(60);
     setLocked(false);
     setStarted(true);
     setRound(nextRound);
-    setNotice("Select a card from your hand, then choose a space on your playing field. AI players are building their own strings.");
+    setNotice("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
   }
-
   function placeAt(cell: number) {
     if (!selectedCard || locked || placedByCell.has(cell)) return;
     const row = Math.floor(cell / 7);
@@ -315,9 +344,7 @@ export default function TarotGamePage() {
   function finishJoining() {
     const target = aiPlayers.find((player) => player.id === joiningTarget);
     if (!target || !joiningPlaced.length) return;
-    setNotice("Your string has joined " + target.name + ". The team has " +
-      (target.points + joiningPlaced.reduce((sum, item) => sum + item.card.points, 0)) + " points.");
-    beginJoining(target.id);
+    beginPrizeSequence(["You", target.name]);
   }
 
   function endBuilding() {
@@ -329,19 +356,46 @@ export default function TarotGamePage() {
   }
 
   function beginPrizeSequence(team: string[]) {
+    const teamScore = team.reduce((sum, name) => sum + (name === "You"
+      ? (joiningTarget ? joiningPlaced.reduce((total, item) => total + item.card.points, 0) : placed.reduce((total, item) => total + item.card.points, 0))
+      : (aiPlayers.find((player) => player.name === name)?.points ?? 0)), 0);
+    const rivalScores = [
+      ...(team.includes("You") ? [] : [placed.reduce((sum, item) => sum + item.card.points, 0)]),
+      ...aiPlayers.filter((player) => !team.includes(player.name)).map((player) => player.points),
+    ];
+    if (teamScore <= Math.max(0, ...rivalScores)) {
+      setTeamNames([]);
+      resolvePrize(null);
+      return;
+    }
     setTeamNames(team);
     if (hand.some((card) => card.id === "The Hanged Man")) {
       setPhase("hanged");
       setNotice("A Hanged Man is in your hand. Decide whether to use it before prize cards are collected.");
       return;
     }
-    const hangedHolder = aiPlayers.find((player) => player.cards.some((card) => card.id === "The Hanged Man"));
+    const hangedHolder = aiPlayers.find((player) => player.hand.some((card) => card.id === "The Hanged Man"));
     if (hangedHolder && team.includes(hangedHolder.name)) {
-      const target = team.find((name) => name !== hangedHolder.name);
-      resolvePrize(target ?? null);
+      resolvePrize(hangedHolder.name);
       return;
     }
     resolvePrize(null);
+  }
+
+  function finishAsking() {
+    if (phase !== "asking") return;
+    const contenders = [
+      { name: "You", points: placed.reduce((sum, item) => sum + item.card.points, 0) },
+      ...aiPlayers.map((player) => ({ name: player.name, points: player.points })),
+    ];
+    const high = Math.max(0, ...contenders.map((player) => player.points));
+    const winners = contenders.filter((player) => player.points === high && high > 0);
+    if (winners.length !== 1) {
+      setTeamNames([]);
+      resolvePrize(null);
+      return;
+    }
+    beginPrizeSequence([winners[0].name]);
   }
 
   function askAI(playerId: string) {
@@ -389,27 +443,45 @@ export default function TarotGamePage() {
   }
 
   function resolvePrize(excluded: string | null) {
-    const userPrizeCards = joiningTarget ? joiningPlaced.map((item) => item.card) : placed.map((item) => item.card);
-    const allCards = [...userPrizeCards, ...aiPlayers.flatMap((player) => player.cards)].filter((card) => card.kind !== "WC");
+    const allCards = [
+      ...placed.map((item) => item.card),
+      ...joiningPlaced.map((item) => item.card),
+      ...aiPlayers.flatMap((player) => player.cards),
+    ].filter((card) => card.kind !== "WC");
     const order = ["You", ...aiPlayers.map((player) => player.name)];
-    const start = (dealerIndex + 1) % order.length;
-    const clockwise = [...order.slice(start), ...order.slice(0, start)];
+    const clockwise = [...order.slice(dealerIndex), ...order.slice(0, dealerIndex)];
+    const recipients = teamNames.length ? clockwise.filter((name) => teamNames.includes(name) && name !== excluded) : [];
+    const piles: Record<string, TarotCardData[]> = {};
+    if (recipients.length) {
+      shuffle(allCards).forEach((card, index) => {
+        const recipient = recipients[index % recipients.length];
+        if (!piles[recipient]) piles[recipient] = [];
+        piles[recipient].push(card);
+      });
+    }
     const totals: Record<string, number> = {};
-    let recipientIndex = 0;
-    allCards.forEach((card) => {
-      const recipient = clockwise[recipientIndex % clockwise.length];
-      recipientIndex++;
-      if (recipient !== excluded) totals[recipient] = (totals[recipient] ?? 0) + card.points;
-    });
+    Object.entries(piles).forEach(([name, cards]) => { totals[name] = cards.reduce((sum, card) => sum + card.points, 0); });
     setExcludedPlayer(excluded);
+    setWinningTeam(teamNames);
     setRoundAward(totals);
+    setRoundPrizeCards(piles);
+    setPrizePiles((current) => {
+      const next = { ...current };
+      Object.entries(piles).forEach(([name, cards]) => { next[name] = [...(next[name] ?? []), ...cards]; });
+      return next;
+    });
     setCollectedPoints((current) => {
       const next = { ...current };
       Object.entries(totals).forEach(([name, points]) => { next[name] = (next[name] ?? 0) + points; });
       return next;
     });
+    setPlaced([]);
+    setJoiningPlaced([]);
+    setJoiningTarget(null);
     setPhase("results");
-    setNotice(excluded ? excluded + " was excluded by The Hanged Man. Prize cards have been distributed clockwise." : "Prize cards have been distributed clockwise from the player after the dealer.");
+    setNotice(!teamNames.length
+      ? "There was a tie for the highest score. All field cards go to the trash."
+      : "The winning team collected all field cards. Prize cards were shuffled and dealt among team members, starting at the dealer.");
   }
 
   function chooseHangedTarget(name: string) {
