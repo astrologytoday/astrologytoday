@@ -614,7 +614,7 @@ export default function TarotGamePage() {
   function beginJoining(playerId: string) {
     const target = aiPlayers.find((player) => player.id === playerId);
     if (!target) return;
-    const source = userBestString;
+    const source = placed;
     const targetLayout = layoutAIString(target.cards);
     const hasLegalPlacement = source.length > 0 && targetLayout.length === target.cards.length &&
       source.some(({ card }) => {
@@ -646,7 +646,7 @@ export default function TarotGamePage() {
         return false;
       });
     if (!hasLegalPlacement) {
-      announce("You cannot join " + target.name + ": there are no legal spaces on their grid for any card in your highest-scoring string. Your cards will stay on your field, and you can continue your turn.");
+      announce("You cannot join " + target.name + ": there are no legal spaces on their grid for any card on your field. Your cards will stay on your field, and you can continue your turn.");
       setPhase("asking");
       setJoiningTarget(null);
       setJoiningCardId(null);
@@ -659,7 +659,7 @@ export default function TarotGamePage() {
     setJoiningPlaced([]);
     setJoiningSourceIds(source.map((entry) => entry.card.id));
     setPhase("joining");
-    announce(target.name + " accepts. Select a card from your field, then place it beside a compatible card on their grid. Finish joining when your string is complete.");
+    announce(target.name + " accepts. Select a card from your field, then place any card that legally connects beside their grid. You may join with one card or continue adding others.");
   }
   function selectCardForJoin(cell: number) {
     if (phase !== "joining") return;
