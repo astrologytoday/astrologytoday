@@ -343,13 +343,9 @@ export default function TarotGamePage() {
     const totals: Record<string, number> = {};
     let recipientIndex = 0;
     allCards.forEach((card) => {
-      let checked = 0;
-      while (checked < clockwise.length && clockwise[recipientIndex % clockwise.length] === excluded) { recipientIndex++; checked++; }
-      if (checked < clockwise.length) {
-        const recipient = clockwise[recipientIndex % clockwise.length];
-        totals[recipient] = (totals[recipient] ?? 0) + card.points;
-        recipientIndex++;
-      }
+      const recipient = clockwise[recipientIndex % clockwise.length];
+      recipientIndex++;
+      if (recipient !== excluded) totals[recipient] = (totals[recipient] ?? 0) + card.points;
     });
     setExcludedPlayer(excluded);
     setRoundAward(totals);
