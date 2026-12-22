@@ -918,19 +918,29 @@ export default function TarotGamePage() {
       announce(actor.name + " wants " + actorGroup.join(" + ") + " to join " + targetGroup.join(" + ") + ". Your team must vote before the invitation can proceed.");
       return;
     }
-    const evaluation = evaluateAllianceInvitation(targetGroup, actorGroup, currentFields, ["You", ...aiPlayers.map((player) => player.name)]);
-    const targetVoters = targetGroup
-      .map((name) => aiPlayers.find((player) => player.name === name))
-      .filter((player): player is AIPlayer => !!player);
-    const acceptingVotes = targetVoters.filter((member) => {
-      const stableTrait = Array.from(member.name).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 8;
-      const requiredContribution = 0.14 + stableTrait * 0.015;
-      return evaluation.combinedScore > evaluation.rivalBest &&
-        (!evaluation.acceptingAlreadyLeads || evaluation.rivalBest > evaluation.acceptingScore) &&
-        evaluation.contributionRatio >= requiredContribution;
-    }).length;
-    const requiredVotes = Math.floor(targetGroup.length / 2) + 1;
-    const accepts = !!targetPlayer && evaluation.accepts && acceptingVotes >= requiredVotes;
+    const allNamesForVote = ["You", ...aiPlayers.map((player) => player.name)];
+    const targetEvaluation = evaluateAllianceInvitation(targetGroup, actorGroup, currentFields, allNamesForVote);
+    const actorEvaluation = evaluateAllianceInvitation(actorGroup, targetGroup, currentFields, allNamesForVote);
+    const countTeamVotes = (team: string[], evaluation: ReturnType<typeof evaluateAllianceInvitation>) => {
+      const yesVotes = team.filter((name) => {
+        const member = aiPlayers.find((player) => player.name === name);
+        if (!member) return false;
+        // Each computer teammate has a distinct risk/contribution threshold.
+        // They vote based on their own team's position, not merely the target's.
+        const stableTrait = Array.from(member.name).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 8;
+        const requiredContribution = 0.14 + stableTrait * 0.015;
+        const protectsLead = evaluation.acceptingAlreadyLeads && evaluation.rivalBest <= evaluation.acceptingScore;
+        return evaluation.combinedScore > evaluation.rivalBest &&
+          !protectsLead &&
+          evaluation.contributionRatio >= requiredContribution;
+      }).length;
+      return { yesVotes, requiredVotes: Math.floor(team.length / 2) + 1 };
+    };
+    const targetVote = countTeamVotes(targetGroup, targetEvaluation);
+    const actorVote = countTeamVotes(actorGroup, actorEvaluation);
+    const targetApproved = targetVote.yesVotes >= targetVote.requiredVotes;
+    const actorApproved = actorVote.yesVotes >= actorVote.requiredVotes;
+    const accepts = !!targetPlayer && targetApproved && actorApproved;
     if (accepts) {
       const mergedCards = targetPlayer ? mergeAIStrings(targetPlayer.cards, actorGroupCards) : null;
       if (!targetPlayer || !mergedCards) {
@@ -940,7 +950,7 @@ export default function TarotGamePage() {
           ? { ...player, cards: mergedCards, points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
           : player.id === (actorGroupHostPlayer?.id ?? actor.id) ? { ...player, cards: [], points: 0 } : player));
         mergeAlliance(actor.name, target.name);
-        announce(actor.name + " asked " + targetGroup.join(" + ") + " to join. The team accepted by majority vote (" + acceptingVotes + " of " + targetGroup.length + "). " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
+        announce(actor.name + " asked " + targetGroup.join(" + ") + " to join. Both teams approved by majority: " + actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length + ", and " + targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length + ". " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
       }
     } else {
       const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
@@ -960,7 +970,8 @@ export default function TarotGamePage() {
         setHangedAlert({ actor: actor.name, target: target.name, card: "The Last Judgement" });
         announce(actor.name + " asked " + target.name + " to join. " + target.name + " rejected, so " + actor.name + " used The Last Judgement to force the legal connection. Their cards were joined on " + target.name + "'s grid.");
       } else {
-        announce(actor.name + " asked " + targetGroup.join(" + ") + " to join. The team rejected the request (" + acceptingVotes + " of " + targetGroup.length + " votes to accept; " + requiredVotes + " required).");
+        const rejectedTeams = [!actorApproved ? actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length : "", !targetApproved ? targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length : ""].filter(Boolean).join("; ");
+        announce(actor.name + " asked " + targetGroup.join(" + ") + " to join, but the alliance was rejected by majority vote. " + rejectedTeams + ". Both teams must approve.");
       }
     }
     setAskingCursor((value) => value + 1);
