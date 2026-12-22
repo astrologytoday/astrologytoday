@@ -858,8 +858,17 @@ export default function TarotGamePage() {
       .map((player) => (prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)));
     const strategicDilution = round > 1 && targetGroup.includes("You") && userIsGameLeader && userPile > aiPile;
     const targetAlreadyWinning = targetGroupScore > rivalBest;
+    const targetVoters = targetGroup
+      .map((name) => aiPlayers.find((player) => player.name === name))
+      .filter((player): player is AIPlayer => !!player);
+    const acceptingVotes = targetVoters.filter((member) =>
+      actorGroupScore + member.points > rivalBest &&
+      (member.points <= rivalBest || strategicDilution)
+    ).length;
+    const requiredVotes = Math.floor(targetGroup.length / 2) + 1;
     const accepts = !!targetPlayer && combinedScore > rivalBest &&
-      (!targetAlreadyWinning || strategicDilution);
+      (!targetAlreadyWinning || strategicDilution) &&
+      acceptingVotes >= requiredVotes;
     if (accepts) {
       const mergedCards = targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
       if (!targetPlayer || !mergedCards) {
@@ -869,7 +878,7 @@ export default function TarotGamePage() {
           ? { ...player, cards: mergedCards, points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
           : player.id === actor.id ? { ...player, cards: [], points: 0 } : player));
         mergeAlliance(actor.name, target.name);
-        announce(actor.name + " asked " + target.name + " to join. " + target.name + " accepted. " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
+        announce(actor.name + " asked " + targetGroup.join(" + ") + " to join. The team accepted by majority vote (" + acceptingVotes + " of " + targetGroup.length + "). " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
       }
     } else {
       const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
@@ -888,7 +897,7 @@ export default function TarotGamePage() {
         mergeAlliance(actor.name, target.name);
         announce(actor.name + " asked " + target.name + " to join. " + target.name + " rejected, so " + actor.name + " used Judgement to force the legal connection. Their cards were joined on " + target.name + "'s grid.");
       } else {
-        announce(actor.name + " asked " + target.name + " to join. " + target.name + " rejected.");
+        announce(actor.name + " asked " + targetGroup.join(" + ") + " to join. The team rejected the request (" + acceptingVotes + " of " + targetGroup.length + " votes to accept; " + requiredVotes + " required).");
       }
     }
     setAskingCursor((value) => value + 1);
