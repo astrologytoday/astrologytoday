@@ -140,8 +140,14 @@ function canConnect(a: TarotCardData, b: TarotCardData): boolean {
 function CardFace({ card, small = false, onClick, selected = false }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean }) {
   const rankWords: Record<string, string> = { "2": "Two", "3": "Three", "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Nine", "10": "Ten" };
   const artworkName = card.name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => rankWords[rank] + " of ");
+  // Wikimedia catalogs these two Ace scans under "One of ..." rather than "Ace of ...".
+  const commonsName = card.name === "Ace of Pentacles"
+    ? "One of Pentacles"
+    : card.name === "Ace of Swords"
+      ? "One of Swords"
+      : artworkName;
   const imageUrl = "https://commons.wikimedia.org/wiki/Special:FilePath/" +
-    encodeURIComponent(artworkName + " (Rider-Waite Smith tarot deck).png") + "?width=500";
+    encodeURIComponent(commonsName + " (Rider-Waite Smith tarot deck).png") + "?width=500";
   return (
     <button type="button" className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "")} onClick={onClick} aria-label={card.name}>
       <span className="tarot-card-inner">
@@ -156,12 +162,46 @@ type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotC
 type GamePhase = "building" | "asking" | "joining" | "judgement" | "hanged" | "exclude" | "results" | "gameover";
 
 function buildAIString(hand: TarotCardData[]): TarotCardData[] {
-  for (let i = 0; i < hand.length; i++) {
-    for (let j = i + 1; j < hand.length; j++) {
-      if (canConnect(hand[i], hand[j])) return [hand[i], hand[j]];
+  if (!hand.length) return [];
+
+  // Find the longest legal sequence the AI can build, rather than stopping at
+  // the first compatible pair. Every new card must connect to the previous
+  // card in the sequence, so the result can be laid out as one continuous string.
+  let best: TarotCardData[] = [];
+  let bestPoints = -1;
+  let explored = 0;
+  const searchLimit = 50000;
+
+  function search(path: TarotCardData[], remaining: TarotCardData[]) {
+    explored++;
+    const points = path.reduce((sum, card) => sum + card.points, 0);
+    if (path.length > best.length || (path.length === best.length && points > bestPoints)) {
+      best = path;
+      bestPoints = points;
+    }
+    if (!remaining.length || path.length === hand.length || explored >= searchLimit) return;
+
+    const last = path[path.length - 1];
+    const nextCards = remaining
+      .filter((card) => canConnect(last, card))
+      .sort((a, b) => b.points - a.points);
+
+    for (const next of nextCards) {
+      search(
+        [...path, next],
+        remaining.filter((card) => card.id !== next.id),
+      );
+      if (best.length === hand.length || explored >= searchLimit) return;
     }
   }
-  return hand.length ? [hand.slice().sort((a, b) => b.points - a.points)[0]] : [];
+
+  const starts = hand.slice().sort((a, b) => b.points - a.points);
+  for (const first of starts) {
+    search([first], hand.filter((card) => card.id !== first.id));
+    if (best.length === hand.length || explored >= searchLimit) break;
+  }
+
+  return best;
 }
 
 function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolean {
