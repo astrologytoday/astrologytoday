@@ -487,7 +487,7 @@ export default function TarotGamePage() {
   const [deck, setDeck] = useState<TarotCardData[]>([]);
   const [placed, setPlaced] = useState<PlacedCard[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [seconds, setSeconds] = useState(120);
+  const [seconds, setSeconds] = useState(90);
   const [locked, setLocked] = useState(false);
   const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
   const [activityLog, setActivityLog] = useState<string[]>([]);
@@ -538,7 +538,7 @@ export default function TarotGamePage() {
 
   function announce(message: string) {
     setNotice(message);
-    setActivityLog((items) => [...items, message].slice(-10));
+    setActivityLog((items) => [...items, message]);
   }
 
   function showAskFeedback(
@@ -589,7 +589,7 @@ export default function TarotGamePage() {
   }, [seconds, started]);
 
   function startRound(nextRound = 1) {
-    setActivityLog([]);
+    if (nextRound === 1) setActivityLog([]);
     let remainingDeck = nextRound === 1 ? shuffle(FULL_DECK) : deck.slice();
     let nextHand = nextRound === 1 ? [] : hand.slice();
     let nextAI: AIPlayer[] = nextRound === 1
@@ -647,7 +647,7 @@ export default function TarotGamePage() {
     setPrizePileViewer(null);
     setPlaced([]);
     setSelected(null);
-    setSeconds(120);
+    setSeconds(90);
     setLocked(false);
     setStarted(true);
     setRound(nextRound);
@@ -1543,7 +1543,7 @@ export default function TarotGamePage() {
           <div className="tarot-panel tarot-rules-panel">
             <div className="panel-kicker">ROUND TIMER</div>
             <div className={"timer-readout" + (seconds <= 10 ? " timer-warning" : "")}>{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</div>
-            <div className="timer-track"><span style={{ width: (seconds / 120) * 100 + "%" }} /></div>
+            <div className="timer-track"><span style={{ width: (seconds / 90) * 100 + "%" }} /></div>
             <p>{phase === "gameover" ? "Game complete" : locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
             {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
@@ -1612,7 +1612,7 @@ export default function TarotGamePage() {
             <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{phase === "joining" ? "Select one of your field cards, then place it on the accepting player’s grid" : locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
             {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} onClick={() => { if (!locked) { setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
-            {activityLog.length > 0 && <section className="game-activity" aria-live="polite" aria-label="Round activity"><strong>ROUND ACTIVITY</strong><ol>{activityLog.slice(-6).map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
+            {activityLog.length > 0 && <section className="game-activity" aria-live="polite" aria-label="Round activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
             {phase === "results" && <div className="round-results">
               <strong>Round prize distribution</strong>
               {winningTeam.length > 0 && <p>Winning player/team: {winningTeam.join(" + ")}</p>}
