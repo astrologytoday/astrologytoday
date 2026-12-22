@@ -614,14 +614,53 @@ export default function TarotGamePage() {
   function beginJoining(playerId: string) {
     const target = aiPlayers.find((player) => player.id === playerId);
     if (!target) return;
+    const source = userBestString;
+    const targetLayout = layoutAIString(target.cards);
+    const hasLegalPlacement = source.length > 0 && targetLayout.length === target.cards.length &&
+      source.some(({ card }) => {
+        for (const { cell: occupiedCell, card: occupiedCard } of targetLayout) {
+          const row = Math.floor(occupiedCell / 7);
+          const col = occupiedCell % 7;
+          const adjacentCells = [
+            ...(row > 0 ? [occupiedCell - 7] : []),
+            ...(row < 4 ? [occupiedCell + 7] : []),
+            ...(col > 0 ? [occupiedCell - 1] : []),
+            ...(col < 6 ? [occupiedCell + 1] : []),
+          ];
+          for (const cell of adjacentCells) {
+            if (targetLayout.some((entry) => entry.cell === cell)) continue;
+            const nextOccupied = new Map<number, TarotCardData>(targetLayout.map((entry) => [entry.cell, entry.card]));
+            const colAtCell = cell % 7;
+            const neighbors = [
+              ...(cell >= 7 ? [cell - 7] : []),
+              ...(cell < 28 ? [cell + 7] : []),
+              ...(colAtCell > 0 ? [cell - 1] : []),
+              ...(colAtCell < 6 ? [cell + 1] : []),
+            ].filter((neighbor) => nextOccupied.has(neighbor));
+            if (!neighbors.length) continue;
+            const adjacentCards = neighbors.map((neighbor) => nextOccupied.get(neighbor)!);
+            if (adjacentCards.every((neighbor) => canConnect(card, neighbor)) &&
+              foolPlacementIsValid(card, adjacentCards, targetLayout)) return true;
+          }
+        }
+        return false;
+      });
+    if (!hasLegalPlacement) {
+      announce("You cannot join " + target.name + ": there are no legal spaces on their grid for any card in your highest-scoring string. Your cards will stay on your field, and you can continue your turn.");
+      setPhase("asking");
+      setJoiningTarget(null);
+      setJoiningCardId(null);
+      setJoiningPlaced([]);
+      setJoiningSourceIds([]);
+      return;
+    }
     setJoiningTarget(playerId);
     setJoiningCardId(null);
     setJoiningPlaced([]);
-    setJoiningSourceIds(userBestString.map((entry) => entry.card.id));
+    setJoiningSourceIds(source.map((entry) => entry.card.id));
     setPhase("joining");
     announce(target.name + " accepts. Select a card from your field, then place it beside a compatible card on their grid. Finish joining when your string is complete.");
   }
-
   function selectCardForJoin(cell: number) {
     if (phase !== "joining") return;
     const item = placed.find((entry) => entry.cell === cell);
