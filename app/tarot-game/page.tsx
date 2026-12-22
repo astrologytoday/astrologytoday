@@ -861,6 +861,7 @@ export default function TarotGamePage() {
     allNames: string[],
   ) {
     const scoreOf = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
+    const prizeScoreOf = (name: string) => (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0);
     const groupFor = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
     const uniqueGroups = new Map<string, string[]>();
     allNames.forEach((name) => {
@@ -870,55 +871,35 @@ export default function TarotGamePage() {
     const excluded = new Set([...acceptingGroup, ...joiningGroup]);
     const rivalGroups = Array.from(uniqueGroups.values()).filter((group) => !group.some((name) => excluded.has(name)));
     const groupScore = (group: string[]) => Math.max(0, ...group.map(scoreOf));
-    const groupCards = (group: string[]) => group
-      .map((name) => bestString(fields[name] ?? []).map((item) => item.card))
-      .sort((a, b) => b.reduce((sum, card) => sum + card.points, 0) - a.reduce((sum, card) => sum + card.points, 0))[0] ?? [];
+    const groupPrizeScore = (group: string[]) => group.reduce((sum, name) => sum + prizeScoreOf(name), 0);
     const acceptingScore = groupScore(acceptingGroup);
     const joiningScore = groupScore(joiningGroup);
     const combinedScore = acceptingScore + joiningScore;
+    // Evaluate the table as it exists now. Do not reject an alliance because
+    // rival players might form a hypothetical coalition later; those players
+    // get their own asking turns and make decisions against the updated teams.
     const currentRivalBest = Math.max(0, ...rivalGroups.map(groupScore));
-    const rivalFields = rivalGroups.map((group) => groupCards(group)).filter((cards) => cards.length);
-    let rivalBest = currentRivalBest;
-    const exploreCoalitions = (board: PlacedCard[], remaining: TarotCardData[][]) => {
-      const coalitionScore = board.reduce((sum, item) => sum + item.card.points, 0);
-      rivalBest = Math.max(rivalBest, coalitionScore);
-      // At most seven rival groups exist in an eight-player game. Explore
-      // every subset and ordering while carrying the real hypothetical grid,
-      // so later teams can attach to any legal exposed card on the coalition.
-      remaining.forEach((field, index) => {
-        const mergedBoard = attachAIStringToField(board, field);
-        if (mergedBoard) {
-          exploreCoalitions(mergedBoard, remaining.filter((_, next) => next !== index));
-        }
-      });
-    };
-    rivalFields.forEach((field, index) => {
-      const initialLayout = layoutAIString(field);
-      if (initialLayout.length === field.length) {
-        exploreCoalitions(initialLayout, rivalFields.filter((_, next) => next !== index));
-      }
-    });
+    const acceptingPrizeScore = groupPrizeScore(acceptingGroup);
+    const joiningPrizeScore = groupPrizeScore(joiningGroup);
+    const combinedPrizeScore = acceptingPrizeScore + joiningPrizeScore;
+    const currentRivalPrizeBest = Math.max(0, ...rivalGroups.map(groupPrizeScore));
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
-    const acceptingAlreadyLeads = acceptingScore > currentRivalBest;
-    // A leading team protects its prize share unless a real rival coalition
-    // threatens the lead and the proposed partner contributes meaningfully.
-    const minimumContribution = acceptingAlreadyLeads && rivalBest <= acceptingScore ? 0.22 : 0.16;
-    const hasStrategicReasonToJoin = !acceptingAlreadyLeads || rivalBest > acceptingScore;
-    const accepts = combinedScore > rivalBest &&
-      hasStrategicReasonToJoin &&
-      contributionRatio >= minimumContribution;
+    const accepts = combinedScore > currentRivalBest;
     return {
       accepts,
       acceptingScore,
       joiningScore,
       combinedScore,
       currentRivalBest,
-      rivalBest,
+      rivalBest: currentRivalBest,
       contributionRatio,
-      acceptingAlreadyLeads,
+      acceptingAlreadyLeads: acceptingScore > currentRivalBest,
+      acceptingPrizeScore,
+      joiningPrizeScore,
+      combinedPrizeScore,
+      currentRivalPrizeBest,
     };
   }
-
   function completeAsking() {
     const names = ["You", ...aiPlayers.map((player) => player.name)];
     const parent = new Map<string, string>(names.map((name) => [name, name] as [string, string]));
@@ -1078,18 +1059,9 @@ export default function TarotGamePage() {
     const targetEvaluation = evaluateAllianceInvitation(targetGroup, actorGroup, currentFields, allNamesForVote);
     const actorEvaluation = evaluateAllianceInvitation(actorGroup, targetGroup, currentFields, allNamesForVote);
     const countTeamVotes = (team: string[], evaluation: ReturnType<typeof evaluateAllianceInvitation>) => {
-      const yesVotes = team.filter((name) => {
-        const member = aiPlayers.find((player) => player.name === name);
-        if (!member) return false;
-        // Each computer teammate has a distinct risk/contribution threshold.
-        // They vote based on their own team's position, not merely the target's.
-        const stableTrait = Array.from(member.name).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 8;
-        const requiredContribution = 0.14 + stableTrait * 0.015;
-        const protectsLead = evaluation.acceptingAlreadyLeads && evaluation.rivalBest <= evaluation.acceptingScore;
-        return evaluation.combinedScore > evaluation.rivalBest &&
-          !protectsLead &&
-          evaluation.contributionRatio >= requiredContribution;
-      }).length;
+      // Every AI member uses the same team-level strategic test. A team
+      // that can overtake the current leader by joining approves the alliance.
+      const yesVotes = evaluation.accepts ? team.length : 0;
       return { yesVotes, requiredVotes: Math.floor(team.length / 2) + 1 };
     };
     const targetVote = countTeamVotes(targetGroup, targetEvaluation);
@@ -1153,19 +1125,8 @@ export default function TarotGamePage() {
       const requestEvaluation = evaluateAllianceInvitation(requestTeam, targetTeam, fields, allNames);
       const targetEvaluation = evaluateAllianceInvitation(targetTeam, requestTeam, fields, allNames);
 
-      const countAIYesVotes = (team: string[], evaluation: ReturnType<typeof evaluateAllianceInvitation>) => {
-        return team.filter((name) => {
-          if (name === "You") return false;
-          const member = aiPlayers.find((player) => player.name === name);
-          if (!member) return false;
-          const stableTrait = Array.from(member.name).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 8;
-          const requiredContribution = 0.14 + stableTrait * 0.015;
-          const protectsLead = evaluation.acceptingAlreadyLeads && evaluation.rivalBest <= evaluation.acceptingScore;
-          return evaluation.accepts &&
-            !protectsLead &&
-            evaluation.contributionRatio >= requiredContribution;
-        }).length;
-      };
+      const countAIYesVotes = (team: string[], evaluation: ReturnType<typeof evaluateAllianceInvitation>) =>
+        evaluation.accepts ? team.filter((name) => name !== "You").length : 0;
 
       const requestAIYes = countAIYesVotes(requestTeam, requestEvaluation);
       const requestYes = requestAIYes + (accept ? 1 : 0);
@@ -1259,13 +1220,10 @@ export default function TarotGamePage() {
     const groupVoters = targetGroup
       .map((name) => aiPlayers.find((player) => player.name === name))
       .filter((player): player is AIPlayer => !!player);
-    const acceptingVotes = groupVoters.filter((member) => {
-      const stableTrait = Array.from(member.name).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 8;
-      const requiredContribution = 0.14 + stableTrait * 0.015;
-      return evaluation.combinedScore > evaluation.rivalBest &&
-        (!evaluation.acceptingAlreadyLeads || evaluation.rivalBest > evaluation.acceptingScore) &&
-        evaluation.contributionRatio >= requiredContribution;
-    }).length;
+    // The target team evaluates the proposal as a team. If joining creates
+    // a winning field against the strongest team on the table, its AI members
+    // approve; no arbitrary per-name contribution threshold is applied.
+    const acceptingVotes = evaluation.accepts ? groupVoters.length : 0;
     const requiredVotes = Math.floor(targetGroup.length / 2) + 1;
     const accepts = legal && evaluation.combinedScore > evaluation.rivalBest && acceptingVotes >= requiredVotes;
     if (accepts) {
