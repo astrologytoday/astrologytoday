@@ -1709,7 +1709,7 @@ export default function TarotGamePage() {
             <button className="gold-button" onClick={() => startRound(1)}>Start a new game</button>
           </>}
           {phase === "results" && !prizePileViewer && !trashPileViewer && <>
-            <div className="round-results-modal-heading"><p className="panel-kicker">ROUND COMPLETE</p><button className="quiet-button round-minimize-button" onClick={() => setRoundResultsMinimized(true)}>Minimize</button></div>
+            <div className="round-results-modal-heading"><p className="panel-kicker">ROUND COMPLETE</p><button className="quiet-button round-minimize-button" onClick={() => setRoundResultsMinimized(true)} aria-label="Minimize round results" title="Minimize">—</button></div>
             <h2>{winningTeam.length ? winningTeam.join(" + ") + " won the round" : roundTieSummary ? "Game tie" : "No winning team"}</h2>
             <p>{winningTeam.length
               ? "Prize cards have been distributed among the winning team:"
