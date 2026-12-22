@@ -1015,7 +1015,8 @@ export default function TarotGamePage() {
     if (canUseJudgement) {
       setAiPlayers((players) => players.map((player) => player.id === actor.id ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") } : player));
       mergeAlliance(actor.name, "You");
-      announce(actor.name + " was rejected but chose to use The Last Judgement to force the legal connection.");
+      setHangedAlert({ actor: actor.name, target: "You", card: "The Last Judgement" });
+      announce(actor.name + " was rejected but chose to use The Last Judgement to force the legal connection with you.");
     } else {
       announce("You declined " + actor.name + "'s invitation.");
     }
