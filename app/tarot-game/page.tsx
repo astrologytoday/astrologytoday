@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./tarot-game.css";
 
 type CardKind = "PC" | "SC" | "EC" | "WC";
@@ -165,6 +165,7 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
 
 type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number; field?: PlacedCard[] };
+type ReplayFrame = { label: string; phase: GamePhase; fields: { name: string; cards: PlacedCard[] }[] };
 type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "ask-rejected" | "results" | "gameover";
 
 const aiCellForIndex = (index: number) => index; // Legacy fallback; active AI grids use layoutAIString().
@@ -506,9 +507,22 @@ export default function TarotGamePage() {
   const [modalMinimized, setModalMinimized] = useState(false);
   const [hangedAlertMinimized, setHangedAlertMinimized] = useState(false);
   const [hangedAlert, setHangedAlert] = useState<{ actor: string; target: string; card: "The Hanged Man" | "The Last Judgement" } | null>(null);
+  const [replayFrames, setReplayFrames] = useState<ReplayFrame[]>([]);
+  const [replayOpen, setReplayOpen] = useState(false);
+  const [replayIndex, setReplayIndex] = useState(0);
+  const lastReplaySignature = useRef("");
 
   useEffect(() => { setModalMinimized(false); }, [phase, prizePileViewer, trashPileViewer]);
   useEffect(() => { setHangedAlertMinimized(false); }, [hangedAlert]);
+  useEffect(() => {
+    if (!started || !locked || phase === "results" || phase === "gameover") return;
+    const fields = [{ name: "You", cards: placed.map((item) => ({ ...item })) }, ...aiPlayers.map((player) => ({ name: player.name, cards: (player.field ?? layoutAIString(player.cards)).map((item) => ({ ...item })) }))];
+    const label = activityLog[activityLog.length - 1] || phase;
+    const signature = JSON.stringify({ phase, label, fields: fields.map((field) => [field.name, field.cards.map((item) => [item.card.id, item.cell])]) });
+    if (signature === lastReplaySignature.current) return;
+    lastReplaySignature.current = signature;
+    setReplayFrames((frames) => [...frames, { label, phase, fields }]);
+  }, [started, locked, phase, placed, aiPlayers, activityLog]);
   const [userAskedThisTurn, setUserAskedThisTurn] = useState(false);
   const [rejectedBy, setRejectedBy] = useState<string | null>(null);
   const [roundTieSummary, setRoundTieSummary] = useState<string | null>(null);
@@ -551,6 +565,10 @@ export default function TarotGamePage() {
 
   function startRound(nextRound = 1) {
     setActivityLog([]);
+    setReplayFrames([]);
+    setReplayOpen(false);
+    setReplayIndex(0);
+    lastReplaySignature.current = "";
     let remainingDeck = nextRound === 1 ? shuffle(FULL_DECK) : deck.slice();
     let nextHand = nextRound === 1 ? [] : hand.slice();
     let nextAI: AIPlayer[] = nextRound === 1
@@ -1238,38 +1256,76 @@ export default function TarotGamePage() {
   function askAI(playerId: string) {
     if (phase !== "asking" || userAskedThisTurn) return;
     setUserAskedThisTurn(true);
-    const target = aiPlayers.find((player) => player.id === playerId);
-    if (!target) return;
-    const legal = canAnyCardAttachToField(placed, target.cards);
-    const targetGroup = alliances.find((group) => group.includes(target.name)) ?? [target.name];
-    const targetNames = new Set(targetGroup);
-    const fields = getFieldComponents();
-    const evaluation = evaluateAllianceInvitation(targetGroup, ["You"], fields, ["You", ...aiPlayers.map((player) => player.name)]);
-    const groupVoters = targetGroup
-      .map((name) => aiPlayers.find((player) => player.name === name))
-      .filter((player): player is AIPlayer => !!player);
-    // A team that is already behind has no winning prize share to protect,
-    // so it can accept a legal alliance even if the combined field remains
-    // behind the leader. Teams already ahead still avoid unnecessary dilution.
-    const acceptingVotes = evaluation.accepts ? groupVoters.length : 0;
-    const requiredVotes = Math.floor(targetGroup.length / 2) + 1;
-    const accepts = legal && acceptingVotes >= requiredVotes;
-    if (accepts) {
-      announce(targetGroup.length > 1
-        ? targetGroup.join(" + ") + " accepted your request by majority vote (" + acceptingVotes + " of " + targetGroup.length + "). You must now place your cards on their grid."
-        : target.name + " accepts. You must now place your cards on their grid.");
-      beginJoining(target.id);
+    const clickedTarget = aiPlayers.find((player) => player.id === playerId);
+    if (!clickedTarget) return;
+    const requestTeam = alliances.find((group) => group.includes("You")) ?? ["You"];
+    const targetTeam = alliances.find((group) => group.includes(clickedTarget.name)) ?? [clickedTarget.name];
+    if (targetTeam.some((name) => requestTeam.includes(name))) {
+      announce("That player is already part of your team.");
       return;
     }
-    setRejectedBy(targetGroup.length > 1 ? targetGroup.join(" + ") : target.name);
-    // Judgement is offered after every rejection while held, even if the
-    // connection is invalid. In that case choosing Yes will explain why it
-    // cannot be used, without consuming the card.
-    setJudgementTarget(hand.some((card) => card.id === "Judgement") ? playerId : null);
-    setPhase("ask-rejected");
-    announce(targetGroup.length > 1
-      ? targetGroup.join(" + ") + " rejected your request (" + acceptingVotes + " of " + targetGroup.length + " votes to accept; " + requiredVotes + " required)."
-      : target.name + " rejected your request to join.");
+    const fields = getFieldComponents();
+    const allNames = ["You", ...aiPlayers.map((player) => player.name)];
+    const hostFor = (team: string[]) => team
+      .map((name) => ({ name, cards: bestString(fields[name] ?? []) }))
+      .sort((a, b) => b.cards.reduce((sum, item) => sum + item.card.points, 0) - a.cards.reduce((sum, item) => sum + item.card.points, 0))[0];
+    const sourceHost = hostFor(requestTeam);
+    const targetHost = hostFor(targetTeam);
+    const sourceCards = sourceHost?.cards ?? [];
+    const targetPlayer = aiPlayers.find((player) => player.name === targetHost?.name);
+    const targetField = targetPlayer?.field ?? layoutAIString(targetPlayer?.cards ?? []);
+    const legalField = !!sourceCards.length && !!targetPlayer && !!attachAIStringToField(targetField, sourceCards.map((item) => item.card));
+    if (!legalField) {
+      announce("You cannot ask " + targetTeam.join(" + ") + " to join: no card on your team's shared field can legally connect to their field. Your cards remain where they are.");
+      startAIAsking();
+      return;
+    }
+
+    const requestEvaluation = evaluateAllianceInvitation(requestTeam, targetTeam, fields, allNames);
+    const targetEvaluation = evaluateAllianceInvitation(targetTeam, requestTeam, fields, allNames);
+    const requestAI = requestTeam.filter((name) => name !== "You");
+    const requestYes = 1 + (requestEvaluation.accepts ? requestAI.length : 0);
+    const requestRequired = Math.floor(requestTeam.length / 2) + 1;
+    const requestApproved = requestYes >= requestRequired;
+    if (!requestApproved) {
+      announce("You proposed joining " + targetTeam.join(" + ") + ", but your team rejected the proposal by majority (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required).");
+      startAIAsking();
+      return;
+    }
+
+    const targetAI = targetTeam.filter((name) => name !== "You");
+    const targetYes = targetEvaluation.accepts ? targetAI.length : 0;
+    const targetRequired = Math.floor(targetTeam.length / 2) + 1;
+    const targetApproved = targetYes >= targetRequired;
+    if (!targetApproved) {
+      setRejectedBy(targetTeam.join(" + "));
+      setJudgementTarget(hand.some((card) => card.id === "Judgement") ? targetPlayer.id : null);
+      setPhase("ask-rejected");
+      announce(targetTeam.join(" + ") + " rejected your request (" + targetYes + "/" + targetTeam.length + " votes to accept; " + targetRequired + " required).");
+      return;
+    }
+
+    const mergedField = attachAIStringToField(targetField, sourceCards.map((item) => item.card));
+    if (!mergedField) {
+      announce("The alliance passed its votes, but the cards could not be legally fitted onto one grid. No cards were moved.");
+      startAIAsking();
+      return;
+    }
+    const movedIds = new Set(sourceCards.map((item) => item.card.id));
+    setAiPlayers((players) => players.map((player) => {
+      if (player.id === targetPlayer.id) {
+        return { ...player, cards: mergedField.map((item) => item.card), field: mergedField, points: mergedField.reduce((sum, item) => sum + item.card.points, 0) };
+      }
+      if (sourceHost.name === player.name && sourceHost.name !== "You") {
+        const remainingCards = player.cards.filter((card) => !movedIds.has(card.id));
+        const remainingField = (player.field ?? layoutAIString(player.cards)).filter((item) => !movedIds.has(item.card.id));
+        return { ...player, cards: remainingCards, field: remainingField, points: remainingCards.reduce((sum, card) => sum + card.points, 0) };
+      }
+      return player;
+    }));
+    if (sourceHost.name === "You") setPlaced((items) => items.filter((item) => !movedIds.has(item.card.id)));
+    mergeAlliance("You", targetPlayer.name);
+    announce("Your team approved joining " + targetTeam.join(" + ") + " by majority (" + requestYes + "/" + requestTeam.length + "). " + targetTeam.join(" + ") + " also approved (" + targetYes + "/" + targetTeam.length + "). The shared field was legally joined onto " + targetPlayer.name + "'s grid.");
   }
 
   function useJudgement(useIt: boolean) {
@@ -1281,16 +1337,36 @@ export default function TarotGamePage() {
       return;
     }
     const target = aiPlayers.find((player) => player.id === judgementTarget);
-    const legal = !!target && canAnyCardAttachToField(placed, target.cards);
+    const requestTeam = alliances.find((group) => group.includes("You")) ?? ["You"];
+    const fields = getFieldComponents();
+    const sourceHost = requestTeam
+      .map((name) => ({ name, cards: bestString(fields[name] ?? []) }))
+      .sort((a, b) => b.cards.reduce((sum, item) => sum + item.card.points, 0) - a.cards.reduce((sum, item) => sum + item.card.points, 0))[0];
+    const sourceCards = sourceHost?.cards ?? [];
+    const targetField = target?.field ?? layoutAIString(target?.cards ?? []);
+    const mergedField = target && sourceCards.length ? attachAIStringToField(targetField, sourceCards.map((item) => item.card)) : null;
     setJudgementTarget(null);
-    if (!target || !legal) {
+    if (!target || !mergedField || !sourceHost) {
       announce("The Last Judgement cannot override an invalid connection. The card remains in your hand, and the invitation stays rejected.");
       startAIAsking();
       return;
     }
+    const movedIds = new Set(sourceCards.map((item) => item.card.id));
     setHand((cards) => cards.filter((card) => card.id !== "Judgement"));
-    announce("The Last Judgement is used. The legal strings are forced together.");
-    beginJoining(target.id);
+    setAiPlayers((players) => players.map((player) => {
+      if (player.id === target.id) return { ...player, cards: mergedField.map((item) => item.card), field: mergedField, points: mergedField.reduce((sum, item) => sum + item.card.points, 0) };
+      if (sourceHost.name === player.name) {
+        const remainingCards = player.cards.filter((card) => !movedIds.has(card.id));
+        const remainingField = (player.field ?? layoutAIString(player.cards)).filter((item) => !movedIds.has(item.card.id));
+        return { ...player, cards: remainingCards, field: remainingField, points: remainingCards.reduce((sum, card) => sum + card.points, 0) };
+      }
+      return player;
+    }));
+    if (sourceHost.name === "You") setPlaced((items) => items.filter((item) => !movedIds.has(item.card.id)));
+    mergeAlliance("You", target.name);
+    setHangedAlert({ actor: "You", target: target.name, card: "The Last Judgement" });
+    announce("The Last Judgement forced the legal connection. Your team's shared field was moved onto " + target.name + "'s grid.");
+    startAIAsking();
   }
 
   function resolvePrize(excluded: string | null, winningTeamOverride?: string[]) {
@@ -1545,6 +1621,11 @@ export default function TarotGamePage() {
               ))}
             </div>
             <p>{trashPile.length} cards in the trash pile. The playing fields remain visible so you can inspect every card before continuing.</p>
+            <button className="quiet-button" onClick={() => { setReplayOpen((open) => !open); setReplayIndex(0); }}>{replayOpen ? "Close round replay" : "Replay round step by step"}</button>
+            {replayOpen && <div className="round-replay">
+              <div className="replay-controls"><button className="ask-button" disabled={replayIndex <= 0} onClick={() => setReplayIndex((index) => Math.max(0, index - 1))}>Previous</button><span>Step {Math.min(replayIndex + 1, replayFrames.length)} of {replayFrames.length}</span><button className="ask-button" disabled={replayIndex >= replayFrames.length - 1} onClick={() => setReplayIndex((index) => Math.min(replayFrames.length - 1, index + 1))}>Next</button></div>
+              {replayFrames[replayIndex] ? <><p className="replay-event">{replayFrames[replayIndex].label}</p><div className="replay-fields">{replayFrames[replayIndex].fields.map((field) => <div key={field.name}><strong>{field.name}</strong><span>{field.cards.reduce((sum, item) => sum + item.card.points, 0)} pts · {field.cards.length} cards</span><small>{field.cards.slice().sort((a, b) => a.cell - b.cell).map((item) => item.card.name + " (cell " + item.cell + ")").join(" · ") || "Empty field"}</small></div>)}</div></> : <p>No board snapshots were recorded for this round.</p>}
+            </div>}
             {excludedPlayer && hangedBy && <p>{hangedBy} used The Hanged Man against {excludedPlayer === "You" ? "you" : excludedPlayer}. {excludedPlayer === "You" ? "You collected no prize points this round." : excludedPlayer + " collected no prize points this round."} Their share went to the trash.</p>}
             {excludedPlayer && !hangedBy && <p>{excludedPlayer} was excluded by The Hanged Man; their share went to the trash.</p>}
             <button className="gold-button" onClick={() => !gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand))) ? startRound(round + 1) : finishGame()}>
