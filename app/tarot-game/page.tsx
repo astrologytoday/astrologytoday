@@ -893,10 +893,11 @@ export default function TarotGamePage() {
     const combinedPrizeScore = acceptingPrizeScore + joiningPrizeScore;
     const currentRivalPrizeBest = Math.max(0, ...rivalGroups.map(groupPrizeScore));
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
-    // Do not dilute a team that can already beat every current rival.
-    // An alliance is worthwhile only when the accepting team needs the
-    // additional field strength to overtake the strongest rival.
-    const accepts = combinedScore > currentRivalBest && acceptingScore <= currentRivalBest;
+    // A team that is already ahead protects its prize share by declining
+    // unnecessary members. A team that is behind has nothing to protect:
+    // accept a legal alliance even if the combined score still cannot catch
+    // the leader, since joining does not make its current losing position worse.
+    const accepts = acceptingScore <= currentRivalBest;
     return {
       accepts,
       acceptingScore,
@@ -1233,12 +1234,12 @@ export default function TarotGamePage() {
     const groupVoters = targetGroup
       .map((name) => aiPlayers.find((player) => player.name === name))
       .filter((player): player is AIPlayer => !!player);
-    // The target team evaluates the proposal as a team. If joining creates
-    // a winning field against the strongest team on the table, its AI members
-    // approve; no arbitrary per-name contribution threshold is applied.
+    // A team that is already behind has no winning prize share to protect,
+    // so it can accept a legal alliance even if the combined field remains
+    // behind the leader. Teams already ahead still avoid unnecessary dilution.
     const acceptingVotes = evaluation.accepts ? groupVoters.length : 0;
     const requiredVotes = Math.floor(targetGroup.length / 2) + 1;
-    const accepts = legal && evaluation.combinedScore > evaluation.rivalBest && acceptingVotes >= requiredVotes;
+    const accepts = legal && acceptingVotes >= requiredVotes;
     if (accepts) {
       announce(targetGroup.length > 1
         ? targetGroup.join(" + ") + " accepted your request by majority vote (" + acceptingVotes + " of " + targetGroup.length + "). You must now place your cards on their grid."
