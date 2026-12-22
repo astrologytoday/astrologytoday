@@ -359,3 +359,27 @@
 }
 .hanged-alert-card p { line-height: 1.55; }
 .hanged-alert-card .gold-button { margin-top: 18px; }
+
+
+.round-results-modal-list {
+  display:grid;
+  gap:7px;
+  margin:16px 0;
+}
+.round-results-modal-list > div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  padding:10px 12px;
+  border:1px solid rgba(184,151,100,.28);
+  border-radius:8px;
+  background:rgba(184,151,100,.08);
+  color:#6e5838;
+  font-size:.82rem;
+}
+.round-results-modal-list strong {
+  color:#8b6b37;
+  text-align:right;
+}
+.game-modal > .gold-button { margin-top:10px; }
