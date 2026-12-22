@@ -503,7 +503,12 @@ export default function TarotGamePage() {
   const [prizePileViewer, setPrizePileViewer] = useState<string | null>(null);
   const [trashPile, setTrashPile] = useState<TarotCardData[]>([]);
   const [trashPileViewer, setTrashPileViewer] = useState(false);
+  const [modalMinimized, setModalMinimized] = useState(false);
+  const [hangedAlertMinimized, setHangedAlertMinimized] = useState(false);
   const [hangedAlert, setHangedAlert] = useState<{ actor: string; target: string; card: "The Hanged Man" | "The Last Judgement" } | null>(null);
+
+  useEffect(() => { setModalMinimized(false); }, [phase, prizePileViewer, trashPileViewer]);
+  useEffect(() => { setHangedAlertMinimized(false); }, [hangedAlert]);
   const [userAskedThisTurn, setUserAskedThisTurn] = useState(false);
   const [rejectedBy, setRejectedBy] = useState<string | null>(null);
   const [roundTieSummary, setRoundTieSummary] = useState<string | null>(null);
@@ -1376,7 +1381,7 @@ export default function TarotGamePage() {
 
   return (
     <main className="tarot-game-shell">
-      {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
+      {hangedAlert && !hangedAlertMinimized && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><button type="button" className="popup-minimize" aria-label="Minimize popup" title="Minimize" onClick={() => setHangedAlertMinimized(true)}>−</button><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}{hangedAlert && hangedAlertMinimized && <button type="button" className="popup-restore hanged-popup-restore" onClick={() => setHangedAlertMinimized(false)}>Special card played</button>}
       <header className="tarot-topbar">
         <a className="tarot-brand" href="/">ASTROLOGY TODAY <span>✦</span></a>
         <div className="tarot-topbar-right"><span className="prototype-pill">PLAYABLE PROTOTYPE</span><span className="tarot-round-label">ROUND {round}</span></div>
@@ -1493,8 +1498,9 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "results" || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
+      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "results" || phase === "gameover" || prizePileViewer || trashPileViewer) && !modalMinimized && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
+          <button type="button" className="popup-minimize" aria-label="Minimize popup" title="Minimize" onClick={() => setModalMinimized(true)}>−</button>
           {phase === "gameover" && !prizePileViewer && !trashPileViewer && <>
             <p className="panel-kicker">GAME COMPLETE</p>
             <div className="game-winner-announcement">
@@ -1585,7 +1591,7 @@ export default function TarotGamePage() {
             <div className="exclude-options">{teamNames.map((name) => <button key={name} className="ask-button" onClick={() => chooseHangedTarget(name)}>{name}</button>)}</div>
           </>}
         </section>
-      </div>}
+      </div>}{(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "results" || phase === "gameover" || prizePileViewer || trashPileViewer) && modalMinimized && <button type="button" className="popup-restore" onClick={() => setModalMinimized(false)}>Restore popup</button>}
       <footer className="tarot-footer"><span>ASTROLOGY TODAY</span><span>THE TAROT GAME · EARLY PLAYABLE BUILD</span></footer>
     </main>
   );
