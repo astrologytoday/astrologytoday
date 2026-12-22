@@ -384,7 +384,8 @@ export default function TarotGamePage() {
   }
 
   function resolvePrize(excluded: string | null) {
-    const userPrizeCards = joiningTarget ? joiningPlaced.map((item) => item.card) : placed.map((item) => item.card);\n    const allCards = [...userPrizeCards, ...aiPlayers.flatMap((player) => player.cards)].filter((card) => card.kind !== "WC");
+    const userPrizeCards = joiningTarget ? joiningPlaced.map((item) => item.card) : placed.map((item) => item.card);
+    const allCards = [...userPrizeCards, ...aiPlayers.flatMap((player) => player.cards)].filter((card) => card.kind !== "WC");
     const order = ["You", ...aiPlayers.map((player) => player.name)];
     const start = (dealerIndex + 1) % order.length;
     const clockwise = [...order.slice(start), ...order.slice(0, start)];
