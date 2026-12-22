@@ -161,6 +161,9 @@ type PlacedCard = { card: TarotCardData; cell: number };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number };
 type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "results" | "gameover";
 
+const AI_CARD_PATH = [0, 1, 2, 3, 4, 5, 6, 13, 12, 11, 10, 9, 8, 7, 14, 15, 16, 17, 18, 19, 20, 27, 26, 25, 24, 23, 22, 21, 28, 29, 30, 31, 32, 33, 34];
+const aiCellForIndex = (index: number) => AI_CARD_PATH[index] ?? -1;
+
 function buildAIString(hand: TarotCardData[]): TarotCardData[] {
   if (!hand.length) return [];
 
@@ -407,7 +410,7 @@ export default function TarotGamePage() {
     const item = placed.find((entry) => entry.card.id === joiningCardId);
     if (!target || !item) return;
     const occupied = new Map<number, TarotCardData>();
-    target.cards.forEach((card, index) => occupied.set(17 + index, card));
+    target.cards.forEach((card, index) => occupied.set(aiCellForIndex(index), card));
     joiningPlaced.forEach((entry) => occupied.set(entry.cell, entry.card));
     if (occupied.has(cell)) return;
     const col = cell % 7;
@@ -496,7 +499,7 @@ export default function TarotGamePage() {
   function getFieldComponents() {
     const fields: Record<string, PlacedCard[]> = { You: placed };
     aiPlayers.forEach((player) => {
-      const cards = player.cards.map((card, index) => ({ card, cell: 17 + index }));
+      const cards = player.cards.map((card, index) => ({ card, cell: aiCellForIndex(index) }));
       fields[player.name] = player.id === joiningTarget ? [...cards, ...joiningPlaced] : cards;
     });
     return Object.fromEntries(Object.entries(fields).map(([name, items]) => [name, connectedComponents(items)])) as Record<string, PlacedCard[][]>;
@@ -817,7 +820,7 @@ export default function TarotGamePage() {
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
                 const aiBoard = new Map<number, TarotCardData>();
-                player.cards.forEach((card, cardIndex) => aiBoard.set(17 + cardIndex, card));
+                player.cards.forEach((card, cardIndex) => aiBoard.set(aiCellForIndex(cardIndex), card));
                 if (isJoinTarget) joiningPlaced.forEach((item) => aiBoard.set(item.cell, item.card));
                 return (
                   <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "")} key={player.id}>
