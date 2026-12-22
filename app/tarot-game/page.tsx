@@ -269,7 +269,8 @@ export default function TarotGamePage() {
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
-  const score = placed.reduce((sum, item) => sum + item.card.points, 0);
+  const userBestString = bestString(connectedComponents(placed));
+  const score = userBestString.reduce((sum, item) => sum + item.card.points, 0);
 
   function announce(message: string) {
     setNotice(message);
@@ -372,7 +373,10 @@ export default function TarotGamePage() {
   function removePlaced(cell: number) {
     if (locked) return;
     const item = placed.find((entry) => entry.cell === cell);
-    if (!item) return;
+    if (!item || !userBestString.some((entry) => entry.card.id === item.card.id)) {
+      announce("Only your highest-scoring string can be offered to join.");
+      return;
+    }
     setPlaced((items) => items.filter((entry) => entry.cell !== cell));
     setHand((items) => [...items, item.card]);
     announce("Card returned to your hand.");
@@ -565,7 +569,7 @@ export default function TarotGamePage() {
     }
     const actorGroup = alliances.find((group) => group.includes(actor.name)) ?? [actor.name];
     const candidates = [
-      { name: "You", cards: placed.map((item) => item.card), points: placed.reduce((sum, item) => sum + item.card.points, 0) },
+      { name: "You", cards: bestString(connectedComponents(placed)).map((item) => item.card), points: bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0) },
       ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => ({ name: player.name, cards: player.cards, points: player.points })),
     ].filter((candidate) => !actorGroup.includes(candidate.name) && stringsCanJoin(actor.cards, candidate.cards))
       .sort((a, b) => b.points - a.points);
@@ -615,8 +619,8 @@ export default function TarotGamePage() {
       return;
     }
     const canUseJudgement = actor.hand.some((card) => card.id === "Judgement") &&
-      stringsCanJoin(actor.cards, placed.map((item) => item.card)) &&
-      actor.points + placed.reduce((sum, item) => sum + item.card.points, 0) >
+      stringsCanJoin(actor.cards, bestString(connectedComponents(placed)).map((item) => item.card)) &&
+      actor.points + bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0) >
         Math.max(0, ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => player.points));
     if (canUseJudgement) {
       setAiPlayers((players) => players.map((player) => player.id === actor.id ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") } : player));
@@ -634,7 +638,7 @@ export default function TarotGamePage() {
     if (phase !== "asking") return;
     const target = aiPlayers.find((player) => player.id === playerId);
     if (!target) return;
-    const userCards = placed.map((item) => item.card);
+    const userCards = bestString(connectedComponents(placed)).map((item) => item.card);
     const legal = stringsCanJoin(userCards, target.cards);
     const rivalBest = Math.max(0, ...aiPlayers.filter((player) => player.id !== playerId).map((player) => player.points));
     const userPoints = userCards.reduce((sum, card) => sum + card.points, 0);
