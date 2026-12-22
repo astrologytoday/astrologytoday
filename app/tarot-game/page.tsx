@@ -1028,7 +1028,9 @@ export default function TarotGamePage() {
         const bDecision = evaluateForActor(b.name);
         const aMargin = aDecision.combinedScore - aDecision.rivalBest;
         const bMargin = bDecision.combinedScore - bDecision.rivalBest;
-        return bMargin - aMargin || bDecision.contributionRatio - aDecision.contributionRatio;
+        const aPrizeMargin = aDecision.combinedPrizeScore - aDecision.currentRivalPrizeBest;
+        const bPrizeMargin = bDecision.combinedPrizeScore - bDecision.currentRivalPrizeBest;
+        return bMargin - aMargin || bPrizeMargin - aPrizeMargin || bDecision.contributionRatio - aDecision.contributionRatio;
       });
     const target = candidates[0];
     if (!target) {
