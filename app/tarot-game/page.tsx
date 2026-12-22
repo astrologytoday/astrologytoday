@@ -165,7 +165,7 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
 
 type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number; field?: PlacedCard[] };
-type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "ask-rejected" | "results" | "gameover";
+type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "ask-rejected" | "ask-feedback" | "results" | "gameover";
 
 const aiCellForIndex = (index: number) => index; // Legacy fallback; active AI grids use layoutAIString().
 
@@ -517,6 +517,7 @@ export default function TarotGamePage() {
   const [hangedAlert, setHangedAlert] = useState<{ actor: string; target: string; card: "The Hanged Man" | "The Last Judgement" } | null>(null);
   const [userAskedThisTurn, setUserAskedThisTurn] = useState(false);
   const [rejectedBy, setRejectedBy] = useState<string | null>(null);
+  const [askFeedback, setAskFeedback] = useState<{ title: string; message: string } | null>(null);
   const [roundTieSummary, setRoundTieSummary] = useState<string | null>(null);
   const [hangedBy, setHangedBy] = useState<string | null>(null);
   const [gameEnding, setGameEnding] = useState(false);
@@ -529,6 +530,17 @@ export default function TarotGamePage() {
   function announce(message: string) {
     setNotice(message);
     setActivityLog((items) => [...items, message].slice(-10));
+  }
+
+  function showAskFeedback(title: string, message: string) {
+    announce(message);
+    setAskFeedback({ title, message });
+    setPhase("ask-feedback");
+  }
+
+  function continueAfterAskFeedback() {
+    setAskFeedback(null);
+    startAIAsking();
   }
 
   useEffect(() => {
@@ -609,6 +621,7 @@ export default function TarotGamePage() {
     setUserAskedThisTurn(false);
     setAlliances([]);
     setPendingInvite(null);
+    setAskFeedback(null);
     setPrizePileViewer(null);
     setPlaced([]);
     setSelected(null);
@@ -1275,8 +1288,10 @@ export default function TarotGamePage() {
       : [];
     const legalField = !!sourceCards.length && !!targetPlayer && !!attachAIStringToField(targetField, sourceCards.map((item) => item.card));
     if (!legalField) {
-      announce("You cannot ask " + targetTeam.join(" + ") + " to join: no card on your team's shared field can legally connect to their field. Your cards remain where they are.");
-      startAIAsking();
+      showAskFeedback(
+        "No legal connection",
+        "You asked " + targetTeam.join(" + ") + " to join, but none of the cards on your team's shared field can legally connect to their grid. No cards were moved, and the invitation could not proceed."
+      );
       return;
     }
 
@@ -1287,8 +1302,10 @@ export default function TarotGamePage() {
     const requestRequired = Math.floor(requestTeam.length / 2) + 1;
     const requestApproved = requestYes >= requestRequired;
     if (!requestApproved) {
-      announce("You proposed joining " + targetTeam.join(" + ") + ", but your team rejected the proposal by majority (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required).");
-      startAIAsking();
+      showAskFeedback(
+        "Your teammates rejected the proposal",
+        "You proposed joining " + targetTeam.join(" + ") + ", but your own team did not approve it. The vote was " + requestYes + "/" + requestTeam.length + " in favour; " + requestRequired + " votes were required. The other team was not asked, and no cards were moved."
+      );
       return;
     }
 
@@ -1306,8 +1323,10 @@ export default function TarotGamePage() {
 
     const mergedField = attachAIStringToField(targetField, sourceCards.map((item) => item.card));
     if (!mergedField) {
-      announce("The alliance passed its votes, but the cards could not be legally fitted onto one grid. No cards were moved.");
-      startAIAsking();
+      showAskFeedback(
+        "The cards could not be joined",
+        "Both teams approved the alliance, but the game could not find a legal placement for the offered cards on the target grid. No cards were moved and the alliance was not formed."
+      );
       return;
     }
     const movedIds = new Set(sourceCards.map((item) => item.card.id));
@@ -1324,7 +1343,10 @@ export default function TarotGamePage() {
     }));
     if (sourceHost.name === "You") setPlaced((items) => items.filter((item) => !movedIds.has(item.card.id)));
     mergeAlliance("You", targetPlayer.name);
-    announce("Your team approved joining " + targetTeam.join(" + ") + " by majority (" + requestYes + "/" + requestTeam.length + "). " + targetTeam.join(" + ") + " also approved (" + targetYes + "/" + targetTeam.length + "). The shared field was legally joined onto " + targetPlayer.name + "'s grid.");
+    showAskFeedback(
+      "Alliance accepted",
+      "Your team approved joining " + targetTeam.join(" + ") + " by majority (" + requestYes + "/" + requestTeam.length + "). " + targetTeam.join(" + ") + " also approved (" + targetYes + "/" + targetTeam.length + "). The shared field was legally joined onto " + targetPlayer.name + "'s grid."
+    );
   }
 
   function useJudgement(useIt: boolean) {
@@ -1589,7 +1611,7 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "results" || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
+      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || phase === "results" || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
           {phase === "gameover" && !prizePileViewer && !trashPileViewer && <>
             <p className="panel-kicker">GAME COMPLETE</p>
@@ -1637,6 +1659,12 @@ export default function TarotGamePage() {
             <p>{(prizePiles[prizePileViewer] ?? []).length} cards · {(prizePiles[prizePileViewer] ?? []).reduce((sum, card) => sum + card.points, 0)} points</p>
             <div className="prize-pile-gallery">{(prizePiles[prizePileViewer] ?? []).map((card, index) => <div key={card.id + "-" + index}><CardFace card={card} /><small>{card.name} · {card.points} pts</small></div>)}</div>
             <button className="quiet-button" onClick={() => setPrizePileViewer(null)}>Close prize pile</button>
+          </>}
+          {phase === "ask-feedback" && askFeedback && <>
+            <p className="panel-kicker">ALLIANCE REQUEST RESULT</p>
+            <h2>{askFeedback.title}</h2>
+            <p>{askFeedback.message}</p>
+            <button className="gold-button" onClick={continueAfterAskFeedback}>Continue</button>
           </>}
           {phase === "ask-rejected" && rejectedBy && <>
             <p className="panel-kicker">REQUEST DECLINED</p>
