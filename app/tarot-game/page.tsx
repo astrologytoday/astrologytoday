@@ -888,7 +888,10 @@ export default function TarotGamePage() {
     const combinedPrizeScore = acceptingPrizeScore + joiningPrizeScore;
     const currentRivalPrizeBest = Math.max(0, ...rivalGroups.map(groupPrizeScore));
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
-    const accepts = combinedScore > currentRivalBest;
+    // Do not dilute a team that can already beat every current rival.
+    // An alliance is worthwhile only when the accepting team needs the
+    // additional field strength to overtake the strongest rival.
+    const accepts = combinedScore > currentRivalBest && acceptingScore <= currentRivalBest;
     return {
       accepts,
       acceptingScore,
