@@ -161,8 +161,7 @@ type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number };
 type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "ask-rejected" | "results" | "gameover";
 
-const AI_CARD_PATH = [0, 1, 2, 3, 4, 5, 6, 13, 12, 11, 10, 9, 8, 7, 14, 15, 16, 17, 18, 19, 20, 27, 26, 25, 24, 23, 22, 21, 28, 29, 30, 31, 32, 33, 34];
-const aiCellForIndex = (index: number) => AI_CARD_PATH[index] ?? -1;
+const aiCellForIndex = (index: number) => index; // Legacy fallback; active AI grids use layoutAIString().
 
 function buildAIString(hand: TarotCardData[]): TarotCardData[] {
   // The Hanged Man and Judgement are held for their end-of-round effects.
@@ -225,7 +224,7 @@ function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolea
 function aiGridLayoutIsLegal(cards: TarotCardData[]): boolean {
   if (cards.length > 35) return false;
   const occupied = new Map<number, TarotCardData>();
-  cards.forEach((card, index) => occupied.set(aiCellForIndex(index), card));
+  layoutAIString(cards).forEach(({ card, cell }) => occupied.set(cell, card));
   for (const [cell, card] of occupied) {
     const col = cell % 7;
     const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
@@ -234,6 +233,50 @@ function aiGridLayoutIsLegal(cards: TarotCardData[]): boolean {
     if (card.id === "The Fool" && neighbors.length > 2) return false;
   }
   return true;
+}
+
+function layoutAIString(cards: TarotCardData[]): PlacedCard[] {
+  if (!cards.length) return [];
+  const placed: PlacedCard[] = [];
+  const center = { row: 2, col: 3 };
+  const neighborsOf = (cell: number) => {
+    const col = cell % 7;
+    return [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
+      .filter((next) => next >= 0 && next < 35);
+  };
+  for (const card of cards) {
+    const occupied = new Map(placed.map((item) => [item.cell, item.card]));
+    const candidates = placed.length
+      ? Array.from(new Set(placed.flatMap((item) => neighborsOf(item.cell))))
+          .filter((cell) => !occupied.has(cell))
+      : [17];
+    const valid = candidates.filter((cell) => {
+      const adjacent = neighborsOf(cell).filter((next) => occupied.has(next)).map((next) => occupied.get(next)!);
+      return adjacent.length > 0 &&
+        adjacent.every((other) => canConnect(card, other)) &&
+        !(card.id === "The Fool" && adjacent.length > 2) &&
+        adjacent.every((other) => {
+          if (other.id !== "The Fool") return true;
+          const foolCell = placed.find((item) => item.card.id === "The Fool" && item.card === other)?.cell;
+          return foolCell === undefined || neighborsOf(foolCell).filter((next) => occupied.has(next)).length < 2;
+        });
+    });
+    if (!valid.length) return [];
+    valid.sort((a, b) => {
+      const score = (cell: number) => {
+        const adjacent = neighborsOf(cell).filter((next) => occupied.has(next)).length;
+        const open = neighborsOf(cell).filter((next) => !occupied.has(next)).length;
+        const row = Math.floor(cell / 7);
+        const col = cell % 7;
+        const distance = Math.abs(row - center.row) + Math.abs(col - center.col);
+        // Prefer branching into open space, while avoiding a crowded straight line.
+        return open * 5 - adjacent * 3 - distance * 0.35;
+      };
+      return score(b) - score(a);
+    });
+    placed.push({ card, cell: valid[0] });
+  }
+  return placed;
 }
 
 function mergeAIStrings(target: TarotCardData[], source: TarotCardData[]): TarotCardData[] | null {
@@ -488,7 +531,7 @@ export default function TarotGamePage() {
     const item = placed.find((entry) => entry.card.id === joiningCardId);
     if (!target || !item) return;
     const occupied = new Map<number, TarotCardData>();
-    target.cards.forEach((card, index) => occupied.set(aiCellForIndex(index), card));
+    layoutAIString(target.cards).forEach(({ card, cell }) => occupied.set(cell, card));
     joiningPlaced.forEach((entry) => occupied.set(entry.cell, entry.card));
     if (occupied.has(cell)) return;
     const col = cell % 7;
@@ -498,7 +541,7 @@ export default function TarotGamePage() {
       announce("Your card must touch the accepting player's string.");
       return;
     }
-    if (!foolPlacementIsValid(item.card, neighbors.map((n) => occupied.get(n)!), [...target.cards.map((card, index) => ({ card, cell: aiCellForIndex(index) })), ...joiningPlaced]) || neighbors.length > 4 || neighbors.some((n) => !canConnect(item.card, occupied.get(n)!))) {
+    if (!foolPlacementIsValid(item.card, neighbors.map((n) => occupied.get(n)!), [...layoutAIString(target.cards), ...joiningPlaced]) || neighbors.length > 4 || neighbors.some((n) => !canConnect(item.card, occupied.get(n)!))) {
       announce("That placement creates an invalid edge connection. Choose another space.");
       return;
     }
@@ -602,7 +645,7 @@ export default function TarotGamePage() {
   function getFieldComponents() {
     const fields: Record<string, PlacedCard[]> = { You: placed };
     aiPlayers.forEach((player) => {
-      const cards = player.cards.map((card, index) => ({ card, cell: aiCellForIndex(index) }));
+      const cards = layoutAIString(player.cards);
       fields[player.name] = player.id === joiningTarget ? [...cards, ...joiningPlaced] : cards;
     });
     return Object.fromEntries(Object.entries(fields).map(([name, items]) => [name, connectedComponents(items)])) as Record<string, PlacedCard[][]>;
