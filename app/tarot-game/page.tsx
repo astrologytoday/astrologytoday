@@ -957,7 +957,11 @@ export default function TarotGamePage() {
       // Judgement is a response to rejection, not a reward reserved for the
       // currently strongest alliance. If the rejected strings can legally join,
       // the holder should normally spend the card and force that connection.
-      const forcedMerge = hasJudgement && targetPlayer ? mergeAIStrings(targetPlayer.cards, actorGroupCards) : null;
+      // Judgement can override the target team's rejection, but it cannot
+      // override the requesting team's own majority decision.
+      const forcedMerge = hasJudgement && actorApproved && !targetApproved && targetPlayer
+        ? mergeAIStrings(targetPlayer.cards, actorGroupCards)
+        : null;
       if (forcedMerge && targetPlayer) {
         setAiPlayers((players) => players.map((player) =>
           player.id === targetPlayer.id
