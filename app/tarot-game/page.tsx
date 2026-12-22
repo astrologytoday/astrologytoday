@@ -1003,12 +1003,13 @@ export default function TarotGamePage() {
     const rivalBest = potentialScore(rivalStrings);
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
 
-    // Only accept a new member when their contribution changes the
-    // strategic outcome: the team is currently behind (or tied) against the
-    // strongest legally achievable rival coalition, and joining moves it ahead.
-    // A team that already leads should protect its prize share rather than
-    // dilute it with an unnecessary alliance.
-    const accepts = acceptingScore <= rivalBest && combinedScore > rivalBest;
+    // A team that is not currently leading accepts a legal alliance.
+    // Do not require a two-player alliance to beat the leader immediately:
+    // several smaller teams may need to combine over successive asking turns.
+    // Ties for the lead count as leading, so the current leader protects its
+    // position while every trailing team remains open to joining.
+    const currentHighestTeamScore = Math.max(0, ...Array.from(uniqueGroups.values()).map(groupScore));
+    const accepts = acceptingScore < currentHighestTeamScore;
     return {
       accepts,
       acceptingScore,
@@ -1017,7 +1018,8 @@ export default function TarotGamePage() {
       currentRivalBest,
       rivalBest,
       contributionRatio,
-      acceptingAlreadyLeads: acceptingScore > currentRivalBest,
+      currentHighestTeamScore,
+      acceptingAlreadyLeads: acceptingScore >= currentHighestTeamScore,
       acceptingPrizeScore,
       joiningPrizeScore,
       combinedPrizeScore,
@@ -1125,9 +1127,10 @@ export default function TarotGamePage() {
         points: Math.max(0, ...group.map(currentScore)),
       };
     }).filter((candidate) => {
-      if (!mergeAIStrings(candidate.cards, actorGroupCards)) return false;
-      const candidateGroup = groupForCandidate(candidate.name);
-      return evaluateAllianceInvitation(actorGroup, candidateGroup, currentFields, allNames).accepts;
+      // Every AI gets an opportunity to propose a legal alliance, including
+      // the current leader. The target team makes its own decision based on
+      // whether it is currently leading.
+      return !!mergeAIStrings(candidate.cards, actorGroupCards);
     }).sort((a, b) => {
       const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
         actorGroup,
