@@ -1694,8 +1694,8 @@ export default function TarotGamePage() {
               : "Your asking turn is complete."}</p>
             {judgementTarget
               ? <div className="modal-actions"><button className="quiet-button" onClick={() => {
-                  useJudgement(false)}>No</button><button className="gold-button" onClick={() => {
-                  useJudgement(true)}>Use The Last Judgement</button></div>
+                  useJudgement(false)}}>No</button><button className="gold-button" onClick={() => {
+                  useJudgement(true)}}>Use The Last Judgement</button></div>
               : <button className="gold-button" onClick={() => {
                   setRejectedBy(null);
                   startAIAsking();
