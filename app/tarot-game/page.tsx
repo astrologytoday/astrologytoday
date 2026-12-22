@@ -99,17 +99,38 @@ function shuffle<T,>(items: T[]): T[] {
   return copy;
 }
 
+const inconjunctiveSigns: Record<string, string[]> = {
+  Aries: ["Virgo", "Scorpio"], Taurus: ["Libra", "Sagittarius"],
+  Gemini: ["Scorpio", "Capricorn"], Cancer: ["Sagittarius", "Aquarius"],
+  Leo: ["Capricorn", "Pisces"], Virgo: ["Aries", "Aquarius"],
+  Libra: ["Pisces", "Taurus"], Scorpio: ["Aries", "Gemini"],
+  Sagittarius: ["Taurus", "Cancer"], Capricorn: ["Gemini", "Leo"],
+  Aquarius: ["Cancer", "Virgo"], Pisces: ["Libra", "Leo"],
+};
+
+function majorSignAllowsConnection(major: TarotCardData, other: TarotCardData): boolean {
+  if (!major.sign || !other.sign) return false;
+  if (major.sign === other.sign) return true;
+  const excludedByAspect = inconjunctiveSigns[major.sign]?.includes(other.sign) ?? false;
+  const excludedByModality = signModality(major.sign) === signModality(other.sign) &&
+    signElement(major.sign) !== signElement(other.sign);
+  if (excludedByAspect || excludedByModality) return false;
+  const rulingPlanet = signRuler(major.sign);
+  return other.planet === rulingPlanet || signRuler(other.sign) === rulingPlanet;
+}
+
 function canConnect(a: TarotCardData, b: TarotCardData): boolean {
-  if (a.kind === "WC" || b.kind === "WC") return a.id === "The Fool" || b.id === "The Fool";
+  if (a.id === "The Fool" || b.id === "The Fool") return true;
+  if (a.kind === "WC" || b.kind === "WC") return false;
   if (a.kind === "EC" && b.kind === "SC") return a.element === b.element;
   if (b.kind === "EC" && a.kind === "SC") return a.element === b.element;
   if (a.kind === "PC" && b.kind === "SC") return b.planet === a.planet || signRuler(b.sign) === a.planet;
   if (b.kind === "PC" && a.kind === "SC") return a.planet === b.planet || signRuler(a.sign) === b.planet;
   if (a.kind === "SC" && b.kind === "SC") {
-    if (!a.sign || !b.sign) return false;
-    if (a.sign === b.sign || sisterSigns[a.sign] === b.sign) return true;
-    if (a.major && (b.sign === "Libra" && a.sign === "Aries")) return false;
-    return false;
+    if (a.major && b.major) return majorSignAllowsConnection(a, b) && majorSignAllowsConnection(b, a);
+    if (a.major) return majorSignAllowsConnection(a, b);
+    if (b.major) return majorSignAllowsConnection(b, a);
+    return !!a.sign && !!b.sign && (a.sign === b.sign || sisterSigns[a.sign] === b.sign);
   }
   return false;
 }
