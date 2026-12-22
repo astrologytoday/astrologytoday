@@ -881,9 +881,11 @@ export default function TarotGamePage() {
         // candidates were ranked only from the target's perspective, so a
         // leading AI team could invite a nearly worthless partner simply
         // because the partner would benefit from the combined score.
-        const targetDecision = evaluateAllianceInvitation(candidateGroup, actorGroup, currentFields, allNames);
+        // The proposing team must want this alliance. The target team's
+        // separate vote happens after the invitation, preserving the chance
+        // for a rejection (and a legal Last Judgement response).
         const actorDecision = evaluateAllianceInvitation(actorGroup, candidateGroup, currentFields, allNames);
-        return targetDecision.accepts && actorDecision.accepts;
+        return actorDecision.accepts;
       })
       .sort((a, b) => {
         const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
