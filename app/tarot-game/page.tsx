@@ -654,15 +654,21 @@ export default function TarotGamePage() {
       }, 0);
       const expectedShare = prizePointPool / Math.max(1, team.length);
       const triggerThreshold = 15 + Math.floor(Math.random() * 5) * 5;
+      // Start treating The Hanged Man as a must-use endgame resource once
+      // the remaining deck is down to roughly two rounds of cards.
+      const endgamePriority = deck.length <= playerCount * 14;
       const possibleTargets = team.filter((name) => name !== hangedHolder.name);
-      if (possibleTargets.length && expectedShare >= triggerThreshold) {
+      if (possibleTargets.length && (expectedShare >= triggerThreshold || endgamePriority)) {
         const points = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
         const excluded = possibleTargets.slice().sort((a, b) => points(b) - points(a))[0];
         setAiPlayers((players) => players.map((player) => player.id === hangedHolder.id
           ? { ...player, hand: player.hand.filter((card) => card.id !== "The Hanged Man") }
           : player));
         setHangedBy(hangedHolder.name);
-        announce(hangedHolder.name + " played The Hanged Man against " + excluded + ". The estimated prize share was " + Math.round(expectedShare) + " points, above its random " + triggerThreshold + "-point trigger.");
+        const reason = endgamePriority
+          ? "The deck is nearly exhausted, so the AI used its Hanged Man rather than risk finishing with it in hand."
+          : "The estimated prize share was " + Math.round(expectedShare) + " points, meeting its random " + triggerThreshold + "-point trigger.";
+        announce(hangedHolder.name + " played The Hanged Man against " + excluded + ". " + reason);
         if (excluded === "You") setHangedAlert({ actor: hangedHolder.name, target: "You" });
         resolvePrize(excluded, team);
       } else {
