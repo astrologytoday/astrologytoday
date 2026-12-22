@@ -331,3 +331,31 @@
 .alliance-connected-member > span { color:#655039; font-size:.64rem; font-weight:700; }
 .alliance-connected-member > div { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 .alliance-connected-member .tarot-card { flex:0 0 auto; }
+
+
+.hanged-alert-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(12, 18, 20, 0.82);
+}
+.hanged-alert-card {
+  width: min(100%, 460px);
+  padding: 32px;
+  border: 2px solid #c9a45b;
+  border-radius: 18px;
+  background: #142b2b;
+  color: #fff;
+  text-align: center;
+  box-shadow: 0 24px 80px rgba(0,0,0,.5);
+}
+.hanged-alert-card h2 {
+  margin: 8px 0 18px;
+  color: #e4c47e;
+  font-size: 2rem;
+}
+.hanged-alert-card p { line-height: 1.55; }
+.hanged-alert-card .gold-button { margin-top: 18px; }
