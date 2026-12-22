@@ -943,8 +943,8 @@ export default function TarotGamePage() {
       const rivalBest = Math.max(0, ...Array.from(rivalGroups.values()).map((group) =>
         group.reduce((sum, name) => sum + currentScore(name), 0)));
       const aiRequestVoters = requestTeam.filter((name) => name !== "You");
-      const aiRequestYes = aiRequestVoters.filter(() =>
-        combinedScore > rivalBest && targetScore <= rivalBest
+      const aiRequestYes = aiRequestVoters.filter((name) =>
+        combinedScore > rivalBest && currentScore(name) <= rivalBest
       ).length;
       const requestYes = aiRequestYes + (accept ? 1 : 0);
       const requestRequired = Math.floor(requestTeam.length / 2) + 1;
@@ -958,8 +958,8 @@ export default function TarotGamePage() {
       }
 
       const targetVoters = targetTeam.filter((name) => name !== "You");
-      const targetYes = targetVoters.filter(() =>
-        combinedScore > rivalBest && targetScore <= rivalBest
+      const targetYes = targetVoters.filter((name) =>
+        combinedScore > rivalBest && currentScore(name) <= rivalBest
       ).length;
       const targetRequired = Math.floor(targetTeam.length / 2) + 1;
       if (targetYes < targetRequired) {
@@ -1360,7 +1360,7 @@ export default function TarotGamePage() {
                 }}>Next Turn</button>}
           </>}
           {phase === "ai-invite" && pendingInvite && <>
-            <p className="panel-kicker">INVITATION TO JOIN</p><h2>{pendingInvite.from} asks you to join</h2>
+            <p className="panel-kicker">{pendingInvite.requestTeam ? "TEAM ALLIANCE VOTE" : "INVITATION TO JOIN"}</p><h2>{pendingInvite.requestTeam ? pendingInvite.from + " proposes joining " + (pendingInvite.targetTeam ?? []).join(" + ") : pendingInvite.from + " asks you to join"}</h2>
             <p>{pendingInvite.requestTeam
               ? "Your team is considering joining " + (pendingInvite.targetTeam ?? [pendingInvite.to]).join(" + ") + ". Your vote counts toward the team's majority. A tie means rejection."
               : "Would you like to connect your string with " + pendingInvite.from + "'s? You can accept or reject."}</p>
