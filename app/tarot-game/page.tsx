@@ -197,7 +197,7 @@ function buildAIString(hand: TarotCardData[]): TarotCardData[] {
         [...path, next],
         remaining.filter((card) => card.id !== next.id),
       );
-      if (best.length === hand.length || explored >= searchLimit) return;
+      if (best.length === playableHand.length || explored >= searchLimit) return;
     }
   }
 
