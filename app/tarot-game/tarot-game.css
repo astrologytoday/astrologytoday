@@ -435,3 +435,33 @@
 .alliance-vote-card span { color:#725b39; font-size:.78rem; letter-spacing:.04em; }
 .alliance-vote-card strong { color:#8b642c; font-family:Georgia,serif; font-size:1.1rem; }
 .alliance-vote-card small { grid-column:1 / -1; color:#9b896d; font-size:.68rem; }
+
+
+.round-results-modal-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.round-results-modal-heading .panel-kicker { margin:0; }
+.round-minimize-button {
+  width:auto;
+  margin:0;
+  padding:6px 10px;
+  font-size:.72rem;
+}
+.round-results-restore {
+  position:fixed;
+  right:20px;
+  bottom:20px;
+  z-index:45;
+  width:auto;
+  margin:0;
+  padding:12px 18px;
+  border:1px solid #c7a66e;
+  border-radius:999px;
+  background:linear-gradient(145deg,#fbf4e5,#e9dcc1);
+  color:#392f23;
+  box-shadow:0 8px 28px rgba(0,0,0,.24);
+  font-size:.8rem;
+}
