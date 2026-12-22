@@ -804,12 +804,33 @@ export default function TarotGamePage() {
       return;
     }
     const targetPlayer = aiPlayers.find((player) => player.name === target.name);
-    const rivalBest = Math.max(0,
-      currentScore("You") * (target.name === "You" ? 0 : 1),
-      ...aiPlayers.filter((player) => player.name !== actor.name && player.name !== target.name)
-        .map((player) => currentScore(player.name)));
-    const allianceScore = actor.points + target.points;
-    const accepts = !!targetPlayer && allianceScore > rivalBest;
+    const groupFor = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
+    const targetGroup = groupFor(target.name);
+    const actorGroupScore = actorGroup.reduce((sum, name) => sum + currentScore(name), 0);
+    const targetGroupScore = targetGroup.reduce((sum, name) => sum + currentScore(name), 0);
+    const mergedNames = new Set([...actorGroup, ...targetGroup]);
+    const rivalGroups = new Map<string, string[]>();
+    ["You", ...aiPlayers.map((player) => player.name)].forEach((name) => {
+      if (mergedNames.has(name)) return;
+      const group = groupFor(name);
+      rivalGroups.set(group.slice().sort().join("|"), group);
+    });
+    const rivalBest = Math.max(0, ...Array.from(rivalGroups.values()).map((group) =>
+      group.reduce((sum, name) => sum + currentScore(name), 0)));
+    const combinedScore = actorGroupScore + targetGroupScore;
+
+    // Do not dilute an alliance that is already winning just to make it larger.
+    // On later rounds, allow a deliberate sacrifice when the human player is
+    // leading the game and is already part of the target alliance.
+    const userPile = (prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0);
+    const aiPile = (prizePiles[target.name] ?? []).reduce((sum, card) => sum + card.points, 0);
+    const userIsGameLeader = userPile > Math.max(0, ...aiPlayers
+      .filter((player) => player.name !== target.name)
+      .map((player) => (prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)));
+    const strategicDilution = round > 1 && targetGroup.includes("You") && userIsGameLeader && userPile > aiPile;
+    const targetAlreadyWinning = targetGroupScore > rivalBest;
+    const accepts = !!targetPlayer && combinedScore > rivalBest &&
+      (!targetAlreadyWinning || strategicDilution);
     if (accepts) {
       const mergedCards = targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
       if (!targetPlayer || !mergedCards) {
