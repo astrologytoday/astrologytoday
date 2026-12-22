@@ -545,6 +545,7 @@ export default function TarotGamePage() {
             <div className="timer-track"><span style={{ width: (seconds / 60) * 100 + "%" }} /></div>
             <p>{phase === "gameover" ? "Game complete" : locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
+            {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish asking and determine winner</button>}
             {phase === "results" && (deck.length ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next round</button> : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
           </div>
         </aside>
@@ -584,6 +585,7 @@ export default function TarotGamePage() {
                         </div>;
                       })}
                     </div>
+                    <div className="prize-pile-summary"><strong>PRIZE PILE</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div>
                     <div className="ai-decision">
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
                       {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining} disabled={!joiningPlaced.length}>Finish joining</button>}
