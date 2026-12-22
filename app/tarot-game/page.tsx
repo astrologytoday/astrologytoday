@@ -1217,7 +1217,6 @@ export default function TarotGamePage() {
     setUserAskedThisTurn(true);
     const target = aiPlayers.find((player) => player.id === playerId);
     if (!target) return;
-    const userCards = bestString(connectedComponents(placed)).map((item) => item.card);
     const legal = canAnyCardAttachToField(placed, target.cards);
     const targetGroup = alliances.find((group) => group.includes(target.name)) ?? [target.name];
     const targetNames = new Set(targetGroup);
