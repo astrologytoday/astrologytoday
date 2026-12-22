@@ -214,15 +214,28 @@ export default function TarotGamePage() {
   function startRound(nextRound = 1) {
     const shuffled = shuffle(FULL_DECK);
     const handSize = nextRound === 1 ? 9 : 7;
-    setDeck(shuffled.slice(handSize));
+    const playerNames = opponentNames.slice(0, playerCount - 1);
+    const nextAI: AIPlayer[] = playerNames.map((name, index) => {
+      const aiHand = shuffled.slice(handSize * (index + 1), handSize * (index + 2));
+      const cards = buildAIString(aiHand);
+      return { id: "ai-" + index, name, cards, points: cards.reduce((sum, card) => sum + card.points, 0) };
+    });
+    setDeck(shuffled.slice(handSize * playerCount));
     setHand(shuffled.slice(0, handSize));
+    setAiPlayers(nextAI);
+    setPhase("building");
+    setJudgementTarget(null);
+    setExcludedPlayer(null);
+    setTeamNames([]);
+    setRoundAward({});
+    setDealerIndex(0);
     setPlaced([]);
     setSelected(null);
     setSeconds(60);
     setLocked(false);
     setStarted(true);
     setRound(nextRound);
-    setNotice("Select a card from your hand, then choose a space on your playing field.");
+    setNotice("Select a card from your hand, then choose a space on your playing field. AI players are building their own strings.");
   }
 
   function placeAt(cell: number) {
@@ -252,6 +265,106 @@ export default function TarotGamePage() {
     setPlaced((items) => items.filter((entry) => entry.cell !== cell));
     setHand((items) => [...items, item.card]);
     setNotice("Card returned to your hand.");
+  }
+
+  function endBuilding() {
+    if (!started || locked) return;
+    setLocked(true);
+    setSelected(null);
+    setPhase("asking");
+    setNotice("The fields are locked. Choose an opponent and ask them to join your string.");
+  }
+
+  function beginPrizeSequence(team: string[]) {
+    setTeamNames(team);
+    if (hand.some((card) => card.id === "The Hanged Man")) {
+      setPhase("hanged");
+      setNotice("A Hanged Man is in your hand. Decide whether to use it before prize cards are collected.");
+      return;
+    }
+    const hangedHolder = aiPlayers.find((player) => player.cards.some((card) => card.id === "The Hanged Man"));
+    if (hangedHolder && team.includes(hangedHolder.name)) {
+      const target = team.find((name) => name !== hangedHolder.name);
+      resolvePrize(target ?? null);
+      return;
+    }
+    resolvePrize(null);
+  }
+
+  function askAI(playerId: string) {
+    if (phase !== "asking") return;
+    const target = aiPlayers.find((player) => player.id === playerId);
+    if (!target) return;
+    const userCards = placed.map((item) => item.card);
+    const legal = stringsCanJoin(userCards, target.cards);
+    const rivalBest = Math.max(0, ...aiPlayers.filter((player) => player.id !== playerId).map((player) => player.points));
+    const userPoints = userCards.reduce((sum, card) => sum + card.points, 0);
+    const aiCanWinAlone = target.points > rivalBest;
+    const partnerIsMuchSmaller = userPoints < target.points * 0.55;
+    const combinedWins = target.points + userPoints > rivalBest;
+    const accepts = legal && !(aiCanWinAlone && partnerIsMuchSmaller) && combinedWins;
+    if (accepts) {
+      setNotice(target.name + " accepts. Their string joins yours. The team has " + (target.points + userPoints) + " points.");
+      beginPrizeSequence(["You", target.name]);
+      return;
+    }
+    setNotice(!legal ? target.name + " rejects. The strings do not have a legal connecting edge." : target.name + " rejects. Their own string gives them a better chance of winning without splitting the prize.");
+    if (hand.some((card) => card.id === "Judgement")) {
+      setJudgementTarget(playerId);
+      setPhase("judgement");
+    }
+  }
+
+  function useJudgement(useIt: boolean) {
+    if (!useIt || !judgementTarget) {
+      setPhase("asking");
+      setJudgementTarget(null);
+      setNotice("The Last Judgement was not used. You may ask another player.");
+      return;
+    }
+    const target = aiPlayers.find((player) => player.id === judgementTarget);
+    const legal = !!target && stringsCanJoin(placed.map((item) => item.card), target.cards);
+    setHand((cards) => cards.filter((card) => card.id !== "Judgement"));
+    setJudgementTarget(null);
+    if (!target || !legal) {
+      setPhase("asking");
+      setNotice("The Last Judgement cannot override an invalid connection. The strings remain separate.");
+      return;
+    }
+    setNotice("The Last Judgement is used. The legal strings are forced together.");
+    beginPrizeSequence(["You", target.name]);
+  }
+
+  function resolvePrize(excluded: string | null) {
+    const allCards = [...placed.map((item) => item.card), ...aiPlayers.flatMap((player) => player.cards)].filter((card) => card.kind !== "WC");
+    const order = ["You", ...aiPlayers.map((player) => player.name)];
+    const start = (dealerIndex + 1) % order.length;
+    const clockwise = [...order.slice(start), ...order.slice(0, start)];
+    const totals: Record<string, number> = {};
+    let recipientIndex = 0;
+    allCards.forEach((card) => {
+      let checked = 0;
+      while (checked < clockwise.length && clockwise[recipientIndex % clockwise.length] === excluded) { recipientIndex++; checked++; }
+      if (checked < clockwise.length) {
+        const recipient = clockwise[recipientIndex % clockwise.length];
+        totals[recipient] = (totals[recipient] ?? 0) + card.points;
+        recipientIndex++;
+      }
+    });
+    setExcludedPlayer(excluded);
+    setRoundAward(totals);
+    setCollectedPoints((current) => {
+      const next = { ...current };
+      Object.entries(totals).forEach(([name, points]) => { next[name] = (next[name] ?? 0) + points; });
+      return next;
+    });
+    setPhase("results");
+    setNotice(excluded ? excluded + " was excluded by The Hanged Man. Prize cards have been distributed clockwise." : "Prize cards have been distributed clockwise from the player after the dealer.");
+  }
+
+  function chooseHangedTarget(name: string) {
+    setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man"));
+    resolvePrize(name);
   }
 
   const opponentNames = ["North Star", "Moon Garden", "The Seeker", "Sun Keeper", "Wild Rose", "The Oracle", "Stargazer"];
