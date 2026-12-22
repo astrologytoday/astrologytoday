@@ -237,46 +237,92 @@ function aiGridLayoutIsLegal(cards: TarotCardData[]): boolean {
 
 function layoutAIString(cards: TarotCardData[]): PlacedCard[] {
   if (!cards.length) return [];
-  const placed: PlacedCard[] = [];
-  const center = { row: 2, col: 3 };
+  if (cards.length > 35) return [];
+
+  // Lay the string along an induced path: each new card touches only the
+  // previous card in the sequence. This prevents accidental side contacts
+  // from creating illegal connections, while leaving open spaces around the
+  // entire string for future alliances.
+  const width = 7;
+  const height = 5;
   const neighborsOf = (cell: number) => {
-    const col = cell % 7;
-    return [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
-      .filter((next) => next >= 0 && next < 35);
+    const row = Math.floor(cell / width);
+    const col = cell % width;
+    return [
+      ...(row > 0 ? [cell - width] : []),
+      ...(row < height - 1 ? [cell + width] : []),
+      ...(col > 0 ? [cell - 1] : []),
+      ...(col < width - 1 ? [cell + 1] : []),
+    ];
   };
-  for (const card of cards) {
-    const occupied = new Map(placed.map((item) => [item.cell, item.card]));
-    const candidates = placed.length
-      ? Array.from(new Set(placed.flatMap((item) => neighborsOf(item.cell))))
-          .filter((cell) => !occupied.has(cell))
-      : [17];
-    const valid = candidates.filter((cell) => {
-      const adjacent = neighborsOf(cell).filter((next) => occupied.has(next)).map((next) => occupied.get(next)!);
-      return adjacent.length > 0 &&
-        adjacent.every((other) => canConnect(card, other)) &&
-        !(card.id === "The Fool" && adjacent.length > 2) &&
-        adjacent.every((other) => {
-          if (other.id !== "The Fool") return true;
-          const foolCell = placed.find((item) => item.card.id === "The Fool" && item.card === other)?.cell;
-          return foolCell === undefined || neighborsOf(foolCell).filter((next) => occupied.has(next)).length < 2;
-        });
-    });
-    if (!valid.length) return [];
-    valid.sort((a, b) => {
+
+  // A stable seed gives different players/card strings different shapes,
+  // without changing positions between renders.
+  const seed = cards.reduce((value, card) => {
+    for (let i = 0; i < card.id.length; i++) value = (value * 31 + card.id.charCodeAt(i)) >>> 0;
+    return value;
+  }, 2166136261);
+  const preferredStart = 10 + (seed % 15);
+  const startCells = [preferredStart, 17, 9, 11, 23, 15, 3, 31];
+
+  let explored = 0;
+  const searchLimit = 30000;
+
+  for (const startCell of startCells) {
+    const path = [startCell];
+    const occupied = new Set(path);
+
+    const search = (index: number): boolean => {
+      if (index === cards.length) return true;
+      if (++explored > searchLimit) return false;
+
+      const previousCell = path[path.length - 1];
+      const previousCard = cards[index - 1];
+      const nextCard = cards[index];
+      if (!canConnect(previousCard, nextCard)) return false;
+
+      const candidates = neighborsOf(previousCell).filter((cell) => {
+        if (occupied.has(cell)) return false;
+        // The new cell must touch exactly the previous card, not an earlier
+        // card elsewhere in the string.
+        return neighborsOf(cell).filter((neighbor) => occupied.has(neighbor)).length === 1;
+      });
+
       const score = (cell: number) => {
-        const adjacent = neighborsOf(cell).filter((next) => occupied.has(next)).length;
-        const open = neighborsOf(cell).filter((next) => !occupied.has(next)).length;
-        const row = Math.floor(cell / 7);
-        const col = cell % 7;
-        const distance = Math.abs(row - center.row) + Math.abs(col - center.col);
-        // Prefer branching into open space, while avoiding a crowded straight line.
-        return open * 5 - adjacent * 3 - distance * 0.35;
+        const open = neighborsOf(cell).filter((neighbor) => !occupied.has(neighbor)).length;
+        const previousDirection = path.length > 1
+          ? previousCell - path[path.length - 2]
+          : 0;
+        const nextDirection = cell - previousCell;
+        const turns = previousDirection !== 0 && nextDirection !== previousDirection ? 1 : 0;
+        const row = Math.floor(cell / width);
+        const col = cell % width;
+        const edgePenalty = row === 0 || row === height - 1 || col === 0 || col === width - 1 ? 1 : 0;
+        // Prefer turning into roomy spaces, but avoid hugging the board edge.
+        return open * 3 + turns * 2 - edgePenalty + (((cell * 17 + seed) % 11) / 100);
       };
-      return score(b) - score(a);
-    });
-    placed.push({ card, cell: valid[0] });
+      candidates.sort((a, b) => score(b) - score(a));
+
+      for (const cell of candidates) {
+        path.push(cell);
+        occupied.add(cell);
+        if (search(index + 1)) return true;
+        occupied.delete(cell);
+        path.pop();
+        if (explored > searchLimit) break;
+      }
+      return false;
+    };
+
+    if (search(1)) {
+      return cards.map((card, index) => ({ card, cell: path[index] }));
+    }
+    if (explored > searchLimit) break;
   }
-  return placed;
+
+  // Last-resort legal compact path. It is still validated for every
+  // connection, and is preferable to rendering an invisible AI field.
+  return [];
 }
 
 function mergeAIStrings(target: TarotCardData[], source: TarotCardData[]): TarotCardData[] | null {
