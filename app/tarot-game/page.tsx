@@ -856,10 +856,15 @@ export default function TarotGamePage() {
     const actorGroup = alliances.find((group) => group.includes(actor.name)) ?? [actor.name];
     const currentFields = getFieldComponents();
     const currentScore = (name: string) => bestString(currentFields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
+    const actorGroupCards = actorGroup
+      .map((name) => bestString(currentFields[name] ?? []).map((item) => item.card))
+      .sort((a, b) => b.reduce((sum, card) => sum + card.points, 0) - a.reduce((sum, card) => sum + card.points, 0))[0] ?? [];
+    const actorGroupHost = actorGroup.find((name) => (currentFields[name] ?? []).some((component) => component.length)) ?? actor.name;
+    const actorGroupHostPlayer = aiPlayers.find((player) => player.name === actorGroupHost);
     const candidates = [
       { name: "You", cards: bestString(connectedComponents(placed)).map((item) => item.card), points: currentScore("You") },
       ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => ({ name: player.name, cards: player.cards, points: currentScore(player.name) })),
-    ].filter((candidate) => !actorGroup.includes(candidate.name) && !!mergeAIStrings(candidate.cards, actor.cards))
+    ].filter((candidate) => !actorGroup.includes(candidate.name) && !!mergeAIStrings(candidate.cards, actorGroupCards))
       .sort((a, b) => {
         const rivalScore = (partner: string) => Math.max(0,
           currentScore("You") * (partner === "You" ? 0 : 1),
@@ -925,13 +930,13 @@ export default function TarotGamePage() {
     const requiredVotes = Math.floor(targetGroup.length / 2) + 1;
     const accepts = !!targetPlayer && evaluation.accepts && acceptingVotes >= requiredVotes;
     if (accepts) {
-      const mergedCards = targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
+      const mergedCards = targetPlayer ? mergeAIStrings(targetPlayer.cards, actorGroupCards) : null;
       if (!targetPlayer || !mergedCards) {
         announce(actor.name + " asked " + target.name + " to join, but the strings could not be legally fitted together on one grid. The invitation was declined.");
       } else {
         setAiPlayers((players) => players.map((player) => player.id === targetPlayer.id
           ? { ...player, cards: mergedCards, points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
-          : player.id === actor.id ? { ...player, cards: [], points: 0 } : player));
+          : player.id === (actorGroupHostPlayer?.id ?? actor.id) ? { ...player, cards: [], points: 0 } : player));
         mergeAlliance(actor.name, target.name);
         announce(actor.name + " asked " + targetGroup.join(" + ") + " to join. The team accepted by majority vote (" + acceptingVotes + " of " + targetGroup.length + "). " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
       }
@@ -945,7 +950,7 @@ export default function TarotGamePage() {
         setAiPlayers((players) => players.map((player) =>
           player.id === targetPlayer.id
             ? { ...player, cards: forcedMerge, points: forcedMerge.reduce((sum, card) => sum + card.points, 0) }
-            : player.id === actor.id
+            : player.id === (actorGroupHostPlayer?.id ?? actor.id)
               ? { ...player, cards: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
               : player
         ));
