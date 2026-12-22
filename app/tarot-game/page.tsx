@@ -751,7 +751,11 @@ export default function TarotGamePage() {
     const scoreOf = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
     const ranked = Array.from(grouped.values()).map((group) => ({
       group,
-      points: group.reduce((sum, name) => sum + scoreOf(name), 0),
+      // An alliance is one connected playing field, not the sum of every
+      // member's leftover cards. Joining cards are already included on the
+      // host's field; unjoined cards left on a member's original field do
+      // not increase the alliance score.
+      points: Math.max(0, ...group.map((name) => scoreOf(name))),
     }));
     const high = Math.max(0, ...ranked.map((entry) => entry.points));
     const winners = ranked.filter((entry) => entry.points === high && high > 0);
