@@ -111,6 +111,8 @@ const inconjunctiveSigns: Record<string, string[]> = {
 function majorSignAllowsConnection(major: TarotCardData, other: TarotCardData): boolean {
   if (!major.sign || !other.sign) return false;
   if (major.sign === other.sign) return true;
+  // Opposite (sister) signs always connect, regardless of Major or Minor Arcana.
+  if (sisterSigns[major.sign] === other.sign) return true;
   const excludedByAspect = inconjunctiveSigns[major.sign]?.includes(other.sign) ?? false;
   const excludedByModality = signModality(major.sign) === signModality(other.sign) &&
     signElement(major.sign) !== signElement(other.sign);
