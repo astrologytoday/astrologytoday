@@ -826,7 +826,7 @@ export default function TarotGamePage() {
                         </div>;
                       })}
                     </div>
-                    {alliances.some((group) => group.includes(player.name) && group.length > 1) && <div className="alliance-connected-strip"><strong>CONNECTED STRING</strong>{alliances.find((group) => group.includes(player.name))?.filter((name) => name !== player.name).map((member) => { const teammate = aiPlayers.find((other) => other.name === member); return <div className="alliance-connected-member" key={member}><span>{member}</span><div>{(member === "You" ? placed.map((item) => item.card).concat(joiningPlaced.map((item) => item.card)) : teammate?.cards ?? []).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>; })}</div>}
+                    {alliances.some((group) => group.includes(player.name) && group.length > 1) && <div className="alliance-connected-strip"><strong>CONNECTED STRING</strong>{alliances.find((group) => group.includes(player.name))?.filter((name) => name !== player.name).map((member) => { const teammate = aiPlayers.find((other) => other.name === member); return <div className="alliance-connected-member" key={member}><span>{member}</span><div>{(member === "You" ? placed.map((item) => item.card) : teammate?.cards ?? []).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>; })}</div>}
                     <div className="prize-pile-summary prize-pile-clickable" role="button" tabIndex={0} onClick={() => setPrizePileViewer(player.name)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setPrizePileViewer(player.name); }}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles[player.name] ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
                     <div className="ai-decision">
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
@@ -858,6 +858,7 @@ export default function TarotGamePage() {
               <strong>Round prize distribution</strong>
               {winningTeam.length > 0 && <p>Winning player/team: {winningTeam.join(" + ")}</p>}
               <div>{Object.entries(roundPrizeCards).map(([name, cards]) => <span key={name}>{name}: {cards.length} cards · {roundAward[name] ?? 0} points</span>)}</div>
+              <p>{trashPile.length} cards currently in the trash pile. Only each field’s highest-scoring connected string was eligible for prizes.</p>
               {excludedPlayer && <p>{excludedPlayer} received no prize cards. Their share went to the trash.</p>}
             </div>}
           </section>
