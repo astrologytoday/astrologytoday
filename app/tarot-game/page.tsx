@@ -867,10 +867,10 @@ export default function TarotGamePage() {
       }
     } else {
       const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
-      const targetGroup = alliances.find((group) => group.includes(target.name)) ?? [target.name];
-      const targetGroupScore = targetGroup.reduce((sum, name) => sum + currentScore(name), 0);
-      const judgementWins = hasJudgement && actorGroupScore + targetGroupScore > rivalBest;
-      const forcedMerge = judgementWins && targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
+      // Judgement is a response to rejection, not a reward reserved for the
+      // currently strongest alliance. If the rejected strings can legally join,
+      // the holder should normally spend the card and force that connection.
+      const forcedMerge = hasJudgement && targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
       if (forcedMerge && targetPlayer) {
         setAiPlayers((players) => players.map((player) =>
           player.id === targetPlayer.id
