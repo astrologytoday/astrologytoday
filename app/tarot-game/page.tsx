@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./tarot-game.css";
 
 type CardKind = "PC" | "SC" | "EC" | "WC";
@@ -165,7 +165,6 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
 
 type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number; field?: PlacedCard[] };
-type ReplayFrame = { label: string; phase: GamePhase; fields: { name: string; cards: PlacedCard[] }[]; hands: Record<string, TarotCardData[]>; trashCards: TarotCardData[]; prizePiles: Record<string, TarotCardData[]>; alliances: string[][] };
 type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "ask-rejected" | "results" | "gameover";
 
 const aiCellForIndex = (index: number) => index; // Legacy fallback; active AI grids use layoutAIString().
@@ -426,10 +425,9 @@ function foolPlacementIsValid(card: TarotCardData, adjacent: TarotCardData[], fi
   return true;
 }
 
-function canAnyCardAttachToField(source: PlacedCard[], targetCards: TarotCardData[]): boolean {
-  const targetLayout = layoutAIString(targetCards);
-  if (!source.length || targetLayout.length !== targetCards.length) return false;
-  const occupied = new Map<number, TarotCardData>(targetLayout.map(({ card, cell }) => [cell, card]));
+function canAnyCardAttachToField(source: PlacedCard[], targetField: PlacedCard[]): boolean {
+  if (!source.length || !targetField.length) return false;
+  const occupied = new Map<number, TarotCardData>(targetField.map(({ card, cell }) => [cell, card]));
   return source.some(({ card }) => {
     for (const occupiedCell of occupied.keys()) {
       const row = Math.floor(occupiedCell / 7);
@@ -449,10 +447,10 @@ function canAnyCardAttachToField(source: PlacedCard[], targetCards: TarotCardDat
           ...(cellCol > 0 ? [cell - 1] : []),
           ...(cellCol < 6 ? [cell + 1] : []),
         ].filter((neighbor) => occupied.has(neighbor));
-        if (!adjacentCells.length) continue;
+        if (!adjacentCells.length || adjacentCells.length > 4) continue;
         const adjacentCards = adjacentCells.map((neighbor) => occupied.get(neighbor)!);
         if (adjacentCards.every((neighbor) => canConnect(card, neighbor)) &&
-          foolPlacementIsValid(card, adjacentCards, targetLayout)) return true;
+          foolPlacementIsValid(card, adjacentCards, targetField)) return true;
       }
     }
     return false;
@@ -516,27 +514,7 @@ export default function TarotGamePage() {
   const [prizePileViewer, setPrizePileViewer] = useState<string | null>(null);
   const [trashPile, setTrashPile] = useState<TarotCardData[]>([]);
   const [trashPileViewer, setTrashPileViewer] = useState(false);
-  const [modalMinimized, setModalMinimized] = useState(false);
-  const [hangedAlertMinimized, setHangedAlertMinimized] = useState(false);
   const [hangedAlert, setHangedAlert] = useState<{ actor: string; target: string; card: "The Hanged Man" | "The Last Judgement" } | null>(null);
-  const [replayFrames, setReplayFrames] = useState<ReplayFrame[]>([]);
-  const [replayOpen, setReplayOpen] = useState(false);
-  const [replayIndex, setReplayIndex] = useState(0);
-  const lastReplaySignature = useRef("");
-
-  useEffect(() => { setModalMinimized(false); }, [phase, prizePileViewer, trashPileViewer]);
-  useEffect(() => { setHangedAlertMinimized(false); }, [hangedAlert]);
-  useEffect(() => {
-    if (!started || phase === "gameover") return;
-    const fields = [{ name: "You", cards: placed.map((item) => ({ ...item })) }, ...aiPlayers.map((player) => ({ name: player.name, cards: visibleAIField(player).map((item) => ({ ...item })) }))];
-    const label = activityLog[activityLog.length - 1] || phase;
-    const hands = Object.fromEntries([["You", hand.slice()], ...aiPlayers.map((player) => [player.name, player.hand.slice()] as [string, TarotCardData[]])]);
-    const frame = { label, phase, fields, hands, trashCards: trashPile.slice(), prizePiles: Object.fromEntries(Object.entries(prizePiles).map(([name, cards]) => [name, cards.slice()])), alliances: alliances.map((group) => group.slice()) };
-    const signature = JSON.stringify({ phase, label, fields: fields.map((field) => [field.name, field.cards.map((item) => [item.card.id, item.cell])]), hands: Object.fromEntries(Object.entries(hands).map(([name, cards]) => [name, cards.map((card) => card.id)])), trash: frame.trashCards.map((card) => card.id), prizes: Object.fromEntries(Object.entries(frame.prizePiles).map(([name, cards]) => [name, cards.map((card) => card.id)])), alliances: frame.alliances });
-    if (signature === lastReplaySignature.current) return;
-    lastReplaySignature.current = signature;
-    setReplayFrames((frames) => [...frames, frame]);
-  }, [started, phase, placed, hand, aiPlayers, activityLog, trashPile, prizePiles, alliances]);
   const [userAskedThisTurn, setUserAskedThisTurn] = useState(false);
   const [rejectedBy, setRejectedBy] = useState<string | null>(null);
   const [roundTieSummary, setRoundTieSummary] = useState<string | null>(null);
@@ -579,10 +557,6 @@ export default function TarotGamePage() {
 
   function startRound(nextRound = 1) {
     setActivityLog([]);
-    setReplayFrames([]);
-    setReplayOpen(false);
-    setReplayIndex(0);
-    lastReplaySignature.current = "";
     let remainingDeck = nextRound === 1 ? shuffle(FULL_DECK) : deck.slice();
     let nextHand = nextRound === 1 ? [] : hand.slice();
     let nextAI: AIPlayer[] = nextRound === 1
@@ -685,7 +659,8 @@ export default function TarotGamePage() {
     const target = aiPlayers.find((player) => player.id === playerId);
     if (!target) return;
     const source = placed;
-    const hasLegalPlacement = canAnyCardAttachToField(source, target.cards);
+    const targetField = visibleAIField(target);
+    const hasLegalPlacement = canAnyCardAttachToField(source, targetField);
     if (!hasLegalPlacement) {
       announce("You cannot join " + target.name + ": there are no legal spaces on their grid for any card on your field. Your cards will stay on your field, and you can continue your turn.");
       setPhase("asking");
@@ -1486,7 +1461,7 @@ export default function TarotGamePage() {
 
   return (
     <main className="tarot-game-shell">
-      {hangedAlert && !hangedAlertMinimized && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><button type="button" className="popup-minimize" aria-label="Minimize popup" title="Minimize" onClick={() => setHangedAlertMinimized(true)}>−</button><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}{hangedAlert && hangedAlertMinimized && <button type="button" className="popup-restore hanged-popup-restore" onClick={() => setHangedAlertMinimized(false)}>Special card played</button>}
+      {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
       <header className="tarot-topbar">
         <a className="tarot-brand" href="/">ASTROLOGY TODAY <span>✦</span></a>
         <div className="tarot-topbar-right"><span className="prototype-pill">PLAYABLE PROTOTYPE</span><span className="tarot-round-label">ROUND {round}</span></div>
@@ -1604,9 +1579,8 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "results" || phase === "gameover" || prizePileViewer || trashPileViewer) && !modalMinimized && <div className="game-modal-backdrop">
+      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "results" || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
-          <button type="button" className="popup-minimize" aria-label="Minimize popup" title="Minimize" onClick={() => setModalMinimized(true)}>−</button>
           {phase === "gameover" && !prizePileViewer && !trashPileViewer && <>
             <p className="panel-kicker">GAME COMPLETE</p>
             <div className="game-winner-announcement">
@@ -1636,12 +1610,7 @@ export default function TarotGamePage() {
               ))}
             </div>
             <p>{trashPile.length} cards in the trash pile. The playing fields remain visible so you can inspect every card before continuing.</p>
-            <button className="quiet-button" onClick={() => { setReplayOpen((open) => !open); setReplayIndex(0); }}>{replayOpen ? "Close round replay" : "Replay round step by step"}</button>
-            {replayOpen && <div className="round-replay">
-              <div className="replay-controls"><button className="ask-button" disabled={replayIndex <= 0} onClick={() => setReplayIndex((index) => Math.max(0, index - 1))}>Previous</button><span>Step {Math.min(replayIndex + 1, replayFrames.length)} of {replayFrames.length}</span><button className="ask-button" disabled={replayIndex >= replayFrames.length - 1} onClick={() => setReplayIndex((index) => Math.min(replayFrames.length - 1, index + 1))}>Next</button></div>
-              {replayFrames[replayIndex] ? <><p className="replay-event">{replayFrames[replayIndex].label}</p><div className="replay-fields">{replayFrames[replayIndex].fields.map((field) => <div key={field.name}><strong>{field.name}</strong><span>{field.cards.reduce((sum, item) => sum + item.card.points, 0)} pts · {field.cards.length} cards</span><small>{field.cards.slice().sort((a, b) => a.cell - b.cell).map((item) => item.card.name + " (cell " + item.cell + ")").join(" · ") || "Empty field"}</small></div>)}</div><div className="replay-state-summary"><p><strong>Hands:</strong> {Object.entries(replayFrames[replayIndex].hands).map(([name, cards]) => name + ": " + cards.map((card) => card.name).join(", ")).join(" | ")}</p><p><strong>Alliances:</strong> {replayFrames[replayIndex].alliances.map((group) => group.join(" + ")).join(" | ") || "None"}</p><p><strong>Prize piles:</strong> {Object.entries(replayFrames[replayIndex].prizePiles).map(([name, cards]) => name + ": " + cards.length + " cards / " + cards.reduce((sum, card) => sum + card.points, 0) + " pts").join(" · ")}</p><p><strong>Trash:</strong> {replayFrames[replayIndex].trashCards.length} cards · {replayFrames[replayIndex].trashCards.reduce((sum, card) => sum + card.points, 0)} pts</p></div></> : <p>No board snapshots were recorded for this round.</p>}
-            </div>}
-            {excludedPlayer && hangedBy && <p>{hangedBy} used The Hanged Man against {excludedPlayer === "You" ? "you" : excludedPlayer}. {excludedPlayer === "You" ? "You collected no prize points this round." : excludedPlayer + " collected no prize points this round."} Their share went to the trash.</p>}
+              {excludedPlayer && hangedBy && <p>{hangedBy} used The Hanged Man against {excludedPlayer === "You" ? "you" : excludedPlayer}. {excludedPlayer === "You" ? "You collected no prize points this round." : excludedPlayer + " collected no prize points this round."} Their share went to the trash.</p>}
             {excludedPlayer && !hangedBy && <p>{excludedPlayer} was excluded by The Hanged Man; their share went to the trash.</p>}
             <button className="gold-button" onClick={() => !gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand))) ? startRound(round + 1) : finishGame()}>
               {!gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand))) ? "Continue playing" : "Finish game and reveal winner"}
@@ -1702,7 +1671,7 @@ export default function TarotGamePage() {
             <div className="exclude-options">{teamNames.map((name) => <button key={name} className="ask-button" onClick={() => chooseHangedTarget(name)}>{name}</button>)}</div>
           </>}
         </section>
-      </div>}{(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "results" || phase === "gameover" || prizePileViewer || trashPileViewer) && modalMinimized && <button type="button" className="popup-restore" onClick={() => setModalMinimized(false)}>Restore popup</button>}
+      </div>}
       <footer className="tarot-footer"><span>ASTROLOGY TODAY</span><span>THE TAROT GAME · EARLY PLAYABLE BUILD</span></footer>
     </main>
   );
