@@ -188,7 +188,10 @@ export default function TarotGamePage() {
   const [collectedPoints, setCollectedPoints] = useState<Record<string, number>>({});
   const [roundAward, setRoundAward] = useState<Record<string, number>>({});
   const [teamNames, setTeamNames] = useState<string[]>([]);
-  const [dealerIndex, setDealerIndex] = useState(0);\n  const [joiningTarget, setJoiningTarget] = useState<string | null>(null);\n  const [joiningCardId, setJoiningCardId] = useState<string | null>(null);\n  const [joiningPlaced, setJoiningPlaced] = useState<PlacedCard[]>([]);
+  const [dealerIndex, setDealerIndex] = useState(0);
+  const [joiningTarget, setJoiningTarget] = useState<string | null>(null);
+  const [joiningCardId, setJoiningCardId] = useState<string | null>(null);
+  const [joiningPlaced, setJoiningPlaced] = useState<PlacedCard[]>([]);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
