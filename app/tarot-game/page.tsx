@@ -672,9 +672,17 @@ export default function TarotGamePage() {
 
   function finishJoining() {
     const target = aiPlayers.find((player) => player.id === joiningTarget);
-    if (!target || !joiningPlaced.length) return;
+    if (!target) return;
     mergeAlliance("You", target.name);
-    announce("Your selected cards are attached to " + target.name + "'s grid. The alliance is complete.");
+    if (joiningPlaced.length) {
+      announce("Your selected cards are attached to " + target.name + "'s grid. The alliance is complete.");
+    } else {
+      announce("You joined " + target.name + "'s team without moving any cards. Your field remains separate, and your turn is complete.");
+    }
+    setJoiningTarget(null);
+    setJoiningCardId(null);
+    setJoiningPlaced([]);
+    setJoiningSourceIds([]);
     startAIAsking();
   }
 
@@ -1452,7 +1460,7 @@ export default function TarotGamePage() {
                     <div className="ai-decision">
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length || userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Ask to join"}</button>}
                       {phase === "ai-asking" && askingQueue[askingCursor] === player.id && <small>Taking asking turn…</small>}
-                      {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining} disabled={!joiningPlaced.length}>Finish joining</button>}
+                      {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining}>Finish joining</button>}
                       {phase === "joining" && !isJoinTarget && <small>Waiting while you join {aiPlayers.find((p) => p.id === joiningTarget)?.name}'s grid</small>}
                       {phase === "results" && <small>Prize cards this round: {roundPrizeCards[player.name]?.length ?? 0} · Pile total: {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</small>}
                       {phase !== "asking" && phase !== "ai-asking" && phase !== "ai-invite" && phase !== "joining" && phase !== "results" && <small>{teamNames.includes(player.name) ? "Joined your team" : "Waiting for a challenge"}</small>}
