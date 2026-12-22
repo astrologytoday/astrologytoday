@@ -373,10 +373,7 @@ export default function TarotGamePage() {
   function removePlaced(cell: number) {
     if (locked) return;
     const item = placed.find((entry) => entry.cell === cell);
-    if (!item || !userBestString.some((entry) => entry.card.id === item.card.id)) {
-      announce("Only your highest-scoring string can be offered to join.");
-      return;
-    }
+    if (!item) return;
     setPlaced((items) => items.filter((entry) => entry.cell !== cell));
     setHand((items) => [...items, item.card]);
     announce("Card returned to your hand.");
@@ -396,6 +393,10 @@ export default function TarotGamePage() {
     if (phase !== "joining") return;
     const item = placed.find((entry) => entry.cell === cell);
     if (!item) return;
+    if (!userBestString.some((entry) => entry.card.id === item.card.id)) {
+      announce("Only your highest-scoring string can be offered to join.");
+      return;
+    }
     setJoiningCardId((current) => current === item.card.id ? null : item.card.id);
     announce(item.card.id === joiningCardId ? "Card deselected." : item.card.name + " selected. Choose an empty space beside a compatible card on the accepting player's grid.");
   }
@@ -666,7 +667,7 @@ export default function TarotGamePage() {
       return;
     }
     const target = aiPlayers.find((player) => player.id === judgementTarget);
-    const legal = !!target && stringsCanJoin(placed.map((item) => item.card), target.cards);
+    const legal = !!target && stringsCanJoin(bestString(connectedComponents(placed)).map((item) => item.card), target.cards);
     setHand((cards) => cards.filter((card) => card.id !== "Judgement"));
     setJudgementTarget(null);
     if (!target || !legal) {
