@@ -209,9 +209,13 @@ function buildAIString(hand: TarotCardData[]): TarotCardData[] {
 
 function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolean {
   if (!first.length || !second.length) return false;
-  // The Fool can have only one neighbour, so a Fool already in a string
-  // cannot be used as a second bridge into another string.
-  if (first.some((card) => card.id === "The Fool") || second.some((card) => card.id === "The Fool")) return false;
+  // A Fool may bridge exactly two cards. It can accept another string only
+  // when it is currently at an exposed end, not when it already has two neighbours.
+  const foolHasRoom = (cards: TarotCardData[]) => {
+    const index = cards.findIndex((card) => card.id === "The Fool");
+    return index < 0 || index === 0 || index === cards.length - 1;
+  };
+  if (!foolHasRoom(first) || !foolHasRoom(second)) return false;
   return first.some((a) => second.some((b) => canConnect(a, b)));
 }
 
@@ -224,7 +228,7 @@ function aiGridLayoutIsLegal(cards: TarotCardData[]): boolean {
     const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
       .filter((next) => next >= 0 && next < 35 && occupied.has(next));
     if (neighbors.some((next) => !canConnect(card, occupied.get(next)!))) return false;
-    if (card.id === "The Fool" && neighbors.length > 1) return false;
+    if (card.id === "The Fool" && neighbors.length > 2) return false;
   }
   return true;
 }
@@ -242,7 +246,8 @@ function mergeAIStrings(target: TarotCardData[], source: TarotCardData[]): Tarot
 }
 
 function foolPlacementIsValid(card: TarotCardData, adjacent: TarotCardData[], field: PlacedCard[]): boolean {
-  if (card.id === "The Fool" && adjacent.length > 1) return false;
+  // The Fool is a bridge: it may touch two cards, but never three or more.
+  if (card.id === "The Fool" && adjacent.length > 2) return false;
   for (const neighbour of adjacent) {
     if (neighbour.id !== "The Fool") continue;
     const placedNeighbour = field.find((item) => item.card.id === neighbour.id);
@@ -250,7 +255,7 @@ function foolPlacementIsValid(card: TarotCardData, adjacent: TarotCardData[], fi
     const col = placedNeighbour.cell % 7;
     const cells = [placedNeighbour.cell - 7, placedNeighbour.cell + 7, ...(col > 0 ? [placedNeighbour.cell - 1] : []), ...(col < 6 ? [placedNeighbour.cell + 1] : [])];
     const degree = cells.filter((cell) => field.some((item) => item.cell === cell)).length;
-    if (degree >= 1) return false;
+    if (degree >= 2) return false;
   }
   return true;
 }
@@ -405,7 +410,7 @@ export default function TarotGamePage() {
     const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])];
     const adjacent = neighbors.filter((n) => n >= 0 && n < 35 && placedByCell.has(n)).map((n) => placedByCell.get(n)!);
     if (!foolPlacementIsValid(selectedCard, adjacent, placed)) {
-      announce("The Fool can connect to only one card. It cannot be used as a bridge.");
+      announce("The Fool can connect two cards as a bridge, but cannot touch more than two cards.");
       return;
     }
     if (adjacent.length && !adjacent.some((other) => canConnect(selectedCard, other))) {
