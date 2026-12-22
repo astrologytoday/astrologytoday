@@ -185,7 +185,6 @@ export default function TarotGamePage() {
   const [phase, setPhase] = useState<GamePhase>("building");
   const [judgementTarget, setJudgementTarget] = useState<string | null>(null);
   const [excludedPlayer, setExcludedPlayer] = useState<string | null>(null);
-  const [collectedPoints, setCollectedPoints] = useState<Record<string, number>>({});
   const [roundAward, setRoundAward] = useState<Record<string, number>>({});
   const [prizePiles, setPrizePiles] = useState<Record<string, TarotCardData[]>>({});
   const [roundPrizeCards, setRoundPrizeCards] = useState<Record<string, TarotCardData[]>>({});
@@ -225,7 +224,6 @@ export default function TarotGamePage() {
     const nextDealer = nextRound === 1 ? 0 : (dealerIndex + 1) % playerCount;
     if (nextRound === 1) {
       setPrizePiles(Object.fromEntries(["You", ...nextAI.map((player) => player.name)].map((name) => [name, []])));
-      setCollectedPoints({});
       setGameWinner(null);
     }
     const order = ["You", ...nextAI.map((player) => player.name)];
@@ -464,6 +462,7 @@ export default function TarotGamePage() {
     Object.entries(piles).forEach(([name, cards]) => { totals[name] = cards.reduce((sum, card) => sum + card.points, 0); });
     setExcludedPlayer(excluded);
     setWinningTeam(resolvedTeam);
+    setTeamNames(resolvedTeam);
     setRoundAward(totals);
     setRoundPrizeCards(piles);
     setPrizePiles((current) => {
@@ -471,17 +470,12 @@ export default function TarotGamePage() {
       Object.entries(piles).forEach(([name, cards]) => { next[name] = [...(next[name] ?? []), ...cards]; });
       return next;
     });
-    setCollectedPoints((current) => {
-      const next = { ...current };
-      Object.entries(totals).forEach(([name, points]) => { next[name] = (next[name] ?? 0) + points; });
-      return next;
-    });
     setPlaced([]);
     setJoiningPlaced([]);
     setJoiningTarget(null);
     setAiPlayers((players) => players.map((player) => ({ ...player, cards: [], points: 0, hand: excluded === player.name ? player.hand.filter((card) => card.id !== "The Hanged Man") : player.hand })));
     setPhase("results");
-    setNotice(!teamNames.length
+    setNotice(!resolvedTeam.length
       ? "There was a tie for the highest score. All field cards go to the trash."
       : "The winning team collected all field cards. Prize cards were shuffled and dealt among team members, starting at the dealer.");
   }
@@ -612,6 +606,7 @@ export default function TarotGamePage() {
             </div>}
             {phase === "results" && <div className="round-results">
               <strong>Round prize distribution</strong>
+              {winningTeam.length > 0 && <p>Winning player/team: {winningTeam.join(" + ")}</p>}
               <div>{Object.entries(roundPrizeCards).map(([name, cards]) => <span key={name}>{name}: {cards.length} cards · {roundAward[name] ?? 0} points</span>)}</div>
               {excludedPlayer && <p>{excludedPlayer} received no prize cards. Their share went to the trash.</p>}
             </div>}
