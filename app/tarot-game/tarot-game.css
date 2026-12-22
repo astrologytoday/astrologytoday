@@ -302,3 +302,32 @@
   font-size:.68rem;
   line-height:1.4;
 }
+
+.trash-pile-summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin-top:14px;
+  padding:11px 12px;
+  border:1px solid rgba(135,112,86,.28);
+  border-radius:10px;
+  background:rgba(100,82,67,.08);
+  cursor:pointer;
+  transition:background .18s ease,transform .18s ease;
+}
+.trash-pile-summary:hover { background:rgba(100,82,67,.14); transform:translateY(-1px); }
+.trash-pile-summary strong { display:block; color:#79644d; font-size:.62rem; letter-spacing:.1em; }
+.trash-pile-summary span { display:block; margin-top:4px; color:#9b8974; font-size:.65rem; }
+.alliance-connected-strip {
+  margin-top:9px;
+  padding:8px;
+  border:1px solid rgba(157,124,70,.35);
+  border-radius:8px;
+  background:rgba(191,157,99,.13);
+}
+.alliance-connected-strip > strong { display:block; margin-bottom:7px; color:#8c6b39; font-size:.58rem; letter-spacing:.1em; }
+.alliance-connected-member { display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin-top:6px; }
+.alliance-connected-member > span { color:#655039; font-size:.64rem; font-weight:700; }
+.alliance-connected-member > div { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.alliance-connected-member .tarot-card { flex:0 0 auto; }
