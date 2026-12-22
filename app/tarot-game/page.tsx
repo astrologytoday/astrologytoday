@@ -318,6 +318,7 @@ export default function TarotGamePage() {
   const [trashPile, setTrashPile] = useState<TarotCardData[]>([]);
   const [trashPileViewer, setTrashPileViewer] = useState(false);
   const [hangedAlert, setHangedAlert] = useState<{ actor: string; target: string } | null>(null);
+  const [userAskedThisTurn, setUserAskedThisTurn] = useState(false);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
@@ -392,6 +393,7 @@ export default function TarotGamePage() {
     setJoiningSourceIds([]);
     setAskingQueue([]);
     setAskingCursor(0);
+    setUserAskedThisTurn(false);
     setAlliances([]);
     setPendingInvite(null);
     setPrizePileViewer(null);
@@ -504,6 +506,15 @@ export default function TarotGamePage() {
 
   function endBuilding() {
     if (!started || locked) return;
+    if (!placed.length && hand.length) {
+      const forced = hand[Math.floor(Math.random() * hand.length)];
+      const openCell = Array.from({ length: 35 }, (_, index) => index).find((cell) => !placedByCell.has(cell));
+      if (openCell !== undefined) {
+        setPlaced([{ card: forced, cell: openCell }]);
+        setHand((cards) => cards.filter((card) => card.id !== forced.id));
+        announce("You did not place a card this round, so " + forced.name + " was placed randomly for you.");
+      }
+    }
     setLocked(true);
     setSelected(null);
     setPhase("asking");
@@ -629,6 +640,12 @@ export default function TarotGamePage() {
     startAIAsking();
   }
 
+  useEffect(() => {
+    if (phase !== "ai-asking") return;
+    const timer = window.setTimeout(() => runAIAskingTurn(), 850);
+    return () => window.clearTimeout(timer);
+  }, [phase, askingCursor]);
+
   function runAIAskingTurn() {
     if (phase !== "ai-asking") return;
     if (askingCursor >= askingQueue.length) {
@@ -645,10 +662,20 @@ export default function TarotGamePage() {
       { name: "You", cards: bestString(connectedComponents(placed)).map((item) => item.card), points: bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0) },
       ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => ({ name: player.name, cards: player.cards, points: player.points })),
     ].filter((candidate) => !actorGroup.includes(candidate.name) && !!mergeAIStrings(candidate.cards, actor.cards))
-      .sort((a, b) => b.points - a.points);
+      .sort((a, b) => {
+        const pilePoints = (name: string) => (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0);
+        const rivalThreat = (name: string) => pilePoints(name);
+        const aCombined = actor.points + a.points;
+        const bCombined = actor.points + b.points;
+        const aThreat = Math.max(0, ...aiPlayers.filter((p) => p.name !== actor.name && p.name !== a.name).map((p) => p.points), ...[0]);
+        const bThreat = Math.max(0, ...aiPlayers.filter((p) => p.name !== actor.name && p.name !== b.name).map((p) => p.points), ...[0]);
+        const aWins = aCombined > aThreat ? 1 : 0;
+        const bWins = bCombined > bThreat ? 1 : 0;
+        return bWins - aWins || rivalThreat(b.name) - rivalThreat(a.name) || b.points - a.points;
+      });
     const target = candidates[0];
     if (!target) {
-      announce(actor.name + " had no legal player to ask. Select Continue for the next computer.");
+      announce(actor.name + " had no legal player to ask.");
       setAskingCursor((value) => value + 1);
       return;
     }
@@ -696,7 +723,7 @@ export default function TarotGamePage() {
       setPendingInvite(null);
       setPhase("ai-asking");
       setAskingCursor((value) => value + 1);
-      announce("You accepted " + actor.name + "'s invitation. The alliance is recorded.");
+      announce("You accepted " + actor.name + "'s invitation. The alliance is recorded. Move your string onto " + actor.name + "'s grid to complete the connection.");
       return;
     }
     const canUseJudgement = actor.hand.some((card) => card.id === "Judgement") &&
@@ -716,7 +743,8 @@ export default function TarotGamePage() {
   }
 
   function askAI(playerId: string) {
-    if (phase !== "asking") return;
+    if (phase !== "asking" || userAskedThisTurn) return;
+    setUserAskedThisTurn(true);
     const target = aiPlayers.find((player) => player.id === playerId);
     if (!target) return;
     const userCards = bestString(connectedComponents(placed)).map((item) => item.card);
@@ -743,7 +771,8 @@ export default function TarotGamePage() {
     if (!useIt || !judgementTarget) {
       setPhase("asking");
       setJudgementTarget(null);
-      announce("The Last Judgement was not used. You may ask another player.");
+      announce("The Last Judgement was not used. Your asking turn is complete.");
+      startAIAsking();
       return;
     }
     const target = aiPlayers.find((player) => player.id === judgementTarget);
@@ -878,7 +907,7 @@ export default function TarotGamePage() {
             <p>{phase === "gameover" ? "Game complete" : locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
             {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
-            {phase === "ai-asking" && <><p className="asking-turn-label">{askingCursor < askingQueue.length ? (aiPlayers.find((player) => player.id === askingQueue[askingCursor])?.name ?? "Next computer") + " is next to ask." : "All computer turns are complete. Resolve the winning team."}</p><button className="quiet-button" onClick={runAIAskingTurn}>{askingCursor < askingQueue.length ? "Run next computer asking turn" : "Resolve winning team"}</button></>}
+            {phase === "ai-asking" && <p className="asking-turn-label">{askingCursor < askingQueue.length ? (aiPlayers.find((player) => player.id === askingQueue[askingCursor])?.name ?? "Next computer") + " is considering an alliance…" : "All computer turns are complete. Resolving the winning team."}</p>}
             {phase === "results" && (deck.length || hand.length + aiPlayers.reduce((sum, player) => sum + player.hand.length, 0) > 0
               ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next round / continue playing</button>
               : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
@@ -924,7 +953,7 @@ export default function TarotGamePage() {
                     
                     <div className="prize-pile-summary prize-pile-clickable" role="button" tabIndex={0} onClick={() => setPrizePileViewer(player.name)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setPrizePileViewer(player.name); }}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles[player.name] ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
                     <div className="ai-decision">
-                      {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
+                      {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length || userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Ask to join"}</button>}
                       {phase === "ai-asking" && askingQueue[askingCursor] === player.id && <small>Taking asking turn…</small>}
                       {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining} disabled={!joiningPlaced.length}>Finish joining</button>}
                       {phase === "joining" && !isJoinTarget && <small>Waiting while you join {aiPlayers.find((p) => p.id === joiningTarget)?.name}'s grid</small>}
