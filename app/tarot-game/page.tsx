@@ -1262,7 +1262,7 @@ export default function TarotGamePage() {
     const targetHost = hostFor(targetTeam);
     const sourceCards = sourceHost?.cards ?? [];
     const targetPlayer = aiPlayers.find((player) => player.name === targetHost?.name);
-    const targetField = targetPlayer?.field ?? layoutAIString(targetPlayer?.cards ?? []);
+    const targetField = targetPlayer ? visibleAIField(targetPlayer) : [];
     const legalField = !!sourceCards.length && !!targetPlayer && !!attachAIStringToField(targetField, sourceCards.map((item) => item.card));
     if (!legalField) {
       announce("You cannot ask " + targetTeam.join(" + ") + " to join: no card on your team's shared field can legally connect to their field. Your cards remain where they are.");
@@ -1332,7 +1332,7 @@ export default function TarotGamePage() {
       .map((name) => ({ name, cards: bestString(fields[name] ?? []) }))
       .sort((a, b) => b.cards.reduce((sum, item) => sum + item.card.points, 0) - a.cards.reduce((sum, item) => sum + item.card.points, 0))[0];
     const sourceCards = sourceHost?.cards ?? [];
-    const targetField = target?.field ?? layoutAIString(target?.cards ?? []);
+    const targetField = target ? visibleAIField(target) : [];
     const mergedField = target && sourceCards.length ? attachAIStringToField(targetField, sourceCards.map((item) => item.card)) : null;
     setJudgementTarget(null);
     if (!target || !mergedField || !sourceHost) {
