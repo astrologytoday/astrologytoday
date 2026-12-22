@@ -154,6 +154,23 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
 }
 
 type PlacedCard = { card: TarotCardData; cell: number };
+type AIPlayer = { id: string; name: string; cards: TarotCardData[]; points: number };
+type GamePhase = "building" | "asking" | "judgement" | "hanged" | "exclude" | "results";
+
+function buildAIString(hand: TarotCardData[]): TarotCardData[] {
+  for (let i = 0; i < hand.length; i++) {
+    for (let j = i + 1; j < hand.length; j++) {
+      if (canConnect(hand[i], hand[j])) return [hand[i], hand[j]];
+    }
+  }
+  return hand.length ? [hand.slice().sort((a, b) => b.points - a.points)[0]] : [];
+}
+
+function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolean {
+  if (!first.length || !second.length) return false;
+  if (first.some((card) => card.id === "The Fool") || second.some((card) => card.id === "The Fool")) return true;
+  return first.some((a) => second.some((b) => canConnect(a, b)));
+}
 
 export default function TarotGamePage() {
   const [playerCount, setPlayerCount] = useState(4);
@@ -166,6 +183,14 @@ export default function TarotGamePage() {
   const [locked, setLocked] = useState(false);
   const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
   const [round, setRound] = useState(1);
+  const [aiPlayers, setAiPlayers] = useState<AIPlayer[]>([]);
+  const [phase, setPhase] = useState<GamePhase>("building");
+  const [judgementTarget, setJudgementTarget] = useState<string | null>(null);
+  const [excludedPlayer, setExcludedPlayer] = useState<string | null>(null);
+  const [collectedPoints, setCollectedPoints] = useState<Record<string, number>>({});
+  const [roundAward, setRoundAward] = useState<Record<string, number>>({});
+  const [teamNames, setTeamNames] = useState<string[]>([]);
+  const [dealerIndex, setDealerIndex] = useState(0);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
@@ -181,7 +206,8 @@ export default function TarotGamePage() {
     if (seconds === 0 && started) {
       setLocked(true);
       setSelected(null);
-      setNotice("Time is up. Your playing field is locked for this practice round.");
+      setPhase("asking");
+      setNotice("Time is up. Choose a player to ask to join your string.");
     }
   }, [seconds, started]);
 
