@@ -1005,13 +1005,12 @@ export default function TarotGamePage() {
     const rivalBest = potentialScore(rivalStrings);
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
 
-    // A team that is not currently leading accepts a legal alliance.
-    // Do not require a two-player alliance to beat the leader immediately:
-    // several smaller teams may need to combine over successive asking turns.
-    // Ties for the lead count as leading, so the current leader protects its
-    // position while every trailing team remains open to joining.
+    // Judge the result of accepting, not merely the accepting team's
+    // current rank. A team tied for first should accept when the alliance
+    // would turn that tie into a sole lead. Reject only when the best
+    // achievable rival coalition would still equal or beat the combined team.
     const currentHighestTeamScore = Math.max(0, ...Array.from(uniqueGroups.values()).map(groupScore));
-    const accepts = acceptingScore < currentHighestTeamScore;
+    const accepts = combinedScore > rivalBest && combinedScore > acceptingScore;
     return {
       accepts,
       acceptingScore,
@@ -1131,16 +1130,18 @@ export default function TarotGamePage() {
         points: Math.max(0, ...group.map(currentScore)),
       };
     }).filter((candidate) => {
-      // Do not waste an invitation on a team that is currently leading:
-      // under the acceptance policy it will refuse any alliance.
-      // Check real board attachment rather than only end-to-end string order.
+      // A leading or tied team can still be a valuable target if accepting
+      // would put the combined alliance ahead of every rival coalition.
+      // Check both the strategic outcome and real board attachment.
       const targetPlayer = aiPlayers.find((player) => player.name === candidate.name);
       const targetField = candidate.name === "You" ? placed : targetPlayer ? visibleAIField(targetPlayer) : [];
-      const highestScore = Math.max(0, ...Array.from(new Map(allNames.map((name) => {
-        const group = groupForCandidate(name);
-        return [group.slice().sort().join("|"), group] as [string, string[]];
-      })).values()).map((group) => Math.max(0, ...group.map(currentScore))));
-      return candidate.points < highestScore && !!attachAIStringToField(targetField, actorGroupCards);
+      const targetDecision = evaluateAllianceInvitation(
+        groupForCandidate(candidate.name),
+        actorGroup,
+        currentFields,
+        allNames,
+      );
+      return targetDecision.accepts && !!attachAIStringToField(targetField, actorGroupCards);
     }).sort((a, b) => {
       const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
         actorGroup,
