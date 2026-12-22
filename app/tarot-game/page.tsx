@@ -874,17 +874,26 @@ export default function TarotGamePage() {
         cards: bestString(currentFields[host] ?? []).map((item) => item.card),
         points: Math.max(0, ...group.map(currentScore)),
       };
-    }).filter((candidate) => !!mergeAIStrings(candidate.cards, actorGroupCards))
+    }).filter((candidate) => {
+        if (!mergeAIStrings(candidate.cards, actorGroupCards)) return false;
+        const candidateGroup = groupForCandidate(candidate.name);
+        // An invitation must make strategic sense for BOTH sides. Previously
+        // candidates were ranked only from the target's perspective, so a
+        // leading AI team could invite a nearly worthless partner simply
+        // because the partner would benefit from the combined score.
+        const targetDecision = evaluateAllianceInvitation(candidateGroup, actorGroup, currentFields, allNames);
+        const actorDecision = evaluateAllianceInvitation(actorGroup, candidateGroup, currentFields, allNames);
+        return targetDecision.accepts && actorDecision.accepts;
+      })
       .sort((a, b) => {
-        const evaluate = (candidateName: string) => evaluateAllianceInvitation(
-          groupForCandidate(candidateName),
+        const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
           actorGroup,
+          groupForCandidate(candidateName),
           currentFields,
           allNames,
         );
-        const aDecision = evaluate(a.name);
-        const bDecision = evaluate(b.name);
-        if (aDecision.accepts !== bDecision.accepts) return aDecision.accepts ? -1 : 1;
+        const aDecision = evaluateForActor(a.name);
+        const bDecision = evaluateForActor(b.name);
         const aMargin = aDecision.combinedScore - aDecision.rivalBest;
         const bMargin = bDecision.combinedScore - bDecision.rivalBest;
         return bMargin - aMargin || bDecision.contributionRatio - aDecision.contributionRatio;
@@ -993,40 +1002,41 @@ export default function TarotGamePage() {
       const requestTeam = pendingInvite.requestTeam;
       const targetTeam = pendingInvite.targetTeam;
       const fields = getFieldComponents();
-      const currentScore = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
-      const requestScore = requestTeam.reduce((sum, name) => sum + currentScore(name), 0);
-      const targetScore = targetTeam.reduce((sum, name) => sum + currentScore(name), 0);
-      const combinedScore = requestScore + targetScore;
-      const mergedNames = new Set([...requestTeam, ...targetTeam]);
-      const rivalGroups = new Map<string, string[]>();
-      ["You", ...aiPlayers.map((player) => player.name)].forEach((name) => {
-        if (mergedNames.has(name)) return;
-        const group = alliances.find((group) => group.includes(name)) ?? [name];
-        rivalGroups.set(group.slice().sort().join("|"), group);
-      });
-      const rivalBest = Math.max(0, ...Array.from(rivalGroups.values()).map((group) =>
-        group.reduce((sum, name) => sum + currentScore(name), 0)));
-      const aiRequestVoters = requestTeam.filter((name) => name !== "You");
-      const aiRequestYes = aiRequestVoters.filter((name) =>
-        combinedScore > rivalBest && currentScore(name) <= rivalBest
-      ).length;
-      const requestYes = aiRequestYes + (accept ? 1 : 0);
-      const requestRequired = Math.floor(requestTeam.length / 2) + 1;
+      const allNames = ["You", ...aiPlayers.map((player) => player.name)];
+      const requestEvaluation = evaluateAllianceInvitation(requestTeam, targetTeam, fields, allNames);
+      const targetEvaluation = evaluateAllianceInvitation(targetTeam, requestTeam, fields, allNames);
 
-      if (requestYes < requestRequired) {
-        announce(actor.name + " proposed joining " + targetTeam.join(" + ") + ", but the requesting team voted " + requestYes + " to " + (requestTeam.length - requestYes) + ". A majority was not reached, so the proposal was rejected.");
+      const countAIYesVotes = (team: string[], evaluation: ReturnType<typeof evaluateAllianceInvitation>) => {
+        return team.filter((name) => {
+          if (name === "You") return false;
+          const member = aiPlayers.find((player) => player.name === name);
+          if (!member) return false;
+          const stableTrait = Array.from(member.name).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 8;
+          const requiredContribution = 0.14 + stableTrait * 0.015;
+          const protectsLead = evaluation.acceptingAlreadyLeads && evaluation.rivalBest <= evaluation.acceptingScore;
+          return evaluation.accepts &&
+            !protectsLead &&
+            evaluation.contributionRatio >= requiredContribution;
+        }).length;
+      };
+
+      const requestAIYes = countAIYesVotes(requestTeam, requestEvaluation);
+      const requestYes = requestAIYes + (accept ? 1 : 0);
+      const requestRequired = Math.floor(requestTeam.length / 2) + 1;
+      const requestApproved = requestEvaluation.accepts && requestYes >= requestRequired;
+
+      if (!requestApproved) {
+        announce(actor.name + " proposed joining " + targetTeam.join(" + ") + ", but the proposal did not receive strategic approval from the requesting team (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required).");
         setPendingInvite(null);
         setPhase("ai-asking");
         setAskingCursor((value) => value + 1);
         return;
       }
 
-      const targetVoters = targetTeam.filter((name) => name !== "You");
-      const targetYes = targetVoters.filter((name) =>
-        combinedScore > rivalBest && currentScore(name) <= rivalBest
-      ).length;
+      const targetYes = countAIYesVotes(targetTeam, targetEvaluation);
       const targetRequired = Math.floor(targetTeam.length / 2) + 1;
-      if (targetYes < targetRequired) {
+      const targetApproved = targetEvaluation.accepts && targetYes >= targetRequired;
+      if (!targetApproved) {
         const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
         const targetPlayer = aiPlayers.find((player) => targetTeam.includes(player.name));
         const forcedMerge = hasJudgement && targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
@@ -1042,7 +1052,7 @@ export default function TarotGamePage() {
           setHangedAlert({ actor: actor.name, target: targetPlayer.name, card: "The Last Judgement" });
           announce("Your team approved the proposal, but " + targetTeam.join(" + ") + " rejected it. " + actor.name + " used The Last Judgement to force the legal connection.");
         } else {
-          announce("Your team approved the proposal, but " + targetTeam.join(" + ") + " rejected it (" + targetYes + " of " + targetTeam.length + " votes to accept; " + targetRequired + " required).");
+          announce("Your team approved the proposal, but " + targetTeam.join(" + ") + " rejected it (" + targetYes + "/" + targetTeam.length + " votes; " + targetRequired + " required).");
         }
       } else {
         const targetPlayer = aiPlayers.find((player) => targetTeam.includes(player.name));
@@ -1052,7 +1062,7 @@ export default function TarotGamePage() {
             ? { ...player, cards: mergedCards, points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
             : player.id === actor.id ? { ...player, cards: [], points: 0 } : player));
           mergeAlliance(actor.name, targetPlayer.name);
-          announce("Both teams approved the alliance. The requesting team voted " + requestYes + " of " + requestTeam.length + ", and " + targetTeam.join(" + ") + " accepted by majority (" + targetYes + " of " + targetTeam.length + ").");
+          announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and " + targetTeam.join(" + ") + " approved " + targetYes + "/" + targetTeam.length + ".");
         } else {
           announce("Both teams approved in principle, but the strings could not be legally fitted together. The alliance was declined.");
         }
