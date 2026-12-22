@@ -338,10 +338,19 @@ export default function TarotGamePage() {
 
   useEffect(() => {
     if (seconds === 0 && started) {
+      if (!placed.length && hand.length) {
+        const forced = hand[Math.floor(Math.random() * hand.length)];
+        const openCell = Array.from({ length: 35 }, (_, index) => index).find((cell) => !placed.some((item) => item.cell === cell));
+        if (openCell !== undefined) {
+          setPlaced([{ card: forced, cell: openCell }]);
+          setHand((cards) => cards.filter((card) => card.id !== forced.id));
+          announce("Time expired before you placed a card, so " + forced.name + " was placed randomly for you.");
+        }
+      }
       setLocked(true);
       setSelected(null);
       setPhase("asking");
-      announce("Time is up. Choose a player to ask to join your string.");
+      announce("Time is up. Your field is locked. Choose a player to ask to join your string.");
     }
   }, [seconds, started]);
 
