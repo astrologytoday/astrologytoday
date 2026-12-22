@@ -429,10 +429,15 @@ export default function TarotGamePage() {
                 </div>
                 <small className="zone-help">{locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
               </div>
-              {opponentNames.slice(0, playerCount - 1).map((name, index) => (
-                <div className="player-zone opponent-zone" key={name}>
-                  <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>OPPONENT {index + 1}</small></div><span className="opponent-state">Waiting</span></div>
-                  <div className="opponent-empty"><span>✧</span><small>Player field appears here</small></div>
+              {aiPlayers.map((player, index) => (
+                <div className="player-zone opponent-zone" key={player.id}>
+                  <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{player.points} pts</span></div>
+                  <div className="ai-string">{player.cards.map((card) => <span className="ai-card-chip" key={card.id}>{card.name} <small>+{card.points}</small></span>)}</div>
+                  <div className="ai-decision">
+                    {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
+                    {phase === "results" && <small>Prize points this round: {roundAward[player.name] ?? 0} · Total: {collectedPoints[player.name] ?? 0}</small>}
+                    {phase !== "asking" && phase !== "results" && <small>{teamNames.includes(player.name) ? "Joined your team" : "Waiting for a challenge"}</small>}
+                  </div>
                 </div>
               ))}
             </div>
@@ -443,10 +448,34 @@ export default function TarotGamePage() {
             <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
             {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} onClick={() => { if (!locked) { setSelected(card.id === selected ? null : card.id); setNotice(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
+            {phase === "results" && <div className="round-results">
+              <strong>Round prize distribution</strong>
+              <div>{Object.entries(roundAward).map(([name, points]) => <span key={name}>{name}: {points} points</span>)}</div>
+              {excludedPlayer && <p>{excludedPlayer} received no prize cards. Their share went to the trash.</p>}
+            </div>}
           </section>
         </div>
       </section>
 
+      {(phase === "judgement" || phase === "hanged" || phase === "exclude") && <div className="game-modal-backdrop">
+        <section className="game-modal" role="dialog" aria-modal="true">
+          {phase === "judgement" && <>
+            <p className="panel-kicker">SPECIAL CARD</p><h2>Use The Last Judgement?</h2>
+            <p>You were rejected by {aiPlayers.find((player) => player.id === judgementTarget)?.name}. Judgement can force the strings together only if the connection is legal.</p>
+            <div className="modal-actions"><button className="quiet-button" onClick={() => useJudgement(false)}>No</button><button className="gold-button" onClick={() => useJudgement(true)}>Yes</button></div>
+          </>}
+          {phase === "hanged" && <>
+            <p className="panel-kicker">SPECIAL CARD</p><h2>Use Hanged Man?</h2>
+            <p>Choose whether to prevent one member of the winning team from receiving prize cards this round.</p>
+            <div className="modal-actions"><button className="quiet-button" onClick={() => { setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man")); resolvePrize(null); }}>No</button><button className="gold-button" onClick={() => setPhase("exclude")}>Yes</button></div>
+          </>}
+          {phase === "exclude" && <>
+            <p className="panel-kicker">THE HANGED MAN</p><h2>Choose a player to exclude</h2>
+            <p>The selected winning player will receive no prize cards. Their share goes to the trash.</p>
+            <div className="exclude-options">{teamNames.map((name) => <button key={name} className="ask-button" onClick={() => chooseHangedTarget(name)}>{name}</button>)}</div>
+          </>}
+        </section>
+      </div>}
       <footer className="tarot-footer"><span>ASTROLOGY TODAY</span><span>THE TAROT GAME · EARLY PLAYABLE BUILD</span></footer>
     </main>
   );
