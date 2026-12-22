@@ -159,7 +159,7 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
 
 type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number };
-type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "results" | "gameover";
+type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "ask-rejected" | "results" | "gameover";
 
 const AI_CARD_PATH = [0, 1, 2, 3, 4, 5, 6, 13, 12, 11, 10, 9, 8, 7, 14, 15, 16, 17, 18, 19, 20, 27, 26, 25, 24, 23, 22, 21, 28, 29, 30, 31, 32, 33, 34];
 const aiCellForIndex = (index: number) => AI_CARD_PATH[index] ?? -1;
@@ -319,6 +319,7 @@ export default function TarotGamePage() {
   const [trashPileViewer, setTrashPileViewer] = useState(false);
   const [hangedAlert, setHangedAlert] = useState<{ actor: string; target: string } | null>(null);
   const [userAskedThisTurn, setUserAskedThisTurn] = useState(false);
+  const [rejectedBy, setRejectedBy] = useState<string | null>(null);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
@@ -770,11 +771,11 @@ export default function TarotGamePage() {
       beginJoining(target.id);
       return;
     }
-    announce(!legal ? target.name + " rejects. The strings do not have a legal connecting edge." : target.name + " rejects. Their own string gives them a better chance of winning without splitting the prize.");
-    if (hand.some((card) => card.id === "Judgement")) {
-      setJudgementTarget(playerId);
-      setPhase("judgement");
-    }
+    setRejectedBy(target.name);
+    if (hand.some((card) => card.id === "Judgement") && legal) setJudgementTarget(playerId);
+    else setJudgementTarget(null);
+    setPhase("ask-rejected");
+    announce(target.name + " rejected your request to join.");
   }
 
   function useJudgement(useIt: boolean) {
@@ -998,7 +999,7 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "results" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
+      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "results" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
           {phase === "results" && !prizePileViewer && !trashPileViewer && <>
             <p className="panel-kicker">ROUND COMPLETE</p>
@@ -1024,6 +1025,16 @@ export default function TarotGamePage() {
             <p>{(prizePiles[prizePileViewer] ?? []).length} cards · {(prizePiles[prizePileViewer] ?? []).reduce((sum, card) => sum + card.points, 0)} points</p>
             <div className="prize-pile-gallery">{(prizePiles[prizePileViewer] ?? []).map((card, index) => <div key={card.id + "-" + index}><CardFace card={card} /><small>{card.name} · {card.points} pts</small></div>)}</div>
             <button className="quiet-button" onClick={() => setPrizePileViewer(null)}>Close prize pile</button>
+          </>}
+          {phase === "ask-rejected" && rejectedBy && <>
+            <p className="panel-kicker">REQUEST DECLINED</p>
+            <h2>{rejectedBy} rejected your request to join</h2>
+            <p>Your asking turn is complete.</p>
+            <button className="gold-button" onClick={() => {
+              setRejectedBy(null);
+              if (judgementTarget) setPhase("judgement");
+              else startAIAsking();
+            }}>Next Turn</button>
           </>}
           {phase === "ai-invite" && pendingInvite && <>
             <p className="panel-kicker">INVITATION TO JOIN</p><h2>{pendingInvite.from} asks you to join</h2>
