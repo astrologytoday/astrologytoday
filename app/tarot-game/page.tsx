@@ -413,6 +413,39 @@ function foolPlacementIsValid(card: TarotCardData, adjacent: TarotCardData[], fi
   return true;
 }
 
+function canAnyCardAttachToField(source: PlacedCard[], targetCards: TarotCardData[]): boolean {
+  const targetLayout = layoutAIString(targetCards);
+  if (!source.length || targetLayout.length !== targetCards.length) return false;
+  const occupied = new Map<number, TarotCardData>(targetLayout.map(({ card, cell }) => [cell, card]));
+  return source.some(({ card }) => {
+    for (const occupiedCell of occupied.keys()) {
+      const row = Math.floor(occupiedCell / 7);
+      const col = occupiedCell % 7;
+      const candidates = [
+        ...(row > 0 ? [occupiedCell - 7] : []),
+        ...(row < 4 ? [occupiedCell + 7] : []),
+        ...(col > 0 ? [occupiedCell - 1] : []),
+        ...(col < 6 ? [occupiedCell + 1] : []),
+      ];
+      for (const cell of candidates) {
+        if (occupied.has(cell)) continue;
+        const cellCol = cell % 7;
+        const adjacentCells = [
+          ...(cell >= 7 ? [cell - 7] : []),
+          ...(cell < 28 ? [cell + 7] : []),
+          ...(cellCol > 0 ? [cell - 1] : []),
+          ...(cellCol < 6 ? [cell + 1] : []),
+        ].filter((neighbor) => occupied.has(neighbor));
+        if (!adjacentCells.length) continue;
+        const adjacentCards = adjacentCells.map((neighbor) => occupied.get(neighbor)!);
+        if (adjacentCards.every((neighbor) => canConnect(card, neighbor)) &&
+          foolPlacementIsValid(card, adjacentCards, targetLayout)) return true;
+      }
+    }
+    return false;
+  });
+}
+
 function connectedComponents(items: PlacedCard[]): PlacedCard[][] {
   const remaining = new Map(items.map((item) => [item.cell, item]));
   const components: PlacedCard[][] = [];
@@ -615,36 +648,7 @@ export default function TarotGamePage() {
     const target = aiPlayers.find((player) => player.id === playerId);
     if (!target) return;
     const source = placed;
-    const targetLayout = layoutAIString(target.cards);
-    const hasLegalPlacement = source.length > 0 && targetLayout.length === target.cards.length &&
-      source.some(({ card }) => {
-        for (const { cell: occupiedCell, card: occupiedCard } of targetLayout) {
-          const row = Math.floor(occupiedCell / 7);
-          const col = occupiedCell % 7;
-          const adjacentCells = [
-            ...(row > 0 ? [occupiedCell - 7] : []),
-            ...(row < 4 ? [occupiedCell + 7] : []),
-            ...(col > 0 ? [occupiedCell - 1] : []),
-            ...(col < 6 ? [occupiedCell + 1] : []),
-          ];
-          for (const cell of adjacentCells) {
-            if (targetLayout.some((entry) => entry.cell === cell)) continue;
-            const nextOccupied = new Map<number, TarotCardData>(targetLayout.map((entry) => [entry.cell, entry.card]));
-            const colAtCell = cell % 7;
-            const neighbors = [
-              ...(cell >= 7 ? [cell - 7] : []),
-              ...(cell < 28 ? [cell + 7] : []),
-              ...(colAtCell > 0 ? [cell - 1] : []),
-              ...(colAtCell < 6 ? [cell + 1] : []),
-            ].filter((neighbor) => nextOccupied.has(neighbor));
-            if (!neighbors.length) continue;
-            const adjacentCards = neighbors.map((neighbor) => nextOccupied.get(neighbor)!);
-            if (adjacentCards.every((neighbor) => canConnect(card, neighbor)) &&
-              foolPlacementIsValid(card, adjacentCards, targetLayout)) return true;
-          }
-        }
-        return false;
-      });
+    const hasLegalPlacement = canAnyCardAttachToField(source, target.cards);
     if (!hasLegalPlacement) {
       announce("You cannot join " + target.name + ": there are no legal spaces on their grid for any card on your field. Your cards will stay on your field, and you can continue your turn.");
       setPhase("asking");
@@ -1212,7 +1216,7 @@ export default function TarotGamePage() {
     const target = aiPlayers.find((player) => player.id === playerId);
     if (!target) return;
     const userCards = bestString(connectedComponents(placed)).map((item) => item.card);
-    const legal = stringsCanJoin(userCards, target.cards);
+    const legal = canAnyCardAttachToField(placed, target.cards);
     const targetGroup = alliances.find((group) => group.includes(target.name)) ?? [target.name];
     const targetNames = new Set(targetGroup);
     const fields = getFieldComponents();
@@ -1253,7 +1257,7 @@ export default function TarotGamePage() {
       return;
     }
     const target = aiPlayers.find((player) => player.id === judgementTarget);
-    const legal = !!target && stringsCanJoin(bestString(connectedComponents(placed)).map((item) => item.card), target.cards);
+    const legal = !!target && canAnyCardAttachToField(placed, target.cards);
     setJudgementTarget(null);
     if (!target || !legal) {
       announce("The Last Judgement cannot override an invalid connection. The card remains in your hand, and the invitation stays rejected.");
