@@ -861,6 +861,7 @@ export default function TarotGamePage() {
       .sort((a, b) => b.reduce((sum, card) => sum + card.points, 0) - a.reduce((sum, card) => sum + card.points, 0))[0] ?? [];
     const actorGroupHost = actorGroup.find((name) => (currentFields[name] ?? []).some((component) => component.length)) ?? actor.name;
     const actorGroupHostPlayer = aiPlayers.find((player) => player.name === actorGroupHost);
+    const groupForCandidate = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
     const candidates = [
       { name: "You", cards: bestString(connectedComponents(placed)).map((item) => item.card), points: currentScore("You") },
       ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => ({ name: player.name, cards: player.cards, points: currentScore(player.name) })),
