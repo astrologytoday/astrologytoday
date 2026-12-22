@@ -479,6 +479,7 @@ export default function TarotGamePage() {
     setPlaced([]);
     setJoiningPlaced([]);
     setJoiningTarget(null);
+    setAiPlayers((players) => players.map((player) => ({ ...player, cards: [], points: 0, hand: excluded === player.name ? player.hand.filter((card) => card.id !== "The Hanged Man") : player.hand })));
     setPhase("results");
     setNotice(!teamNames.length
       ? "There was a tie for the highest score. All field cards go to the trash."
@@ -534,7 +535,8 @@ export default function TarotGamePage() {
             <div className="score-line"><span>String points</span><strong>{score}</strong></div>
             <div className="score-line"><span>Cards placed</span><strong>{placed.length}</strong></div>
             <div className="score-line"><span>Cards in hand</span><strong>{hand.length}</strong></div>
-            <div className="score-line"><span>Deck remaining</span><strong>{deck.length}</strong></div>\n            <div className="score-line"><span>Your prize pile</span><strong>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</strong></div>
+            <div className="score-line"><span>Deck remaining</span><strong>{deck.length}</strong></div>
+            <div className="score-line"><span>Your prize pile</span><strong>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</strong></div>
           </div>
 
           <div className="tarot-panel tarot-rules-panel">
@@ -562,7 +564,8 @@ export default function TarotGamePage() {
                     </div>;
                   })}
                 </div>
-                <small className="zone-help">{phase === "joining" ? "Choose a card here to move it to the accepting player’s grid." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>\n                <div className="prize-pile-summary"><strong>PRIZE PILE</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div>
+                <small className="zone-help">{phase === "joining" ? "Choose a card here to move it to the accepting player’s grid." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
+                <div className="prize-pile-summary"><strong>PRIZE PILE</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div>
               </div>
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
@@ -607,7 +610,7 @@ export default function TarotGamePage() {
             </div>}
             {phase === "results" && <div className="round-results">
               <strong>Round prize distribution</strong>
-              <div>{Object.entries(roundAward).map(([name, points]) => <span key={name}>{name}: {points} points</span>)}</div>
+              <div>{Object.entries(roundPrizeCards).map(([name, cards]) => <span key={name}>{name}: {cards.length} cards · {roundAward[name] ?? 0} points</span>)}</div>
               {excludedPlayer && <p>{excludedPlayer} received no prize cards. Their share went to the trash.</p>}
             </div>}
           </section>
