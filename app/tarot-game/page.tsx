@@ -1108,6 +1108,8 @@ export default function TarotGamePage() {
     const actorGroup = alliances.find((group) => group.includes(actor.name)) ?? [actor.name];
     const currentFields = getFieldComponents();
     const currentScore = (name: string) => bestString(currentFields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
+    const teamPoints = (group: string[]) => Math.max(0, ...group.map(currentScore));
+    const teamLabel = (group: string[]) => group.join(" + ") + " (" + teamPoints(group) + " pts)";
     const actorGroupCards = actorGroup
       .map((name) => bestString(currentFields[name] ?? []).map((item) => item.card))
       .sort((a, b) => b.reduce((sum, card) => sum + card.points, 0) - a.reduce((sum, card) => sum + card.points, 0))[0] ?? [];
@@ -1161,7 +1163,7 @@ export default function TarotGamePage() {
     if (target.name === "You") {
       setPendingInvite({ from: actor.name, to: "You" });
       setPhase("ai-invite");
-      announce(actor.name + " asked you to join their string. Accept or reject the invitation in the prompt.");
+      announce(teamLabel(actorGroup) + " asked You (" + currentScore("You") + " pts) to join. Accept or reject the invitation in the prompt.");
       return;
     }
     const targetPlayer = aiPlayers.find((player) => player.name === target.name);
@@ -1178,7 +1180,7 @@ export default function TarotGamePage() {
         targetTeam: targetGroup,
       });
       setPhase("ai-invite");
-      announce(actor.name + " wants " + actorGroup.join(" + ") + " to join " + targetGroup.join(" + ") + ". Your team must vote before the invitation can proceed.");
+      announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. Your team must vote before the invitation can proceed.");
       return;
     }
     const allNamesForVote = ["You", ...aiPlayers.map((player) => player.name)];
@@ -1204,13 +1206,13 @@ export default function TarotGamePage() {
       const mergedField = targetPlayer ? attachAIStringToField(visibleAIField(targetPlayer), actorGroupCards) : null;
       const mergedCards = mergedField?.map((item) => item.card) ?? null;
       if (!targetPlayer || !mergedField || !mergedCards) {
-        announce(actor.name + " asked " + target.name + " to join, but the strings could not be legally attached on the board. The invitation was declined.");
+        announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join, but the strings could not be legally attached on the board. The invitation was declined.");
       } else {
         setAiPlayers((players) => players.map((player) => player.id === targetPlayer.id
           ? { ...player, cards: mergedCards, field: mergedField, points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
           : actorGroup.includes(player.name) ? { ...player, cards: [], field: [], points: 0 } : player));
         mergeAlliance(actor.name, target.name);
-        announce(actor.name + " asked " + targetGroup.join(" + ") + " to join. Both teams approved by majority: " + actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length + ", and " + targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length + ". " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
+        announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. Both teams approved by majority: " + actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length + ", and " + targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length + ". " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
       }
     } else {
       const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
@@ -1232,10 +1234,10 @@ export default function TarotGamePage() {
         ));
         mergeAlliance(actor.name, target.name);
         setHangedAlert({ actor: actor.name, target: target.name, card: "The Last Judgement" });
-        announce(actor.name + " asked " + target.name + " to join. " + target.name + " rejected, so " + actor.name + " used The Last Judgement to force the legal connection. Their cards were joined on " + target.name + "'s grid.");
+        announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. " + target.name + " rejected, so " + actor.name + " used The Last Judgement to force the legal connection. Their cards were joined on " + target.name + "'s grid.");
       } else {
         const rejectedTeams = [!actorApproved ? actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length : "", !targetApproved ? targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length : ""].filter(Boolean).join("; ");
-        announce(actor.name + " asked " + targetGroup.join(" + ") + " to join, but the alliance was rejected by majority vote. " + rejectedTeams + ". Both teams must approve.");
+        announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join, but the alliance was rejected by majority vote. " + rejectedTeams + ". Both teams must approve.");
       }
     }
     setAskingCursor((value) => value + 1);
@@ -1380,7 +1382,7 @@ export default function TarotGamePage() {
     if (!legalField) {
       showAskFeedback(
         "No legal connection",
-        "You asked " + targetTeam.join(" + ") + " to join, but none of the cards on your team's shared field can legally connect to their grid. No cards were moved, and the invitation could not proceed."
+        "You (" + bestString(fields["You"] ?? []).reduce((sum, item) => sum + item.card.points, 0) + " pts) asked " + targetTeam.join(" + ") + " (" + Math.max(0, ...targetTeam.map((name) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0))) + " pts) to join, but none of the cards on your team's shared field can legally connect to their grid. No cards were moved, and the invitation could not proceed."
       );
       return;
     }
