@@ -510,6 +510,7 @@ export default function TarotGamePage() {
   const [joiningSourceIds, setJoiningSourceIds] = useState<string[]>([]);
   const [askingQueue, setAskingQueue] = useState<string[]>([]);
   const [askingCursor, setAskingCursor] = useState(0);
+  const [resolveAskingAfterJoin, setResolveAskingAfterJoin] = useState(false);
   const [alliances, setAlliances] = useState<string[][]>([]);
   const [pendingInvite, setPendingInvite] = useState<{ from: string; to: string; requestTeam?: string[]; targetTeam?: string[] } | null>(null);
   const [prizePileViewer, setPrizePileViewer] = useState<string | null>(null);
@@ -563,6 +564,13 @@ export default function TarotGamePage() {
     }
     startAIAsking();
   }
+
+  useEffect(() => {
+    if (!resolveAskingAfterJoin) return;
+    setResolveAskingAfterJoin(false);
+    // Resolve from the committed alliance and field state after the final join.
+    completeAsking();
+  }, [resolveAskingAfterJoin, alliances, aiPlayers, placed, joiningTarget, joiningPlaced]);
 
   useEffect(() => {
     if (!started || locked || seconds <= 0) return;
@@ -791,7 +799,14 @@ export default function TarotGamePage() {
     setJoiningCardId(null);
     setJoiningPlaced([]);
     setJoiningSourceIds([]);
-    startAIAsking();
+    // If this was the final asking seat, let React commit the new alliance and
+    // destination field before calculating the winning team and prize recipients.
+    if (askingCursor + 1 >= askingQueue.length) {
+      setAskingCursor(askingCursor + 1);
+      setResolveAskingAfterJoin(true);
+    } else {
+      startAIAsking();
+    }
   }
 
   function endBuilding() {
