@@ -560,7 +560,7 @@ export default function TarotGamePage() {
                   })}
                 </div>
                 <small className="zone-help">{phase === "joining" ? "Choose a card here to move it to the accepting player’s grid." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
-                <div className="prize-pile-summary"><strong>PRIZE PILE</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div>
+                <div className="prize-pile-summary"><div><strong>PRIZE PILE</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles.You ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
               </div>
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
@@ -579,7 +579,7 @@ export default function TarotGamePage() {
                         </div>;
                       })}
                     </div>
-                    <div className="prize-pile-summary"><strong>PRIZE PILE</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div>
+                    <div className="prize-pile-summary"><div><strong>PRIZE PILE</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles[player.name] ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
                     <div className="ai-decision">
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
                       {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining} disabled={!joiningPlaced.length}>Finish joining</button>}
