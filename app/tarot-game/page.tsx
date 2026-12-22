@@ -420,6 +420,7 @@ export default function TarotGamePage() {
   const [rejectedBy, setRejectedBy] = useState<string | null>(null);
   const [roundTieSummary, setRoundTieSummary] = useState<string | null>(null);
   const [hangedBy, setHangedBy] = useState<string | null>(null);
+  const [gameEnding, setGameEnding] = useState(false);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
@@ -464,6 +465,7 @@ export default function TarotGamePage() {
       : aiPlayers.map((player) => ({ ...player, hand: player.hand.slice(), cards: [], points: 0 }));
     const nextDealer = nextRound === 1 ? 0 : (dealerIndex + 1) % playerCount;
     if (nextRound === 1) {
+      setGameEnding(false);
       setPrizePiles(Object.fromEntries(["You", ...nextAI.map((player) => player.name)].map((name) => [name, []])));
       setTrashPile([]);
       setGameWinner(null);
@@ -1124,12 +1126,17 @@ export default function TarotGamePage() {
     });
     const allHeldCards = [...hand, ...aiPlayers.flatMap((player) => player.hand)];
     const playableCardsRemain = hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand));
-    const finalRound = deck.length === 0 && !playableCardsRemain;
-    // An empty deck does not end the game while anyone still holds a playable card.
-    // Only when no playable cards remain do unused special cards go to the trash.
+    const playersStillHoldingCards = [hand, ...aiPlayers.map((player) => player.hand)].filter((cards) => cards.length > 0).length;
+    const finalRound = playersStillHoldingCards <= 1 || (deck.length === 0 && !playableCardsRemain);
+    // End after this prize resolution if only one player still has cards in hand,
+    // so the game never enters a round with just one active player. Also end when
+    // the deck is empty and no playable cards remain.
     const strandedCards = finalRound ? allHeldCards : [];
     setTrashPile((current) => [...current, ...discardedCards, ...strandedCards]);
-    if (finalRound) setHand([]);
+    if (finalRound) {
+      setGameEnding(true);
+      setHand([]);
+    }
     // Keep every field visible during the results review. startRound() clears
     // the boards only after the player explicitly starts the next round.
     setAiPlayers((players) => players.map((player) => ({
@@ -1144,8 +1151,9 @@ export default function TarotGamePage() {
   }
   function finishGame() {
     const playableCardsRemain = hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand));
-    if (deck.length > 0 || playableCardsRemain) {
-      announce("The game continues because playable cards remain in players' hands.");
+    const playersStillHoldingCards = [hand, ...aiPlayers.map((player) => player.hand)].filter((cards) => cards.length > 0).length;
+    if (!gameEnding && deck.length > 0 && playersStillHoldingCards > 1 && playableCardsRemain) {
+      announce("The game continues because more than one player still has cards to play.");
       startRound(round + 1);
       return;
     }
@@ -1163,7 +1171,7 @@ export default function TarotGamePage() {
     setGameWinner(leaders.length === 1 ? leaders[0].name : "Tie: " + leaders.map((entry) => entry.name).join(", "));
     setPhase("gameover");
     setStarted(false);
-    announce("No playable cards remain in any hand. Final scores are based on each player's own Prize Card Pile.");
+    announce("The game has ended because only one player remained with cards, or no playable cards remained. Final scores are based on each player's own Prize Card Pile.");
   }
 
   function chooseHangedTarget(name: string) {
@@ -1220,7 +1228,7 @@ export default function TarotGamePage() {
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
             {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
             {phase === "ai-asking" && <p className="asking-turn-label">{askingCursor < askingQueue.length ? (aiPlayers.find((player) => player.id === askingQueue[askingCursor])?.name ?? "Next computer") + " is considering an alliance…" : "All computer turns are complete. Resolving the winning team."}</p>}
-            {phase === "results" && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand))
+            {phase === "results" && (!gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand)))
               ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Continue playing / deal next round</button>
               : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
             <div className="trash-pile-summary" role="button" tabIndex={0} onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { setPrizePileViewer(null); setTrashPileViewer(true); } }}><div><strong>TRASH PILE · VIEW CARDS</strong><span>{trashPile.length} cards · {trashPile.reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{trashPile.slice(-4).map((card, index) => <CardFace key={card.id + "-trash-" + index} card={card} small />)}</div></div>
@@ -1328,8 +1336,8 @@ export default function TarotGamePage() {
             <p>{trashPile.length} cards in the trash pile. The playing fields remain visible so you can inspect every card before continuing.</p>
             {excludedPlayer && hangedBy && <p>{hangedBy} used The Hanged Man against {excludedPlayer === "You" ? "you" : excludedPlayer}. {excludedPlayer === "You" ? "You collected no prize points this round." : excludedPlayer + " collected no prize points this round."} Their share went to the trash.</p>}
             {excludedPlayer && !hangedBy && <p>{excludedPlayer} was excluded by The Hanged Man; their share went to the trash.</p>}
-            <button className="gold-button" onClick={() => deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand)) ? startRound(round + 1) : finishGame()}>
-              {deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand)) ? "Continue playing" : "Finish game and reveal winner"}
+            <button className="gold-button" onClick={() => !gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand))) ? startRound(round + 1) : finishGame()}>
+              {!gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand))) ? "Continue playing" : "Finish game and reveal winner"}
             </button>
           </>}
           {trashPileViewer && <>
