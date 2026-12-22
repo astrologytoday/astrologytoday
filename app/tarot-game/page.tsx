@@ -449,7 +449,7 @@ export default function TarotGamePage() {
     setAskingCursor(0);
     setPendingInvite(null);
     setPhase("ai-asking");
-    announce("Your asking turn is complete. Each computer now gets an opportunity to ask another player to join.");
+    announce("Your asking turn is complete. The computers will now take their turns one at a time. Select Continue to see each invitation and response.");
     if (!queue.length) completeAsking();
   }
 
@@ -529,14 +529,14 @@ export default function TarotGamePage() {
       .sort((a, b) => b.points - a.points);
     const target = candidates[0];
     if (!target) {
-      announce(actor.name + " has no legal player to ask. Continue to the next computer.");
+      announce(actor.name + " had no legal player to ask. Select Continue for the next computer.");
       setAskingCursor((value) => value + 1);
       return;
     }
     if (target.name === "You") {
       setPendingInvite({ from: actor.name, to: "You" });
       setPhase("ai-invite");
-      announce(actor.name + " is asking you to join strings. Decide whether to accept.");
+      announce(actor.name + " asked you to join their string. Accept or reject the invitation in the prompt.");
       return;
     }
     const targetPlayer = aiPlayers.find((player) => player.name === target.name);
@@ -545,16 +545,16 @@ export default function TarotGamePage() {
     const accepts = !!targetPlayer && actor.points + targetPlayer.points > rivalBest && targetPlayer.points < actor.points * 1.8;
     if (accepts) {
       mergeAlliance(actor.name, target.name);
-      announce(actor.name + " asked " + target.name + " to join, and they accepted.");
+      announce(actor.name + " asked " + target.name + " to join. " + target.name + " accepted.");
     } else {
       const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
       const judgementWins = hasJudgement && actor.points + target.points > rivalBest;
       if (judgementWins) {
         mergeAlliance(actor.name, target.name);
         setAiPlayers((players) => players.map((player) => player.id === actor.id ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") } : player));
-        announce(actor.name + " was rejected but used The Last Judgement to force the legal connection.");
+        announce(actor.name + " asked " + target.name + " to join. " + target.name + " rejected, so " + actor.name + " used Judgement to force the legal connection.");
       } else {
-        announce(actor.name + " asked " + target.name + " to join, but they declined.");
+        announce(actor.name + " asked " + target.name + " to join. " + target.name + " rejected.");
       }
     }
     setAskingCursor((value) => value + 1);
@@ -732,7 +732,7 @@ export default function TarotGamePage() {
             <p>{phase === "gameover" ? "Game complete" : locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
             {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
-            {phase === "ai-asking" && <button className="quiet-button" onClick={runAIAskingTurn}>{askingCursor < askingQueue.length ? "Continue: next computer's asking turn" : "Finish asking sequence"}</button>}
+            {phase === "ai-asking" && <><p className="asking-turn-label">{askingCursor < askingQueue.length ? (aiPlayers.find((player) => player.id === askingQueue[askingCursor])?.name ?? "Next computer") + " is next to ask." : "All computer turns are complete. Resolve the winning team."}</p><button className="quiet-button" onClick={runAIAskingTurn}>{askingCursor < askingQueue.length ? "Run next computer asking turn" : "Resolve winning team"}</button></>}
             {phase === "results" && (deck.length ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next round</button> : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
           </div>
         </aside>
@@ -792,6 +792,7 @@ export default function TarotGamePage() {
             <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{phase === "joining" ? "Select one of your field cards, then place it on the accepting player’s grid" : locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
             {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} onClick={() => { if (!locked) { setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
+            {activityLog.length > 0 && <section className="game-activity" aria-live="polite" aria-label="Round activity"><strong>ROUND ACTIVITY</strong><ol>{activityLog.slice(-6).map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
             {phase === "gameover" && <div className="round-results game-final-results">
               <strong>Game complete</strong>
               <h2>{gameWinner === "You" ? "You win!" : gameWinner?.startsWith("Tie:") ? gameWinner : gameWinner + " wins!"}</h2>
