@@ -138,74 +138,12 @@ function canConnect(a: TarotCardData, b: TarotCardData): boolean {
 }
 
 function CardFace({ card, small = false, onClick, selected = false }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean }) {
-  const suitClass = card.element?.toLowerCase() ?? (card.kind === "PC" ? "planet" : card.kind === "WC" ? "wild" : "spirit");
-  const rank = Number(card.name.match(/^\\d+/)?.[0] ?? 0);
-  const planetGlyph: Record<string, string> = { Sun: "☉", Moon: "☽", Mercury: "☿", Venus: "♀", Mars: "♂", Jupiter: "♃", Saturn: "♄" };
-  const planetName = card.planet ?? "";
-  const emblem = card.kind === "EC" ? (card.suit === "Wands" ? "♣" : card.suit === "Cups" ? "♥" : card.suit === "Swords" ? "♠" : "♦") : card.kind === "WC" ? card.glyph : planetGlyph[planetName] ?? card.glyph;
-  const accent = card.element === "Fire" ? "#a94f32" : card.element === "Water" ? "#416d83" : card.element === "Air" ? "#687b82" : card.element === "Earth" ? "#64724c" : card.kind === "PC" ? "#80613a" : "#795c83";
-  const sign = card.sign ?? (card.kind === "PC" ? card.planet : card.element);
-  const artLabel = card.kind === "SC" ? (card.major ? "MAJOR ARCANA" : rank ? "DECAN " + rank : "COURT CARD") : card.kind === "PC" ? "PLANET CARD" : card.kind === "EC" ? "ELEMENT CARD" : "WILD CARD";
-  const motif = card.major ? "major" : card.kind === "PC" ? "planet" : card.kind === "EC" ? "element" : card.kind === "WC" ? "wild" : rank ? "number" : "court";
+  const imageUrl = "https://commons.wikimedia.org/wiki/Special:FilePath/" +
+    encodeURIComponent(card.name + " (Rider-Waite Smith tarot deck).png");
   return (
-    <button type="button" className={"tarot-card " + suitClass + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "")} onClick={onClick} aria-label={card.name}>
+    <button type="button" className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "")} onClick={onClick} aria-label={card.name}>
       <span className="tarot-card-inner">
-        <span className="tarot-card-title">{card.name}</span>
-        <span className="tarot-card-meta">
-          <span>{card.sign ? signGlyph(card.sign) + " " + card.sign : card.kind === "PC" ? "PLANET" : card.kind === "EC" ? card.element : "ARCANA"}</span>
-          <span className="tarot-card-planet" title={planetName || card.element || "Wild"}>{emblem} {planetName || card.element || "Wild"}</span>
-        </span>
-        <span className={"tarot-card-art tarot-art-" + motif} style={{ "--card-accent": accent } as React.CSSProperties}>
-          <svg className="tarot-illustration" viewBox="0 0 100 150" role="img" aria-label={card.name + " tarot illustration"}>
-            <rect x="2" y="2" width="96" height="146" rx="2" fill="#ead9b5" stroke="#6e5433" strokeWidth="1.2" />
-            <path d="M7 7H93V143H7Z" fill="none" stroke="#9b7748" strokeWidth=".7" />
-            <path d="M7 42 Q50 28 93 42 V143 H7Z" fill="#d8c18d" opacity=".72" />
-            <circle cx="76" cy="25" r="10" fill="#d5a34d" stroke="#75572f" strokeWidth="1" />
-            <path d="M7 100 L29 70 L43 91 L63 58 L93 100 V143 H7Z" fill="#829071" stroke="#536449" strokeWidth="1" />
-            <path d="M7 116 Q28 99 48 115 T93 112 V143 H7Z" fill="#6d8067" stroke="#536449" strokeWidth=".8" />
-            <path d="M7 129 Q28 119 48 130 T93 127" fill="none" stroke="#e6d5aa" strokeWidth="1" />
-            {motif === "major" && <>
-              <path d="M34 117 L37 72 Q50 59 63 72 L66 117Z" fill={accent} stroke="#4c3a2b" strokeWidth="1.2"/>
-              <circle cx="50" cy="57" r="9" fill="#d4ad7c" stroke="#4c3a2b" strokeWidth="1"/>
-              <path d="M39 49 L50 37 L61 49 L57 53 L43 53Z" fill="#b18b4f" stroke="#6e5433" strokeWidth="1"/>
-              <path d="M36 81 L19 103 M64 81 L81 103" stroke="#4c3a2b" strokeWidth="3" strokeLinecap="round"/>
-              <path d="M43 117 L40 137 M57 117 L60 137" stroke="#4c3a2b" strokeWidth="3"/>
-              <circle cx="50" cy="92" r="8" fill="#ead9b5" stroke="#4c3a2b" strokeWidth="1"/>
-              <text x="50" y="96" textAnchor="middle" fontSize="11" fill="#4c3a2b">{emblem}</text>
-            </>}
-            {motif === "court" && <>
-              <path d="M32 118 L35 70 Q50 57 65 70 L68 118Z" fill={accent} stroke="#4c3a2b" strokeWidth="1.2"/>
-              <circle cx="50" cy="56" r="9" fill="#d4ad7c" stroke="#4c3a2b" strokeWidth="1"/>
-              <path d="M39 47 L42 35 L50 43 L58 35 L61 47Z" fill="#b18b4f" stroke="#6e5433" strokeWidth="1"/>
-              <path d="M34 82 L19 94 M66 82 L81 94" stroke="#4c3a2b" strokeWidth="3" strokeLinecap="round"/>
-              <path d="M50 68 V108" stroke="#f2e4c6" strokeWidth="1.4"/>
-              <text x="50" y="103" textAnchor="middle" fontSize="12" fill="#f2e4c6">{emblem}</text>
-            </>}
-            {motif === "number" && <>
-              <circle cx="50" cy="79" r="24" fill="#e8d6ae" stroke="#75572f" strokeWidth="1.3"/>
-              <circle cx="50" cy="79" r="19" fill="none" stroke="#a17b45" strokeWidth=".8"/>
-              <text x="50" y="87" textAnchor="middle" fontSize="27" fill={accent} fontFamily="Georgia,serif">{emblem}</text>
-              {Array.from({length: Math.min(rank,10)},(_,i) => <circle key={i} cx={50+34*Math.cos((i/Math.max(rank,1))*Math.PI*2-Math.PI/2)} cy={79+34*Math.sin((i/Math.max(rank,1))*Math.PI*2-Math.PI/2)} r="2.2" fill="#8b683b" stroke="#f3e5c4" strokeWidth=".6"/>)}
-            </>}
-            {motif === "planet" && <>
-              <circle cx="50" cy="77" r="27" fill="#eadab8" stroke="#75572f" strokeWidth="1.5"/>
-              <ellipse cx="50" cy="77" rx="38" ry="12" fill="none" stroke={accent} strokeWidth="2" transform="rotate(-24 50 77)"/>
-              <text x="50" y="88" textAnchor="middle" fontSize="34" fill={accent} fontFamily="Georgia,serif">{emblem}</text>
-              <path d="M50 39V29 M50 115V125 M12 77H22 M78 77H88" stroke="#75572f" strokeWidth="1"/>
-            </>}
-            {motif === "element" && <>
-              <path d={card.element === "Fire" ? "M50 42 C68 64 72 80 50 112 C28 88 31 65 50 42Z" : card.element === "Water" ? "M50 40 C38 60 25 75 30 91 C36 111 64 111 70 91 C75 75 62 60 50 40Z" : card.element === "Air" ? "M50 39 L72 78 L50 116 L28 78Z" : "M50 39 L72 61 L64 103 L36 103 L28 61Z"} fill={accent} stroke="#4c3a2b" strokeWidth="1.5"/>
-              <text x="50" y="87" textAnchor="middle" fontSize="20" fill="#f7ebd0">{emblem}</text>
-            </>}
-            {motif === "wild" && <>
-              <path d="M50 37 L61 65 L88 69 L68 88 L73 116 L50 102 L27 116 L32 88 L12 69 L39 65Z" fill="#8a6c91" stroke="#4c3a2b" strokeWidth="1.3"/>
-              <text x="50" y="88" textAnchor="middle" fontSize="23" fill="#f7ebd0">{emblem}</text>
-            </>}
-            <path d="M12 12h8M12 12v8M88 12h-8M88 12v8M12 138h8M12 138v-8M88 138h-8M88 138v-8" stroke="#8b683b" strokeWidth="1" fill="none"/>
-          </svg>
-          <span className="art-caption">{artLabel}</span>
-        </span>
-        <span className="tarot-card-footer"><span>{card.kind} · {card.element ?? card.planet ?? "ARCANA"}</span><span>{card.points} pts</span></span>
+        <img className="tarot-card-image" src={imageUrl} alt={card.name} loading="lazy" />
       </span>
     </button>
   );
@@ -213,7 +151,7 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
 
 type PlacedCard = { card: TarotCardData; cell: number };
 type AIPlayer = { id: string; name: string; cards: TarotCardData[]; points: number };
-type GamePhase = "building" | "asking" | "judgement" | "hanged" | "exclude" | "results";
+type GamePhase = "building" | "asking" | "joining" | "judgement" | "hanged" | "exclude" | "results";
 
 function buildAIString(hand: TarotCardData[]): TarotCardData[] {
   for (let i = 0; i < hand.length; i++) {
@@ -248,7 +186,7 @@ export default function TarotGamePage() {
   const [collectedPoints, setCollectedPoints] = useState<Record<string, number>>({});
   const [roundAward, setRoundAward] = useState<Record<string, number>>({});
   const [teamNames, setTeamNames] = useState<string[]>([]);
-  const [dealerIndex, setDealerIndex] = useState(0);
+  const [dealerIndex, setDealerIndex] = useState(0);\n  const [joiningTarget, setJoiningTarget] = useState<string | null>(null);\n  const [joiningCardId, setJoiningCardId] = useState<string | null>(null);\n  const [joiningPlaced, setJoiningPlaced] = useState<PlacedCard[]>([]);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
@@ -325,6 +263,58 @@ export default function TarotGamePage() {
     setNotice("Card returned to your hand.");
   }
 
+  function beginJoining(playerId: string) {
+    const target = aiPlayers.find((player) => player.id === playerId);
+    if (!target) return;
+    setJoiningTarget(playerId);
+    setJoiningCardId(null);
+    setJoiningPlaced([]);
+    setPhase("joining");
+    setNotice(target.name + " accepts. Select a card from your field, then place it beside a compatible card on their grid. Finish joining when your string is complete.");
+  }
+
+  function selectCardForJoin(cell: number) {
+    if (phase !== "joining") return;
+    const item = placed.find((entry) => entry.cell === cell);
+    if (!item) return;
+    setJoiningCardId((current) => current === item.card.id ? null : item.card.id);
+    setNotice(item.card.id === joiningCardId ? "Card deselected." : item.card.name + " selected. Choose an empty space beside a compatible card on the accepting player's grid.");
+  }
+
+  function placeJoinAt(cell: number) {
+    if (phase !== "joining" || !joiningTarget || !joiningCardId) return;
+    const target = aiPlayers.find((player) => player.id === joiningTarget);
+    const item = placed.find((entry) => entry.card.id === joiningCardId);
+    if (!target || !item) return;
+    const occupied = new Map<number, TarotCardData>();
+    target.cards.forEach((card, index) => occupied.set(17 + index, card));
+    joiningPlaced.forEach((entry) => occupied.set(entry.cell, entry.card));
+    if (occupied.has(cell)) return;
+    const row = Math.floor(cell / 7), col = cell % 7;
+    const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
+      .filter((n) => n >= 0 && n < 35 && occupied.has(n));
+    if (!neighbors.length) {
+      setNotice("Your card must touch the accepting player's string.");
+      return;
+    }
+    if (neighbors.length > 4 || neighbors.some((n) => !canConnect(item.card, occupied.get(n)!))) {
+      setNotice("That placement creates an invalid edge connection. Choose another space.");
+      return;
+    }
+    setJoiningPlaced((items) => [...items, { card: item.card, cell }]);
+    setPlaced((items) => items.filter((entry) => entry.card.id !== item.card.id));
+    setJoiningCardId(null);
+    setNotice("Card joined successfully. You can add another card or finish joining.");
+  }
+
+  function finishJoining() {
+    const target = aiPlayers.find((player) => player.id === joiningTarget);
+    if (!target || !joiningPlaced.length) return;
+    setNotice("Your string has joined " + target.name + ". The team has " +
+      (target.points + joiningPlaced.reduce((sum, item) => sum + item.card.points, 0)) + " points.");
+    beginPrizeSequence(["You", target.name]);
+  }
+
   function endBuilding() {
     if (!started || locked) return;
     setLocked(true);
@@ -394,7 +384,7 @@ export default function TarotGamePage() {
   }
 
   function resolvePrize(excluded: string | null) {
-    const allCards = [...placed.map((item) => item.card), ...aiPlayers.flatMap((player) => player.cards)].filter((card) => card.kind !== "WC");
+    const userPrizeCards = joiningTarget ? joiningPlaced.map((item) => item.card) : placed.map((item) => item.card);\n    const allCards = [...userPrizeCards, ...aiPlayers.flatMap((player) => player.cards)].filter((card) => card.kind !== "WC");
     const order = ["You", ...aiPlayers.map((player) => player.name)];
     const start = (dealerIndex + 1) % order.length;
     const clockwise = [...order.slice(start), ...order.slice(0, start)];
@@ -476,31 +466,47 @@ export default function TarotGamePage() {
                 <div className="placement-grid">
                   {Array.from({ length: 35 }, (_, cell) => {
                     const card = placedByCell.get(cell);
-                    return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (selectedCard && !card && !locked ? " can-place" : "")} onClick={() => card ? removePlaced(cell) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? "Remove " + card.name : "Place selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") card ? removePlaced(cell) : placeAt(cell); }}>
-                      {card && <CardFace card={card} small />}
+                    return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (selectedCard && !card && !locked ? " can-place" : "")} onClick={() => card ? (phase === "joining" ? selectCardForJoin(cell) : removePlaced(cell)) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? (phase === "joining" ? "Select " + card.name + " to join" : "Remove " + card.name) : "Place selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") card ? (phase === "joining" ? selectCardForJoin(cell) : removePlaced(cell)) : placeAt(cell); }}>
+                      {card && <CardFace card={card} small selected={joiningCardId === card.id} />}
                       {!card && selectedCard && !locked && <span className="cell-plus">+</span>}
                     </div>;
                   })}
                 </div>
-                <small className="zone-help">{locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
+                <small className="zone-help">{phase === "joining" ? "Choose a card here to move it to the accepting player’s grid." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
               </div>
-              {aiPlayers.map((player, index) => (
-                <div className="player-zone opponent-zone" key={player.id}>
-                  <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{player.points} pts</span></div>
-                  <div className="ai-string">{player.cards.map((card) => <span className="ai-card-chip" key={card.id}>{card.name} <small>+{card.points}</small></span>)}</div>
-                  <div className="ai-decision">
-                    {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
-                    {phase === "results" && <small>Prize points this round: {roundAward[player.name] ?? 0} · Total: {collectedPoints[player.name] ?? 0}</small>}
-                    {phase !== "asking" && phase !== "results" && <small>{teamNames.includes(player.name) ? "Joined your team" : "Waiting for a challenge"}</small>}
+              {aiPlayers.map((player, index) => {
+                const isJoinTarget = joiningTarget === player.id;
+                const aiBoard = new Map<number, TarotCardData>();
+                player.cards.forEach((card, cardIndex) => aiBoard.set(17 + cardIndex, card));
+                if (isJoinTarget) joiningPlaced.forEach((item) => aiBoard.set(item.cell, item.card));
+                return (
+                  <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "")} key={player.id}>
+                    <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{player.points + (isJoinTarget ? joiningPlaced.reduce((sum, item) => sum + item.card.points, 0) : 0)} pts</span></div>
+                    <div className="placement-grid ai-placement-grid">
+                      {Array.from({ length: 35 }, (_, cell) => {
+                        const card = aiBoard.get(cell);
+                        return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (isJoinTarget && !card && phase === "joining" ? " can-place" : "")} onClick={() => { if (isJoinTarget && !card) placeJoinAt(cell); }} role="button" tabIndex={0} aria-label={card ? card.name : "Join card here"} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && isJoinTarget && !card) placeJoinAt(cell); }}>
+                          {card && <CardFace card={card} small />}
+                          {!card && isJoinTarget && phase === "joining" && joiningCardId && <span className="cell-plus">+</span>}
+                        </div>;
+                      })}
+                    </div>
+                    <div className="ai-decision">
+                      {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={!placed.length}>Ask to join</button>}
+                      {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining} disabled={!joiningPlaced.length}>Finish joining</button>}
+                      {phase === "joining" && !isJoinTarget && <small>Waiting while you join {aiPlayers.find((p) => p.id === joiningTarget)?.name}'s grid</small>}
+                      {phase === "results" && <small>Prize points this round: {roundAward[player.name] ?? 0} · Total: {collectedPoints[player.name] ?? 0}</small>}
+                      {phase !== "asking" && phase !== "joining" && phase !== "results" && <small>{teamNames.includes(player.name) ? "Joined your team" : "Waiting for a challenge"}</small>}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
             <div className="table-footer"><span>✦ Each card has four connection edges</span><span>Cards cannot be rotated</span><span>Maximum four neighbours per card</span></div>
           </section>
 
           <section className="hand-panel">
-            <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
+            <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{phase === "joining" ? "Select one of your field cards, then place it on the accepting player’s grid" : locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
             {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} onClick={() => { if (!locked) { setSelected(card.id === selected ? null : card.id); setNotice(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
             {phase === "results" && <div className="round-results">
