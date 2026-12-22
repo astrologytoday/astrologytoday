@@ -118,3 +118,28 @@
 .round-results strong { display:block; margin-bottom:8px; }
 .round-results div { display:flex; flex-wrap:wrap; gap:8px 14px; }
 .round-results p { margin:8px 0 0; color:#986044; }
+
+
+/* Classic illustrated tarot card redesign */
+.tarot-card { width:104px; padding:4px; border:1px solid #80613b; border-radius:5px; background:#c6a875; box-shadow:0 5px 13px rgba(28,18,9,.24),inset 0 0 0 1px rgba(255,248,226,.45); }
+.tarot-card-inner { border:1px solid #755b39; border-radius:2px; padding:4px; background:#f1e4c7; box-shadow:inset 0 0 0 2px rgba(166,130,77,.18); }
+.tarot-card-title { min-height:23px; color:#382a1c; font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif; font-size:.57rem; letter-spacing:.025em; text-transform:uppercase; }
+.tarot-card-meta { min-height:15px; display:flex; justify-content:space-between; align-items:center; gap:2px; padding:2px 2px 3px; color:#655036; font-family:Georgia,serif; font-size:.37rem; line-height:1; border-top:1px solid rgba(117,91,57,.35); }
+.tarot-card-planet { color:var(--card-accent,#745b3b); font-weight:700; white-space:nowrap; }
+.tarot-card-art { flex:1; min-height:0; display:block; position:relative; overflow:hidden; border:0; background:#e8d7b1; }
+.tarot-card-art:before,.tarot-card-art:after { display:none; }
+.tarot-illustration { display:block; width:100%; height:100%; filter:sepia(.08); }
+.art-caption { bottom:4px; left:0; right:0; padding:2px 0; color:#f7edda; background:rgba(55,42,27,.76); font-family:Georgia,serif; font-size:.34rem; letter-spacing:.12em; }
+.tarot-card-footer { min-height:12px; align-items:center; padding-top:3px; color:#604a2d; font-family:Georgia,serif; font-size:.38rem; letter-spacing:.02em; }
+.tarot-card-small { width:100%; padding:2px; }
+.tarot-card-small .tarot-card-inner { padding:2px; }
+.tarot-card-small .tarot-card-title { min-height:13px; font-size:.31rem; }
+.tarot-card-small .tarot-card-meta { min-height:10px; font-size:.25rem; padding:1px; }
+.tarot-card-small .art-caption { font-size:.22rem; padding:1px 0; }
+.tarot-card-small .tarot-card-footer { min-height:8px; font-size:.23rem; padding-top:1px; }
+.tarot-card-small .tarot-illustration { height:100%; }
+.tarot-card.fire,.tarot-card.water,.tarot-card.air,.tarot-card.earth,.tarot-card.planet,.tarot-card.wild { background:#c6a875; }
+.tarot-card.fire .tarot-card-art,.tarot-card.water .tarot-card-art,.tarot-card.air .tarot-card-art,.tarot-card.earth .tarot-card-art,.tarot-card.planet .tarot-card-art,.tarot-card.wild .tarot-card-art { background:#e8d7b1; }
+@media (max-width:1100px) { .tarot-card { width:86px; } }
+@media (max-width:760px) { .tarot-card { width:72px; } }
+@media (max-width:430px) { .tarot-card { width:66px; } }
