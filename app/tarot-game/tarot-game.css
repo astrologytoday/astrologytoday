@@ -218,3 +218,7 @@
 }
 .game-final-results h2 { margin:10px 0; }
 .game-final-results .gold-button { margin-top:14px; }
+
+.prize-pile-summary > div:first-child { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.prize-pile-thumbnails { display:flex; align-items:flex-end; gap:4px; }
+.prize-pile-thumbnails .tarot-card { width:27px; height:43px; flex:0 0 27px; box-shadow:0 1px 3px rgba(0,0,0,.25); }
