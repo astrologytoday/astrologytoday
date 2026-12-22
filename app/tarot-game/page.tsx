@@ -932,19 +932,29 @@ export default function TarotGamePage() {
     const userPoints = userCards.reduce((sum, card) => sum + card.points, 0);
     const rivalBest = Math.max(0,
       ...aiPlayers.filter((player) => player.id !== playerId).map((player) => player.points));
-    // Use the same decision rule as computer-to-computer invitations:
-    // accept a legal alliance when the combined string would beat every rival.
-    const accepts = legal && target.points + userPoints > rivalBest;
+    const targetGroup = alliances.find((group) => group.includes(target.name)) ?? [target.name];
+    const groupVoters = targetGroup
+      .map((name) => aiPlayers.find((player) => player.name === name))
+      .filter((player): player is AIPlayer => !!player);
+    const acceptingVotes = groupVoters.filter((member) => member.points + userPoints > rivalBest).length;
+    const requiredVotes = Math.floor(targetGroup.length / 2) + 1;
+    const accepts = legal && acceptingVotes >= requiredVotes;
     if (accepts) {
-      announce(target.name + " accepts. You must now place your cards on their grid.");
+      announce(targetGroup.length > 1
+        ? targetGroup.join(" + ") + " accepted your request by majority vote (" + acceptingVotes + " of " + targetGroup.length + "). You must now place your cards on their grid."
+        : target.name + " accepts. You must now place your cards on their grid.");
       beginJoining(target.id);
       return;
     }
-    setRejectedBy(target.name);
-    if (hand.some((card) => card.id === "Judgement") && legal) setJudgementTarget(playerId);
-    else setJudgementTarget(null);
+    setRejectedBy(targetGroup.length > 1 ? targetGroup.join(" + ") : target.name);
+    // Judgement is offered after every rejection while held, even if the
+    // connection is invalid. In that case choosing Yes will explain why it
+    // cannot be used, without consuming the card.
+    setJudgementTarget(hand.some((card) => card.id === "Judgement") ? playerId : null);
     setPhase("ask-rejected");
-    announce(target.name + " rejected your request to join.");
+    announce(targetGroup.length > 1
+      ? targetGroup.join(" + ") + " rejected your request (" + acceptingVotes + " of " + targetGroup.length + " votes to accept; " + requiredVotes + " required)."
+      : target.name + " rejected your request to join.");
   }
 
   function useJudgement(useIt: boolean) {
@@ -957,13 +967,13 @@ export default function TarotGamePage() {
     }
     const target = aiPlayers.find((player) => player.id === judgementTarget);
     const legal = !!target && stringsCanJoin(bestString(connectedComponents(placed)).map((item) => item.card), target.cards);
-    setHand((cards) => cards.filter((card) => card.id !== "Judgement"));
     setJudgementTarget(null);
     if (!target || !legal) {
-      setPhase("asking");
-      announce("The Last Judgement cannot override an invalid connection. The strings remain separate.");
+      announce("The Last Judgement cannot override an invalid connection. The card remains in your hand, and the invitation stays rejected.");
+      startAIAsking();
       return;
     }
+    setHand((cards) => cards.filter((card) => card.id !== "Judgement"));
     announce("The Last Judgement is used. The legal strings are forced together.");
     beginJoining(target.id);
   }
@@ -1232,12 +1242,22 @@ export default function TarotGamePage() {
           {phase === "ask-rejected" && rejectedBy && <>
             <p className="panel-kicker">REQUEST DECLINED</p>
             <h2>{rejectedBy} rejected your request to join</h2>
-            <p>Your asking turn is complete.</p>
-            <button className="gold-button" onClick={() => {
-              setRejectedBy(null);
-              if (judgementTarget) setPhase("judgement");
-              else startAIAsking();
-            }}>Next Turn</button>
+            <p>{judgementTarget
+              ? "You still hold The Last Judgement. Would you like to use it?"
+              : "Your asking turn is complete."}</p>
+            {judgementTarget
+              ? <div className="modal-actions"><button className="quiet-button" onClick={() => {
+                  setRejectedBy(null);
+                  setJudgementTarget(null);
+                  startAIAsking();
+                }}>No</button><button className="gold-button" onClick={() => {
+                  setRejectedBy(null);
+                  setPhase("judgement");
+                }}>Use The Last Judgement</button></div>
+              : <button className="gold-button" onClick={() => {
+                  setRejectedBy(null);
+                  startAIAsking();
+                }}>Next Turn</button>}
           </>}
           {phase === "ai-invite" && pendingInvite && <>
             <p className="panel-kicker">INVITATION TO JOIN</p><h2>{pendingInvite.from} asks you to join</h2>
@@ -1246,7 +1266,7 @@ export default function TarotGamePage() {
           </>}
           {phase === "judgement" && <>
             <p className="panel-kicker">SPECIAL CARD</p><h2>Use The Last Judgement?</h2>
-            <p>You were rejected by {aiPlayers.find((player) => player.id === judgementTarget)?.name}. Judgement can force the strings together only if the connection is legal.</p>
+            <p>You were rejected by {aiPlayers.find((player) => player.id === judgementTarget)?.name}. You may use Judgement now, but it only forces the strings together when the connection is legal.</p>
             <div className="modal-actions"><button className="quiet-button" onClick={() => useJudgement(false)}>No</button><button className="gold-button" onClick={() => useJudgement(true)}>Yes</button></div>
           </>}
           {phase === "hanged" && <>
