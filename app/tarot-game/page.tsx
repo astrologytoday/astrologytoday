@@ -951,77 +951,27 @@ export default function TarotGamePage() {
     acceptingGroup: string[],
     joiningGroup: string[],
     fields: Record<string, PlacedCard[][]>,
-    allNames: string[],
+    _allNames: string[],
   ) {
     const scoreOf = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
-    const prizeScoreOf = (name: string) => (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0);
-    const groupFor = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
-    const uniqueGroups = new Map<string, string[]>();
-    allNames.forEach((name) => {
-      const group = groupFor(name);
-      uniqueGroups.set(group.slice().sort().join("|"), group);
-    });
-    const excluded = new Set([...acceptingGroup, ...joiningGroup]);
-    const rivalGroups = Array.from(uniqueGroups.values()).filter((group) => !group.some((name) => excluded.has(name)));
     const groupScore = (group: string[]) => Math.max(0, ...group.map(scoreOf));
-    const groupPrizeScore = (group: string[]) => group.reduce((sum, name) => sum + prizeScoreOf(name), 0);
     const acceptingScore = groupScore(acceptingGroup);
     const joiningScore = groupScore(joiningGroup);
     const combinedScore = acceptingScore + joiningScore;
-    const acceptingPrizeScore = groupPrizeScore(acceptingGroup);
-    const joiningPrizeScore = groupPrizeScore(joiningGroup);
-    const combinedPrizeScore = acceptingPrizeScore + joiningPrizeScore;
 
-    // Look ahead across every legally achievable rival coalition, not just the
-    // strongest team as it exists at this instant. Each merge must fit the
-    // actual card strings under the game's connection and grid rules.
-    const rivalStrings = rivalGroups
-      .map((group) => group
-        .map((name) => bestString(fields[name] ?? []).map((item) => item.card))
-        .sort((a, b) => b.reduce((sum, card) => sum + card.points, 0) - a.reduce((sum, card) => sum + card.points, 0))[0] ?? [])
-      .filter((cards) => cards.length > 0);
-    const potentialMemo = new Map<string, number>();
-    const potentialScore = (strings: TarotCardData[][]): number => {
-      if (!strings.length) return 0;
-      const key = strings.map((cards) => cards.map((card) => card.id).sort().join(",")).sort().join("|");
-      const cached = potentialMemo.get(key);
-      if (cached !== undefined) return cached;
-      let best = Math.max(...strings.map((cards) => cards.reduce((sum, card) => sum + card.points, 0)));
-      for (let i = 0; i < strings.length; i++) {
-        for (let j = i + 1; j < strings.length; j++) {
-          const merged = mergeAIStrings(strings[i], strings[j]);
-          if (!merged) continue;
-          const next = strings.filter((_, index) => index !== i && index !== j);
-          next.push(merged);
-          best = Math.max(best, potentialScore(next));
-        }
-      }
-      potentialMemo.set(key, best);
-      return best;
-    };
-    const currentRivalBest = Math.max(0, ...rivalGroups.map(groupScore));
-    const rivalBest = potentialScore(rivalStrings);
+    // Alliance decisions optimize the team's actual field score, not its
+    // probability of beating the current leader. Any positive legal partner
+    // increases the combined score, even when the resulting team may still lose.
+    // This encourages trailing teams to consolidate rather than remain isolated.
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
+    const accepts = joiningScore > 0 && combinedScore > acceptingScore;
 
-    // Only accept a new member when their contribution changes the
-    // strategic outcome: the team is currently behind (or tied) against the
-    // strongest legally achievable rival coalition, and joining moves it ahead.
-    // A team that already leads should protect its prize share rather than
-    // dilute it with an unnecessary alliance.
-    const accepts = acceptingScore <= rivalBest && combinedScore > rivalBest;
     return {
       accepts,
       acceptingScore,
       joiningScore,
       combinedScore,
-      currentRivalBest,
-      rivalBest,
       contributionRatio,
-      acceptingAlreadyLeads: acceptingScore > currentRivalBest,
-      acceptingPrizeScore,
-      joiningPrizeScore,
-      combinedPrizeScore,
-      currentRivalPrizeBest: Math.max(0, ...rivalGroups.map(groupPrizeScore)),
     };
   }
   function completeAsking() {
@@ -1125,33 +1075,17 @@ export default function TarotGamePage() {
         points: Math.max(0, ...group.map(currentScore)),
       };
     }).filter((candidate) => {
-        if (!mergeAIStrings(candidate.cards, actorGroupCards)) return false;
-        const candidateGroup = groupForCandidate(candidate.name);
-        // An invitation must make strategic sense for BOTH sides. Previously
-        // candidates were ranked only from the target's perspective, so a
-        // leading AI team could invite a nearly worthless partner simply
-        // because the partner would benefit from the combined score.
-        // The proposing team must want this alliance. The target team's
-        // separate vote happens after the invitation, preserving the chance
-        // for a rejection (and a legal Last Judgement response).
-        const actorDecision = evaluateAllianceInvitation(actorGroup, candidateGroup, currentFields, allNames);
-        return actorDecision.accepts;
-      })
-      .sort((a, b) => {
-        const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
-          actorGroup,
-          groupForCandidate(candidateName),
-          currentFields,
-          allNames,
-        );
-        const aDecision = evaluateForActor(a.name);
-        const bDecision = evaluateForActor(b.name);
-        const aMargin = aDecision.combinedScore - aDecision.rivalBest;
-        const bMargin = bDecision.combinedScore - bDecision.rivalBest;
-        const aPrizeMargin = aDecision.combinedPrizeScore - aDecision.currentRivalPrizeBest;
-        const bPrizeMargin = bDecision.combinedPrizeScore - bDecision.currentRivalPrizeBest;
-        return bMargin - aMargin || bPrizeMargin - aPrizeMargin || bDecision.contributionRatio - aDecision.contributionRatio;
-      });
+      if (!mergeAIStrings(candidate.cards, actorGroupCards)) return false;
+      const candidateGroup = groupForCandidate(candidate.name);
+      // Both sides evaluate the alliance by the points it adds to their field.
+      // Winning odds are deliberately not a condition for seeking a partner.
+      return evaluateAllianceInvitation(actorGroup, candidateGroup, currentFields, allNames).accepts;
+    }).sort((a, b) => {
+      const aDecision = evaluateAllianceInvitation(actorGroup, groupForCandidate(a.name), currentFields, allNames);
+      const bDecision = evaluateAllianceInvitation(actorGroup, groupForCandidate(b.name), currentFields, allNames);
+      return bDecision.combinedScore - aDecision.combinedScore ||
+        bDecision.joiningScore - aDecision.joiningScore;
+    });
     const target = candidates[0];
     if (!target) {
       announce(actor.name + " had no legal player to ask.");
