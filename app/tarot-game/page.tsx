@@ -1260,9 +1260,19 @@ export default function TarotGamePage() {
       .sort((a, b) => b.cards.reduce((sum, item) => sum + item.card.points, 0) - a.cards.reduce((sum, item) => sum + item.card.points, 0))[0];
     const sourceHost = hostFor(requestTeam);
     const targetHost = hostFor(targetTeam);
-    const sourceCards = sourceHost?.cards ?? [];
     const targetPlayer = aiPlayers.find((player) => player.name === targetHost?.name);
     const targetField = targetPlayer ? visibleAIField(targetPlayer) : [];
+    const sourceComponents = sourceHost ? fields[sourceHost.name] ?? [] : [];
+    const sourceCards = targetPlayer
+      ? sourceComponents
+          .slice()
+          .sort((a, b) => b.reduce((sum, item) => sum + item.card.points, 0) - a.reduce((sum, item) => sum + item.card.points, 0))
+          .find((component) => !!attachAIStringToField(targetField, component.map((item) => item.card))) ??
+        (() => {
+          const singleAttachable = sourceComponents.flat().find((item) => !!attachAIStringToField(targetField, [item.card]));
+          return singleAttachable ? [singleAttachable] : [];
+        })()
+      : [];
     const legalField = !!sourceCards.length && !!targetPlayer && !!attachAIStringToField(targetField, sourceCards.map((item) => item.card));
     if (!legalField) {
       announce("You cannot ask " + targetTeam.join(" + ") + " to join: no card on your team's shared field can legally connect to their field. Your cards remain where they are.");
