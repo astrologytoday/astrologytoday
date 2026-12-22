@@ -1451,8 +1451,10 @@ export default function TarotGamePage() {
     });
     const allHeldCards = [...hand, ...aiPlayers.flatMap((player) => player.hand)];
     const playableCardsRemain = hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand));
-    const playersStillHoldingCards = [hand, ...aiPlayers.map((player) => player.hand)].filter((cards) => cards.length > 0).length;
-    const finalRound = playersStillHoldingCards <= 1 || (deck.length === 0 && !playableCardsRemain);
+    // Special-effect cards alone do not keep a player active. If only one
+    // player has playable cards left, the game ends after this resolution.
+    const playersStillHoldingPlayableCards = [hand, ...aiPlayers.map((player) => player.hand)].filter((cards) => hasPlayableCards(cards)).length;
+    const finalRound = playersStillHoldingPlayableCards <= 1 || (deck.length === 0 && !playableCardsRemain);
     // End after this prize resolution if only one player still has cards in hand,
     // so the game never enters a round with just one active player. Also end when
     // the deck is empty and no playable cards remain.
@@ -1476,8 +1478,8 @@ export default function TarotGamePage() {
   }
   function finishGame() {
     const playableCardsRemain = hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand));
-    const playersStillHoldingCards = [hand, ...aiPlayers.map((player) => player.hand)].filter((cards) => cards.length > 0).length;
-    if (!gameEnding && deck.length > 0 && playersStillHoldingCards > 1 && playableCardsRemain) {
+    const playersStillHoldingPlayableCards = [hand, ...aiPlayers.map((player) => player.hand)].filter((cards) => hasPlayableCards(cards)).length;
+    if (!gameEnding && deck.length > 0 && playersStillHoldingPlayableCards > 1 && playableCardsRemain) {
       announce("The game continues because more than one player still has cards to play.");
       startRound(round + 1);
       return;
