@@ -1159,12 +1159,6 @@ export default function TarotGamePage() {
             {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} onClick={() => { if (!locked) { setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
             {activityLog.length > 0 && <section className="game-activity" aria-live="polite" aria-label="Round activity"><strong>ROUND ACTIVITY</strong><ol>{activityLog.slice(-6).map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
-            {phase === "gameover" && <div className="round-results game-final-results">
-              <strong>Game complete</strong>
-              <h2>{gameWinner === "You" ? "You win!" : gameWinner?.startsWith("Tie:") ? gameWinner : gameWinner + " wins!"}</h2>
-              <div>{["You", ...aiPlayers.map((player) => player.name)].map((name) => <span key={name}>{name}: {(prizePiles[name] ?? []).length} prize cards · {(prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0)} points</span>)}</div>
-              <button className="gold-button" onClick={() => startRound(1)}>Start a new game</button>
-            </div>}
             {phase === "results" && <div className="round-results">
               <strong>Round prize distribution</strong>
               {winningTeam.length > 0 && <p>Winning player/team: {winningTeam.join(" + ")}</p>}
@@ -1176,8 +1170,23 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "results" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
+      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "results" || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
+          {phase === "gameover" && !prizePileViewer && !trashPileViewer && <>
+            <p className="panel-kicker">GAME COMPLETE</p>
+            <div className="game-winner-announcement">
+              <span className="game-winner-sparkle" aria-hidden="true">✦</span>
+              <h2>{gameWinner === "You" ? "You Won!" : gameWinner?.startsWith("Tie:") ? "It's a Tie!" : gameWinner + " wins!"}</h2>
+              <span className="game-winner-sparkle" aria-hidden="true">✦</span>
+            </div>
+            {gameWinner?.startsWith("Tie:") && <p>{gameWinner.replace("Tie: ", "")}</p>}
+            <div className="round-results-modal-list">
+              {["You", ...aiPlayers.map((player) => player.name)].map((name) => (
+                <div key={name}><span>{name}</span><strong>{(prizePiles[name] ?? []).length} cards · {(prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0)} points</strong></div>
+              ))}
+            </div>
+            <button className="gold-button" onClick={() => startRound(1)}>Start a new game</button>
+          </>}
           {phase === "results" && !prizePileViewer && !trashPileViewer && <>
             <p className="panel-kicker">ROUND COMPLETE</p>
             <h2>{winningTeam.length ? winningTeam.join(" + ") + " won the round" : roundTieSummary ? "Game tie" : "No winning team"}</h2>
