@@ -797,9 +797,21 @@ export default function TarotGamePage() {
           currentScore("You") * (partner === "You" ? 0 : 1),
           ...aiPlayers.filter((player) => player.name !== actor.name && player.name !== partner)
             .map((player) => currentScore(player.name)));
+        const groupForCandidate = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
+        const groupScore = (group: string[]) => group.reduce((sum, name) => sum + currentScore(name), 0);
+        const aGroup = groupForCandidate(a.name);
+        const bGroup = groupForCandidate(b.name);
+        const aCanForce = actor.hand.some((card) => card.id === "Judgement") &&
+          groupScore(aGroup) > rivalScore(a.name) &&
+          actorGroup.reduce((sum, name) => sum + currentScore(name), 0) + groupScore(aGroup) > rivalScore(a.name);
+        const bCanForce = actor.hand.some((card) => card.id === "Judgement") &&
+          groupScore(bGroup) > rivalScore(b.name) &&
+          actorGroup.reduce((sum, name) => sum + currentScore(name), 0) + groupScore(bGroup) > rivalScore(b.name);
+        // A Judgement holder deliberately seeks a strong, currently winning
+        // AI alliance that is likely to reject, creating a valid forced-join opportunity.
+        if (aCanForce !== bCanForce) return aCanForce ? -1 : 1;
         const aMargin = actor.points + a.points - rivalScore(a.name);
         const bMargin = actor.points + b.points - rivalScore(b.name);
-        // Prefer an alliance that most clearly secures the round, then the stronger partner.
         return bMargin - aMargin || b.points - a.points;
       });
     const target = candidates[0];
@@ -855,7 +867,9 @@ export default function TarotGamePage() {
       }
     } else {
       const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
-      const judgementWins = hasJudgement && actor.points + target.points > rivalBest;
+      const targetGroup = alliances.find((group) => group.includes(target.name)) ?? [target.name];
+      const targetGroupScore = targetGroup.reduce((sum, name) => sum + currentScore(name), 0);
+      const judgementWins = hasJudgement && actorGroupScore + targetGroupScore > rivalBest;
       const forcedMerge = judgementWins && targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
       if (forcedMerge && targetPlayer) {
         setAiPlayers((players) => players.map((player) =>
@@ -990,9 +1004,9 @@ export default function TarotGamePage() {
       return next;
     });
     const finalRound = deck.length === 0;
-    // Any cards still held after the final deal have no remaining opportunity
-    // to be played. Move them to the trash so all 78 cards are accounted for
-    // and the game cannot become trapped in an empty extra round.
+    // Once the deck is exhausted, no held card can be played in another round.
+    // This includes unused Judgement and Hanged Man cards: they are discarded
+    // so the final results can always be reached.
     const strandedCards = finalRound
       ? [...hand, ...aiPlayers.flatMap((player) => player.hand)]
       : [];
@@ -1011,11 +1025,13 @@ export default function TarotGamePage() {
       : "The winning team received the selected string from each field. Extra strings and wild cards went to the trash. Prize cards were dealt evenly and randomly, starting with the dealer or next winning player.");
   }
   function finishGame() {
-    const cardsStillHeld = hand.length + aiPlayers.reduce((sum, player) => sum + player.hand.length, 0);
-    if (cardsStillHeld > 0) {
-      announce("The game cannot end yet. " + cardsStillHeld + " cards are still in players' hands. Continue playing until every card has been played.");
-      setPhase("results");
-      return;
+    // The exhausted deck is the end condition. Never let unused special cards
+    // strand the game after the final round.
+    const cardsStillHeld = [...hand, ...aiPlayers.flatMap((player) => player.hand)];
+    if (deck.length === 0 && cardsStillHeld.length) {
+      setTrashPile((current) => [...current, ...cardsStillHeld]);
+      setHand([]);
+      setAiPlayers((players) => players.map((player) => ({ ...player, hand: [] })));
     }
     const names = ["You", ...aiPlayers.map((player) => player.name)];
     const totals = names.map((name) => ({ name, points: (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0) }));
