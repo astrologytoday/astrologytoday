@@ -383,3 +383,10 @@
   text-align:right;
 }
 .game-modal > .gold-button { margin-top:10px; }
+
+
+/* Keep the table visible behind round and game dialogs. */
+.game-modal-backdrop {
+  background:rgba(14,11,9,.04);
+  backdrop-filter:blur(2px);
+}
