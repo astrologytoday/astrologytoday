@@ -723,6 +723,62 @@ export default function TarotGamePage() {
     })[0] ?? [];
   }
 
+  function evaluateAllianceInvitation(
+    acceptingGroup: string[],
+    joiningGroup: string[],
+    fields: Record<string, PlacedCard[][]>,
+    allNames: string[],
+  ) {
+    const scoreOf = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
+    const groupFor = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
+    const uniqueGroups = new Map<string, string[]>();
+    allNames.forEach((name) => {
+      const group = groupFor(name);
+      uniqueGroups.set(group.slice().sort().join("|"), group);
+    });
+    const excluded = new Set([...acceptingGroup, ...joiningGroup]);
+    const rivalGroups = Array.from(uniqueGroups.values()).filter((group) => !group.some((name) => excluded.has(name)));
+    const groupScore = (group: string[]) => Math.max(0, ...group.map(scoreOf));
+    const groupCards = (group: string[]) => group
+      .map((name) => bestString(fields[name] ?? []).map((item) => item.card))
+      .sort((a, b) => b.reduce((sum, card) => sum + card.points, 0) - a.reduce((sum, card) => sum + card.points, 0))[0] ?? [];
+    const acceptingScore = groupScore(acceptingGroup);
+    const joiningScore = groupScore(joiningGroup);
+    const combinedScore = acceptingScore + joiningScore;
+    const currentRivalBest = Math.max(0, ...rivalGroups.map(groupScore));
+    const rivalFields = rivalGroups.map((group) => groupCards(group)).filter((cards) => cards.length);
+    let rivalBest = currentRivalBest;
+    let explored = 0;
+    const explore = (cards: TarotCardData[], remaining: TarotCardData[][]) => {
+      rivalBest = Math.max(rivalBest, cards.reduce((sum, card) => sum + card.points, 0));
+      if (++explored > 12000) return;
+      remaining.forEach((field, index) => {
+        const merged = mergeAIStrings(cards, field);
+        if (merged) explore(merged, remaining.filter((_, next) => next !== index));
+      });
+    };
+    rivalFields.forEach((field, index) => explore(field, rivalFields.filter((_, next) => next !== index)));
+    const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
+    const acceptingAlreadyLeads = acceptingScore > currentRivalBest;
+    // A leading team protects its prize share unless a real rival coalition
+    // threatens the lead and the proposed partner contributes meaningfully.
+    const minimumContribution = acceptingAlreadyLeads && rivalBest <= acceptingScore ? 0.22 : 0.16;
+    const hasStrategicReasonToJoin = !acceptingAlreadyLeads || rivalBest > acceptingScore;
+    const accepts = combinedScore > rivalBest &&
+      hasStrategicReasonToJoin &&
+      contributionRatio >= minimumContribution;
+    return {
+      accepts,
+      acceptingScore,
+      joiningScore,
+      combinedScore,
+      currentRivalBest,
+      rivalBest,
+      contributionRatio,
+      acceptingAlreadyLeads,
+    };
+  }
+
   function completeAsking() {
     const names = ["You", ...aiPlayers.map((player) => player.name)];
     const parent = new Map<string, string>(names.map((name) => [name, name] as [string, string]));
@@ -855,40 +911,19 @@ export default function TarotGamePage() {
       announce(actor.name + " wants " + actorGroup.join(" + ") + " to join " + targetGroup.join(" + ") + ". Your team must vote before the invitation can proceed.");
       return;
     }
-    const actorGroupScore = actorGroup.reduce((sum, name) => sum + currentScore(name), 0);
-    const targetGroupScore = targetGroup.reduce((sum, name) => sum + currentScore(name), 0);
-    const mergedNames = new Set([...actorGroup, ...targetGroup]);
-    const rivalGroups = new Map<string, string[]>();
-    ["You", ...aiPlayers.map((player) => player.name)].forEach((name) => {
-      if (mergedNames.has(name)) return;
-      const group = groupFor(name);
-      rivalGroups.set(group.slice().sort().join("|"), group);
-    });
-    const rivalBest = Math.max(0, ...Array.from(rivalGroups.values()).map((group) =>
-      group.reduce((sum, name) => sum + currentScore(name), 0)));
-    const combinedScore = actorGroupScore + targetGroupScore;
-
-    // Do not dilute an alliance that is already winning just to make it larger.
-    // On later rounds, allow a deliberate sacrifice when the human player is
-    // leading the game and is already part of the target alliance.
-    const userPile = (prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0);
-    const aiPile = (prizePiles[target.name] ?? []).reduce((sum, card) => sum + card.points, 0);
-    const userIsGameLeader = userPile > Math.max(0, ...aiPlayers
-      .filter((player) => player.name !== target.name)
-      .map((player) => (prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)));
-    const strategicDilution = round > 1 && targetGroup.includes("You") && userIsGameLeader && userPile > aiPile;
-    const targetAlreadyWinning = targetGroupScore > rivalBest;
+    const evaluation = evaluateAllianceInvitation(targetGroup, actorGroup, currentFields, ["You", ...aiPlayers.map((player) => player.name)]);
     const targetVoters = targetGroup
       .map((name) => aiPlayers.find((player) => player.name === name))
       .filter((player): player is AIPlayer => !!player);
-    const acceptingVotes = targetVoters.filter((member) =>
-      actorGroupScore + member.points > rivalBest &&
-      (member.points <= rivalBest || strategicDilution)
-    ).length;
+    const acceptingVotes = targetVoters.filter((member) => {
+      const stableTrait = Array.from(member.name).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 8;
+      const requiredContribution = 0.14 + stableTrait * 0.015;
+      return evaluation.combinedScore > evaluation.rivalBest &&
+        (!evaluation.acceptingAlreadyLeads || evaluation.rivalBest > evaluation.acceptingScore) &&
+        evaluation.contributionRatio >= requiredContribution;
+    }).length;
     const requiredVotes = Math.floor(targetGroup.length / 2) + 1;
-    const accepts = !!targetPlayer && combinedScore > rivalBest &&
-      (!targetAlreadyWinning || strategicDilution) &&
-      acceptingVotes >= requiredVotes;
+    const accepts = !!targetPlayer && evaluation.accepts && acceptingVotes >= requiredVotes;
     if (accepts) {
       const mergedCards = targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
       if (!targetPlayer || !mergedCards) {
@@ -1040,36 +1075,20 @@ export default function TarotGamePage() {
     const legal = stringsCanJoin(userCards, target.cards);
     const targetGroup = alliances.find((group) => group.includes(target.name)) ?? [target.name];
     const targetNames = new Set(targetGroup);
-    // Estimate the strongest opposing alliance that could legally form from
-    // the remaining fields. This includes the human player's field: rejecting
-    // the offer leaves that player free to join another opponent.
-    const rivalFields = [
-      { name: "You", cards: userCards },
-      ...aiPlayers
-        .filter((player) => !targetNames.has(player.name) && player.cards.length > 0)
-        .map((player) => ({ name: player.name, cards: player.cards })),
-    ].filter((field) => field.cards.length > 0);
-    const scoreCards = (cards: TarotCardData[]) => cards.reduce((sum, card) => sum + card.points, 0);
-    let rivalBest = 0;
-    const exploreRivalAlliances = (cards: TarotCardData[], remaining: typeof rivalFields) => {
-      rivalBest = Math.max(rivalBest, scoreCards(cards));
-      remaining.forEach((field, index) => {
-        const merged = mergeAIStrings(cards, field.cards);
-        if (merged) exploreRivalAlliances(merged, remaining.filter((_, next) => next !== index));
-      });
-    };
-    rivalFields.forEach((field, index) =>
-      exploreRivalAlliances(field.cards, rivalFields.filter((_, next) => next !== index))
-    );
-    const userPoints = scoreCards(userCards);
+    const fields = getFieldComponents();
+    const evaluation = evaluateAllianceInvitation(targetGroup, ["You"], fields, ["You", ...aiPlayers.map((player) => player.name)]);
     const groupVoters = targetGroup
       .map((name) => aiPlayers.find((player) => player.name === name))
       .filter((player): player is AIPlayer => !!player);
-    const acceptingVotes = groupVoters.filter((member) =>
-      scoreCards(target.cards) + userPoints > rivalBest
-    ).length;
+    const acceptingVotes = groupVoters.filter((member) => {
+      const stableTrait = Array.from(member.name).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 8;
+      const requiredContribution = 0.14 + stableTrait * 0.015;
+      return evaluation.combinedScore > evaluation.rivalBest &&
+        (!evaluation.acceptingAlreadyLeads || evaluation.rivalBest > evaluation.acceptingScore) &&
+        evaluation.contributionRatio >= requiredContribution;
+    }).length;
     const requiredVotes = Math.floor(targetGroup.length / 2) + 1;
-    const accepts = legal && acceptingVotes >= requiredVotes;
+    const accepts = legal && evaluation.combinedScore > evaluation.rivalBest && acceptingVotes >= requiredVotes;
     if (accepts) {
       announce(targetGroup.length > 1
         ? targetGroup.join(" + ") + " accepted your request by majority vote (" + acceptingVotes + " of " + targetGroup.length + "). You must now place your cards on their grid."
