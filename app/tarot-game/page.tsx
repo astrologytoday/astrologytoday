@@ -510,6 +510,7 @@ export default function TarotGamePage() {
     const target = aiPlayers.find((player) => player.id === joiningTarget);
     if (!target || !joiningPlaced.length) return;
     mergeAlliance("You", target.name);
+    announce("Your selected cards are attached to " + target.name + "'s grid. The alliance is complete.");
     startAIAsking();
   }
 
@@ -728,35 +729,11 @@ export default function TarotGamePage() {
     const actor = aiPlayers.find((player) => player.name === pendingInvite.from);
     if (!actor) return;
     if (accept) {
-      const userString = bestString(connectedComponents(placed));
-      const aiString = actor.cards;
-      let moved: PlacedCard[] | null = null;
-      const directions = [-7, 7, -1, 1];
-      for (const userItem of userString) {
-        for (const direction of directions) {
-          const cells = aiString.map((_, index) => userItem.cell + direction * (index + 1));
-          if (cells.some((cell) => cell < 0 || cell >= 35 || (direction === 1 && Math.floor(cell / 7) !== Math.floor(userItem.cell / 7)) || (direction === -1 && Math.floor(cell / 7) !== Math.floor(userItem.cell / 7)) || placed.some((item) => item.cell === cell))) continue;
-          const ordered = direction < 0 || direction === -7 ? [...aiString].reverse() : aiString;
-          if (!canConnect(userItem.card, ordered[0])) continue;
-          moved = ordered.map((card, index) => ({ card, cell: cells[index] }));
-          break;
-        }
-        if (moved) break;
-      }
-      if (!moved) {
-        announce("You accepted " + actor.name + "'s invitation, but the strings could not be fitted into your grid without breaking the connection rules.");
-        setPendingInvite(null);
-        setPhase("ai-asking");
-        setAskingCursor((value) => value + 1);
-        return;
-      }
-      setPlaced((items) => [...items, ...moved!]);
-      setAiPlayers((players) => players.map((player) => player.id === actor.id ? { ...player, cards: [], points: 0 } : player));
-      mergeAlliance(actor.name, "You");
+      // Let the player choose the exact legal placement on the AI grid. The previous
+      // automatic straight-line placement could silently fail on occupied/edge cells.
       setPendingInvite(null);
-      setPhase("ai-asking");
-      setAskingCursor((value) => value + 1);
-      announce("You accepted " + actor.name + "'s invitation. Their cards moved onto your grid and the alliance is connected.");
+      beginJoining(actor.id);
+      announce("You accepted " + actor.name + "'s invitation. Select your highest-scoring string and attach it to a legal open space on " + actor.name + "'s grid. Your cards will remain visible there through prize distribution.");
       return;
     }
     const canUseJudgement = actor.hand.some((card) => card.id === "Judgement") &&
@@ -863,10 +840,9 @@ export default function TarotGamePage() {
       return next;
     });
     setTrashPile((current) => [...current, ...discardedCards]);
-    setPlaced([]);
-    setJoiningPlaced([]);
-    setJoiningTarget(null);
-    setAiPlayers((players) => players.map((player) => ({ ...player, cards: [], points: 0, hand: excluded === player.name ? player.hand.filter((card) => card.id !== "The Hanged Man") : player.hand })));
+    // Keep every field visible during the results review. startRound() clears
+    // the boards only after the player explicitly starts the next round.
+    setAiPlayers((players) => players.map((player) => ({ ...player, points: player.cards.reduce((sum, card) => sum + card.points, 0), hand: excluded === player.name ? player.hand.filter((card) => card.id !== "The Hanged Man") : player.hand })));
     setPhase("results");
     announce(!resolvedTeam.length
       ? "No single winning team. All active field cards were sent to the trash pile."
@@ -1022,8 +998,21 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
+      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "results" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
+          {phase === "results" && !prizePileViewer && !trashPileViewer && <>
+            <p className="panel-kicker">ROUND COMPLETE</p>
+            <h2>{winningTeam.length ? winningTeam.join(" + ") + " won the round" : "No winning team"}</h2>
+            <p>{winningTeam.length ? "Prize cards have been distributed among the winning team:" : "No prize cards were awarded this round."}</p>
+            <div className="round-results-modal-list">
+              {["You", ...aiPlayers.map((player) => player.name)].map((name) => (
+                <div key={name}><span>{name}</span><strong>{roundPrizeCards[name]?.length ?? 0} cards · {roundAward[name] ?? 0} points</strong></div>
+              ))}
+            </div>
+            <p>{trashPile.length} cards in the trash pile. The playing fields remain visible so you can inspect every card before continuing.</p>
+            {excludedPlayer && <p>{excludedPlayer} was excluded by The Hanged Man; their share went to the trash.</p>}
+            <button className="gold-button" onClick={() => startRound(round + 1)}>Start next round</button>
+          </>}
           {trashPileViewer && <>
             <p className="panel-kicker">TRASH PILE</p><h2>Discarded cards</h2>
             <p>{trashPile.length} cards · {trashPile.reduce((sum, card) => sum + card.points, 0)} points</p>
