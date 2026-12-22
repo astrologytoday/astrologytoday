@@ -408,7 +408,8 @@ export default function TarotGamePage() {
             <div className={"timer-readout" + (seconds <= 10 ? " timer-warning" : "")}>{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</div>
             <div className="timer-track"><span style={{ width: (seconds / 60) * 100 + "%" }} /></div>
             <p>{locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
-            {locked && <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next practice round</button>}
+            {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
+            {phase === "results" && <button className="quiet-button" onClick={() => startRound(round + 1)}>Deal next practice round</button>}
           </div>
         </aside>
 
