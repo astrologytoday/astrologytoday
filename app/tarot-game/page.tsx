@@ -220,6 +220,7 @@ export default function TarotGamePage() {
   const [seconds, setSeconds] = useState(60);
   const [locked, setLocked] = useState(false);
   const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
+  const [activityLog, setActivityLog] = useState<string[]>([]);
   const [round, setRound] = useState(1);
   const [aiPlayers, setAiPlayers] = useState<AIPlayer[]>([]);
   const [phase, setPhase] = useState<GamePhase>("building");
@@ -245,6 +246,11 @@ export default function TarotGamePage() {
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
   const score = placed.reduce((sum, item) => sum + item.card.points, 0);
 
+  function announce(message: string) {
+    setNotice(message);
+    setActivityLog((items) => [...items, message].slice(-10));
+  }
+
   useEffect(() => {
     if (!started || locked || seconds <= 0) return;
     const timer = window.setInterval(() => setSeconds((value) => Math.max(0, value - 1)), 1000);
@@ -256,11 +262,12 @@ export default function TarotGamePage() {
       setLocked(true);
       setSelected(null);
       setPhase("asking");
-      setNotice("Time is up. Choose a player to ask to join your string.");
+      announce("Time is up. Choose a player to ask to join your string.");
     }
   }, [seconds, started]);
 
   function startRound(nextRound = 1) {
+    setActivityLog([]);
     let remainingDeck = nextRound === 1 ? shuffle(FULL_DECK) : deck.slice();
     let nextHand = nextRound === 1 ? [] : hand.slice();
     let nextAI: AIPlayer[] = nextRound === 1
@@ -314,7 +321,7 @@ export default function TarotGamePage() {
     setLocked(false);
     setStarted(true);
     setRound(nextRound);
-    setNotice("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
+    announce("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
   }
   function placeAt(cell: number) {
     if (!selectedCard || locked || placedByCell.has(cell)) return;
@@ -323,17 +330,17 @@ export default function TarotGamePage() {
     const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])];
     const adjacent = neighbors.filter((n) => n >= 0 && n < 35 && placedByCell.has(n)).map((n) => placedByCell.get(n)!);
     if (adjacent.length && !adjacent.some((other) => canConnect(selectedCard, other))) {
-      setNotice("That placement would create an invalid connection. Choose another space.");
+      announce("That placement would create an invalid connection. Choose another space.");
       return;
     }
     if (adjacent.length > 0 && adjacent.some((other) => !canConnect(selectedCard, other))) {
-      setNotice("Every touching edge must form a valid connection. Choose a different space.");
+      announce("Every touching edge must form a valid connection. Choose a different space.");
       return;
     }
     setPlaced((items) => [...items, { card: selectedCard, cell }]);
     setHand((items) => items.filter((card) => card.id !== selectedCard.id));
     setSelected(null);
-    setNotice(adjacent.length ? "Valid connection placed." : "Single card placed. It can remain unconnected.");
+    announce(adjacent.length ? "Valid connection placed." : "Single card placed. It can remain unconnected.");
   }
 
   function removePlaced(cell: number) {
@@ -342,7 +349,7 @@ export default function TarotGamePage() {
     if (!item) return;
     setPlaced((items) => items.filter((entry) => entry.cell !== cell));
     setHand((items) => [...items, item.card]);
-    setNotice("Card returned to your hand.");
+    announce("Card returned to your hand.");
   }
 
   function beginJoining(playerId: string) {
@@ -352,7 +359,7 @@ export default function TarotGamePage() {
     setJoiningCardId(null);
     setJoiningPlaced([]);
     setPhase("joining");
-    setNotice(target.name + " accepts. Select a card from your field, then place it beside a compatible card on their grid. Finish joining when your string is complete.");
+    announce(target.name + " accepts. Select a card from your field, then place it beside a compatible card on their grid. Finish joining when your string is complete.");
   }
 
   function selectCardForJoin(cell: number) {
@@ -360,7 +367,7 @@ export default function TarotGamePage() {
     const item = placed.find((entry) => entry.cell === cell);
     if (!item) return;
     setJoiningCardId((current) => current === item.card.id ? null : item.card.id);
-    setNotice(item.card.id === joiningCardId ? "Card deselected." : item.card.name + " selected. Choose an empty space beside a compatible card on the accepting player's grid.");
+    announce(item.card.id === joiningCardId ? "Card deselected." : item.card.name + " selected. Choose an empty space beside a compatible card on the accepting player's grid.");
   }
 
   function placeJoinAt(cell: number) {
@@ -376,17 +383,17 @@ export default function TarotGamePage() {
     const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
       .filter((n) => n >= 0 && n < 35 && occupied.has(n));
     if (!neighbors.length) {
-      setNotice("Your card must touch the accepting player's string.");
+      announce("Your card must touch the accepting player's string.");
       return;
     }
     if (neighbors.length > 4 || neighbors.some((n) => !canConnect(item.card, occupied.get(n)!))) {
-      setNotice("That placement creates an invalid edge connection. Choose another space.");
+      announce("That placement creates an invalid edge connection. Choose another space.");
       return;
     }
     setJoiningPlaced((items) => [...items, { card: item.card, cell }]);
     setPlaced((items) => items.filter((entry) => entry.card.id !== item.card.id));
     setJoiningCardId(null);
-    setNotice("Card joined successfully. You can add another card or finish joining.");
+    announce("Card joined successfully. You can add another card or finish joining.");
   }
 
   function finishJoining() {
@@ -401,26 +408,16 @@ export default function TarotGamePage() {
     setLocked(true);
     setSelected(null);
     setPhase("asking");
-    setNotice("The fields are locked. Choose an opponent and ask them to join your string.");
+    announce("The fields are locked. Choose an opponent and ask them to join your string.");
   }
 
   function beginPrizeSequence(team: string[]) {
-    const teamScore = team.reduce((sum, name) => sum + (name === "You"
-      ? (joiningTarget ? joiningPlaced.reduce((total, item) => total + item.card.points, 0) : placed.reduce((total, item) => total + item.card.points, 0))
-      : (aiPlayers.find((player) => player.name === name)?.points ?? 0)), 0);
-    const rivalScores = [
-      ...(team.includes("You") ? [] : [placed.reduce((sum, item) => sum + item.card.points, 0)]),
-      ...aiPlayers.filter((player) => !team.includes(player.name)).map((player) => player.points),
-    ];
-    if (teamScore <= Math.max(0, ...rivalScores)) {
-      setTeamNames([]);
-      resolvePrize(null, []);
-      return;
-    }
+    // completeAsking already selected the sole highest-scoring alliance. Do not re-rank it against individual player scores.
+
     setTeamNames(team);
     if (hand.some((card) => card.id === "The Hanged Man")) {
       setPhase("hanged");
-      setNotice("A Hanged Man is in your hand. Decide whether to use it before prize cards are collected.");
+      announce("A Hanged Man is in your hand. Decide whether to use it before prize cards are collected.");
       return;
     }
     const hangedHolder = aiPlayers.find((player) => player.hand.some((card) => card.id === "The Hanged Man"));
@@ -452,7 +449,7 @@ export default function TarotGamePage() {
     setAskingCursor(0);
     setPendingInvite(null);
     setPhase("ai-asking");
-    setNotice("Your asking turn is complete. Each computer now gets an opportunity to ask another player to join.");
+    announce("Your asking turn is complete. Each computer now gets an opportunity to ask another player to join.");
     if (!queue.length) completeAsking();
   }
 
@@ -508,14 +505,14 @@ export default function TarotGamePage() {
       .sort((a, b) => b.points - a.points);
     const target = candidates[0];
     if (!target) {
-      setNotice(actor.name + " has no legal player to ask. Continue to the next computer.");
+      announce(actor.name + " has no legal player to ask. Continue to the next computer.");
       setAskingCursor((value) => value + 1);
       return;
     }
     if (target.name === "You") {
       setPendingInvite({ from: actor.name, to: "You" });
       setPhase("ai-invite");
-      setNotice(actor.name + " is asking you to join strings. Decide whether to accept.");
+      announce(actor.name + " is asking you to join strings. Decide whether to accept.");
       return;
     }
     const targetPlayer = aiPlayers.find((player) => player.name === target.name);
@@ -524,16 +521,16 @@ export default function TarotGamePage() {
     const accepts = !!targetPlayer && actor.points + targetPlayer.points > rivalBest && targetPlayer.points < actor.points * 1.8;
     if (accepts) {
       mergeAlliance(actor.name, target.name);
-      setNotice(actor.name + " asked " + target.name + " to join, and they accepted.");
+      announce(actor.name + " asked " + target.name + " to join, and they accepted.");
     } else {
       const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
       const judgementWins = hasJudgement && actor.points + target.points > rivalBest;
       if (judgementWins) {
         mergeAlliance(actor.name, target.name);
         setAiPlayers((players) => players.map((player) => player.id === actor.id ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") } : player));
-        setNotice(actor.name + " was rejected but used The Last Judgement to force the legal connection.");
+        announce(actor.name + " was rejected but used The Last Judgement to force the legal connection.");
       } else {
-        setNotice(actor.name + " asked " + target.name + " to join, but they declined.");
+        announce(actor.name + " asked " + target.name + " to join, but they declined.");
       }
     }
     setAskingCursor((value) => value + 1);
@@ -548,7 +545,7 @@ export default function TarotGamePage() {
       setPendingInvite(null);
       setPhase("ai-asking");
       setAskingCursor((value) => value + 1);
-      setNotice("You accepted " + actor.name + "'s invitation. The alliance is recorded.");
+      announce("You accepted " + actor.name + "'s invitation. The alliance is recorded.");
       return;
     }
     const canUseJudgement = actor.hand.some((card) => card.id === "Judgement") &&
@@ -558,9 +555,9 @@ export default function TarotGamePage() {
     if (canUseJudgement) {
       setAiPlayers((players) => players.map((player) => player.id === actor.id ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") } : player));
       mergeAlliance(actor.name, "You");
-      setNotice(actor.name + " was rejected but chose to use The Last Judgement to force the legal connection.");
+      announce(actor.name + " was rejected but chose to use The Last Judgement to force the legal connection.");
     } else {
-      setNotice("You declined " + actor.name + "'s invitation.");
+      announce("You declined " + actor.name + "'s invitation.");
     }
     setPendingInvite(null);
     setPhase("ai-asking");
@@ -580,11 +577,11 @@ export default function TarotGamePage() {
     const combinedWins = target.points + userPoints > rivalBest;
     const accepts = legal && !(aiCanWinAlone && partnerIsMuchSmaller) && combinedWins;
     if (accepts) {
-      setNotice(target.name + " accepts. You must now place your cards on their grid.");
+      announce(target.name + " accepts. You must now place your cards on their grid.");
       beginJoining(target.id);
       return;
     }
-    setNotice(!legal ? target.name + " rejects. The strings do not have a legal connecting edge." : target.name + " rejects. Their own string gives them a better chance of winning without splitting the prize.");
+    announce(!legal ? target.name + " rejects. The strings do not have a legal connecting edge." : target.name + " rejects. Their own string gives them a better chance of winning without splitting the prize.");
     if (hand.some((card) => card.id === "Judgement")) {
       setJudgementTarget(playerId);
       setPhase("judgement");
@@ -595,7 +592,7 @@ export default function TarotGamePage() {
     if (!useIt || !judgementTarget) {
       setPhase("asking");
       setJudgementTarget(null);
-      setNotice("The Last Judgement was not used. You may ask another player.");
+      announce("The Last Judgement was not used. You may ask another player.");
       return;
     }
     const target = aiPlayers.find((player) => player.id === judgementTarget);
@@ -604,10 +601,10 @@ export default function TarotGamePage() {
     setJudgementTarget(null);
     if (!target || !legal) {
       setPhase("asking");
-      setNotice("The Last Judgement cannot override an invalid connection. The strings remain separate.");
+      announce("The Last Judgement cannot override an invalid connection. The strings remain separate.");
       return;
     }
-    setNotice("The Last Judgement is used. The legal strings are forced together.");
+    announce("The Last Judgement is used. The legal strings are forced together.");
     beginJoining(target.id);
   }
 
@@ -646,7 +643,7 @@ export default function TarotGamePage() {
     setJoiningTarget(null);
     setAiPlayers((players) => players.map((player) => ({ ...player, cards: [], points: 0, hand: excluded === player.name ? player.hand.filter((card) => card.id !== "The Hanged Man") : player.hand })));
     setPhase("results");
-    setNotice(!resolvedTeam.length
+    announce(!resolvedTeam.length
       ? "There was a tie for the highest score. All field cards go to the trash."
       : "The winning team collected all field cards. Prize cards were shuffled and dealt among team members, starting at the dealer.");
   }
@@ -659,7 +656,7 @@ export default function TarotGamePage() {
     setGameWinner(leaders.length === 1 ? leaders[0].name : "Tie: " + leaders.map((entry) => entry.name).join(", "));
     setPhase("gameover");
     setStarted(false);
-    setNotice("The deck is exhausted. Final scores are based on each player's own Prize Card Pile.");
+    announce("The deck is exhausted. Final scores are based on each player's own Prize Card Pile.");
   }
 
   function chooseHangedTarget(name: string) {
@@ -769,7 +766,7 @@ export default function TarotGamePage() {
 
           <section className="hand-panel">
             <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{phase === "joining" ? "Select one of your field cards, then place it on the accepting player’s grid" : locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
-            {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} onClick={() => { if (!locked) { setSelected(card.id === selected ? null : card.id); setNotice(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
+            {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} onClick={() => { if (!locked) { setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
             {phase === "gameover" && <div className="round-results game-final-results">
               <strong>Game complete</strong>
