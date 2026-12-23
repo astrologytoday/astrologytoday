@@ -470,3 +470,43 @@
 .hand-cards .tarot-card.is-draggable { cursor: grab; touch-action: pan-y; }
 .hand-cards .tarot-card.is-draggable:active { cursor: grabbing; }
 .hand-cards .tarot-card.is-dragging { opacity: .42; transform: scale(.97); }
+
+
+/* Integrated audio controls */
+.tarot-topbar-right { flex-wrap:wrap; }
+.tarot-audio-controls {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:5px 9px;
+  border:1px solid rgba(197,163,108,.28);
+  border-radius:999px;
+  background:rgba(22,31,29,.48);
+  color:#d7c29a;
+  font-size:.55rem;
+  letter-spacing:.1em;
+}
+.audio-mute-button {
+  width:25px;
+  height:25px;
+  display:grid;
+  place-items:center;
+  padding:0;
+  border:1px solid rgba(197,163,108,.45);
+  border-radius:50%;
+  background:rgba(197,163,108,.12);
+  color:#e2c78f;
+  font-size:.85rem;
+  cursor:pointer;
+}
+.audio-mute-button:hover { background:rgba(197,163,108,.25); }
+.tarot-audio-controls input[type="range"] {
+  width:74px;
+  height:3px;
+  accent-color:#c5a36c;
+  cursor:pointer;
+}
+@media (max-width:760px) {
+  .tarot-audio-controls { gap:5px; padding:4px 7px; }
+  .tarot-audio-controls input[type="range"] { width:52px; }
+}
