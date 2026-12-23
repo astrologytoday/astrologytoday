@@ -1153,6 +1153,7 @@ export default function TarotGamePage() {
     const currentRivalBest = Math.max(0, ...rivalScores);
     const rivalBest = currentRivalBest;
     const outsideGroups = [joiningGroup, ...rivalGroups];
+    const outsideFutureTurns = outsideGroups.reduce((sum, group) => sum + remainingAskingCapacity(group), 0);
     let strongestOutsideThreat = Math.max(0, ...outsideGroups.map((group) => scoreOf(group)));
     for (let i = 0; i < outsideGroups.length; i++) {
       for (let j = i + 1; j < outsideGroups.length; j++) {
@@ -1162,6 +1163,22 @@ export default function TarotGamePage() {
           ...cardsOf(outsideGroups[j]),
         ]).score;
         strongestOutsideThreat = Math.max(strongestOutsideThreat, pairScore);
+      }
+    }
+    // A third team with multiple remaining turns can recruit two teams whose
+    // own turns have already passed. Include those possible three-team threats.
+    if (outsideFutureTurns >= 2) {
+      for (let i = 0; i < outsideGroups.length; i++) {
+        for (let j = i + 1; j < outsideGroups.length; j++) {
+          for (let k = j + 1; k < outsideGroups.length; k++) {
+            const trioScore = bestAlliancePotential([
+              ...cardsOf(outsideGroups[i]),
+              ...cardsOf(outsideGroups[j]),
+              ...cardsOf(outsideGroups[k]),
+            ]).score;
+            strongestOutsideThreat = Math.max(strongestOutsideThreat, trioScore);
+          }
+        }
       }
     }
 
@@ -1193,6 +1210,22 @@ export default function TarotGamePage() {
             ...cardsOf(futureGroups[j]),
           ]).score;
           futureOpportunityScore = Math.max(futureOpportunityScore, projected);
+        }
+      }
+    }
+    if (futureExpansionCapacity >= 3) {
+      for (let i = 0; i < futureGroups.length; i++) {
+        for (let j = i + 1; j < futureGroups.length; j++) {
+          for (let k = j + 1; k < futureGroups.length; k++) {
+            const projected = bestAlliancePotential([
+              ...acceptingCards,
+              ...joiningCards,
+              ...cardsOf(futureGroups[i]),
+              ...cardsOf(futureGroups[j]),
+              ...cardsOf(futureGroups[k]),
+            ]).score;
+            futureOpportunityScore = Math.max(futureOpportunityScore, projected);
+          }
         }
       }
     }
@@ -1381,6 +1414,20 @@ export default function TarotGamePage() {
               ...cardsForNames(futureGroups[i]),
               ...cardsForNames(futureGroups[j]),
             ]).score);
+          }
+        }
+      }
+      if (futureGroups.length > 2 && futureTurnBudget >= 3) {
+        for (let i = 0; i < futureGroups.length; i++) {
+          for (let j = i + 1; j < futureGroups.length; j++) {
+            for (let k = j + 1; k < futureGroups.length; k++) {
+              best = Math.max(best, bestAlliancePotential([
+                ...seedCards,
+                ...cardsForNames(futureGroups[i]),
+                ...cardsForNames(futureGroups[j]),
+                ...cardsForNames(futureGroups[k]),
+              ]).score);
+            }
           }
         }
       }
