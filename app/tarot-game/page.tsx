@@ -1224,8 +1224,8 @@ export default function TarotGamePage() {
         let usedTarget: PlannedString | null = null;
         for (const source of actorStrings) {
           for (const target of targetStrings) {
-            const fitted = fitAllianceField(target.field, source.cards, 2500) ??
-              fitAllianceField(source.field, target.cards, 2500);
+            const fitted = fitAllianceField(target.field, source.cards) ??
+              fitAllianceField(source.field, target.cards);
             if (!fitted) continue;
             merged = { cards: fitted.map((item) => item.card), field: fitted };
             usedActor = source;
@@ -1298,7 +1298,7 @@ export default function TarotGamePage() {
       // invitation from another team (including the human player). Only skip
       // asking when the proposing team is already mathematically safe.
       return !actorDecision.alreadySafe &&
-        actorGroupStrings.some((cards) => !!fitAllianceField(targetField, cards, 6000))
+        actorGroupStrings.some((cards) => !!fitAllianceField(targetField, cards))
         ? [{ ...candidate, projectedScore }]
         : [];
     }).sort((a, b) => {
