@@ -369,17 +369,15 @@ function visibleAIField(player: AIPlayer): PlacedCard[] {
 }
 
 /**
- * Rebuilds an alliance field from scratch. Neither team's original card order
- * or geometry is preserved: any card may be placed next to any already-placed
- * card, provided every physical edge contact is legal.
+ * Simulates adding one complete connected string to an alliance member's
+ * board. Alliance rearrangement uses the same adjacency and connection rules
+ * as normal building; it only changes which cards can be picked up and moved.
  */
 function fitAllianceField(target: PlacedCard[], source: TarotCardData[]): PlacedCard[] | null {
-  // Alliances may rearrange cards freely. Adjacency and connection rules do
-  // not apply while teams are combining their boards.
-  const cards = [...target.map((item) => item.card), ...source];
-  if (!cards.length || cards.length > 35) return null;
-  if (new Set(cards.map((card) => card.id)).size !== cards.length) return null;
-  return cards.map((card, cell) => ({ card, cell }));
+  if (!source.length) return null;
+  if (new Set([...target.map((item) => item.card.id), ...source.map((card) => card.id)]).size !== target.length + source.length) return null;
+  if (!target.length) return layoutAIString(source);
+  return attachAIStringToField(target, source);
 }
 
 /**
@@ -770,7 +768,7 @@ export default function TarotGamePage() {
     }
     setJoiningCardId(item.card.id);
     setJoiningSelectedOwner(owner);
-    announce(item.card.name + " selected from " + owner + "'s field. Choose an empty space on any alliance member's field.");
+    announce(item.card.name + " selected from " + owner + "'s field. Choose a legal empty space on any alliance member's field.");
   }
 
   function placeJoinAt(owner: string, cell: number) {
@@ -782,11 +780,43 @@ export default function TarotGamePage() {
     )) as Record<string, PlacedCard[]>;
     const destination = withoutSelected[owner] ?? [];
     if (destination.some((entry) => entry.cell === cell)) return;
+    const col = cell % 7;
+    const adjacentCells = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
+      .filter((next) => next >= 0 && next < 35);
+    const adjacent = adjacentCells
+      .map((next) => destination.find((entry) => entry.cell === next)?.card)
+      .filter((card): card is TarotCardData => !!card);
+    if (destination.length && (!adjacent.length || adjacent.some((card) => !canConnect(source.card, card)))) {
+      announce("That space does not create a legal connection. Choose an adjacent space where every touching card connects.");
+      return;
+    }
+    if (!foolPlacementIsValid(source.card, adjacent, destination)) {
+      announce("The Fool can bridge two cards, but cannot touch more than two cards.");
+      return;
+    }
     const candidate = [...destination, { card: source.card, cell }];
     setJoiningBoards({ ...withoutSelected, [owner]: candidate });
     setJoiningCardId(null);
     setJoiningSelectedOwner(null);
     announce(source.card.name + " moved from " + joiningSelectedOwner + "'s field to " + owner + "'s field.");
+  }
+
+  function isLegalJoinPlacement(owner: string, cell: number): boolean {
+    if (!joiningCardId || !joiningSelectedOwner) return false;
+    const source = (joiningBoards[joiningSelectedOwner] ?? []).find((entry) => entry.card.id === joiningCardId);
+    if (!source) return false;
+    const destination = (joiningBoards[owner] ?? []).filter((entry) => entry.card.id !== joiningCardId);
+    if (destination.some((entry) => entry.cell === cell)) return false;
+    if (!destination.length) return true;
+    const col = cell % 7;
+    const adjacentCells = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
+      .filter((next) => next >= 0 && next < 35);
+    const adjacent = adjacentCells
+      .map((next) => destination.find((entry) => entry.cell === next)?.card)
+      .filter((card): card is TarotCardData => !!card);
+    return adjacent.length > 0 &&
+      adjacent.every((card) => canConnect(source.card, card)) &&
+      foolPlacementIsValid(source.card, adjacent, destination);
   }
 
   function finishJoining() {
@@ -1471,7 +1501,7 @@ export default function TarotGamePage() {
       // automatic straight-line placement could silently fail on occupied/edge cells.
       setPendingInvite(null);
       beginJoining(actor.id);
-      announce("You accepted " + actor.name + "'s invitation. Move any cards between any member boards without connection restrictions. The alliance scores its highest connected string across all member boards.");
+      announce("You accepted " + actor.name + "'s invitation. Move cards between member boards using the normal legal connection rules. The alliance score is its highest connected string on any one member's board.");
       return;
     }
     const canUseJudgement = actor.hand.some((card) => card.id === "Judgement") &&
@@ -1759,12 +1789,12 @@ export default function TarotGamePage() {
             <div className="table-heading"><div><span className="panel-kicker">THE TABLE</span><h2>Playing fields</h2></div><span className="table-status">{started ? (locked ? "ROUND LOCKED" : "BUILDING PHASE") : "WAITING TO START"}</span></div>
             <div className="player-zones" style={{ gridTemplateColumns: playerCount > 4 ? "repeat(4, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))" }}>
               <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")}>
-                <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? (joiningBoards.You ?? placed).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
+                <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
                 <div className="placement-grid">
                   {Array.from({ length: 35 }, (_, cell) => {
                     const board = phase === "joining" ? (joiningBoards.You ?? placed) : placed;
                     const card = board.find((item) => item.cell === cell)?.card;
-                    return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (phase === "joining" && !card && joiningCardId ? " can-place" : "") + (selectedCard && !card && !locked && phase !== "joining" ? " can-place" : "")} onClick={() => phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? (phase === "joining" ? "Select " + card.name + " from your field" : "Remove " + card.name) : "Place or move selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell); }}>
+                    return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (phase === "joining" && !card && joiningCardId && isLegalJoinPlacement("You", cell) ? " can-place" : "") + (selectedCard && !card && !locked && phase !== "joining" ? " can-place" : "")} onClick={() => phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? (phase === "joining" ? "Select " + card.name + " from your field" : "Remove " + card.name) : "Place or move selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell); }}>
                       {card && <CardFace card={card} small selected={joiningCardId === card.id} />}
                       {!card && ((phase === "joining" && joiningCardId) || (selectedCard && !locked && phase !== "joining")) && <span className="cell-plus">+</span>}
                     </div>;
@@ -1781,13 +1811,13 @@ export default function TarotGamePage() {
                 aiField.forEach(({ card, cell }) => aiBoard.set(cell, card));
                 return (
                   <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "")} key={player.id}>
-                    <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{aiField.reduce((sum, item) => sum + item.card.points, 0)} pts</span></div>
+                    <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{bestString(connectedComponents(aiField)).reduce((sum, item) => sum + item.card.points, 0)} pts</span></div>
                     <div className="placement-grid ai-placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
                         const card = aiBoard.get(cell);
-                        return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + ((isJoinMember && !card && phase === "joining" && joiningCardId) ? " can-place" : "")} onClick={() => { if (phase === "joining" && isJoinMember) { if (card) selectCardForJoin(cell, player.name); else if (joiningCardId) placeJoinAt(player.name, cell); } }} role="button" tabIndex={0} aria-label={card ? (isJoinMember ? "Select " + card.name + " from " + player.name + "'s field" : card.name) : "Move selected card here"} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && phase === "joining" && isJoinMember) { if (card) selectCardForJoin(cell, player.name); else if (joiningCardId) placeJoinAt(player.name, cell); } }}>
+                        return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + ((isJoinMember && !card && phase === "joining" && joiningCardId && isLegalJoinPlacement(player.name, cell)) ? " can-place" : "")} onClick={() => { if (phase === "joining" && isJoinMember) { if (card) selectCardForJoin(cell, player.name); else if (joiningCardId) placeJoinAt(player.name, cell); } }} role="button" tabIndex={0} aria-label={card ? (isJoinMember ? "Select " + card.name + " from " + player.name + "'s field" : card.name) : "Move selected card here"} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && phase === "joining" && isJoinMember) { if (card) selectCardForJoin(cell, player.name); else if (joiningCardId) placeJoinAt(player.name, cell); } }}>
                           {card && <CardFace card={card} small selected={joiningCardId === card.id} />}
-                          {!card && isJoinMember && phase === "joining" && joiningCardId && <span className="cell-plus">+</span>}
+                          {!card && isJoinMember && phase === "joining" && joiningCardId && isLegalJoinPlacement(player.name, cell) && <span className="cell-plus">+</span>}
                         </div>;
                       })}
                     </div>
