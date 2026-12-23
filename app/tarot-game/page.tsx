@@ -1601,48 +1601,38 @@ export default function TarotGamePage() {
       names.flatMap((name) => (currentFields[name] ?? []).flatMap((component) => component.map((item) => item.card)))
         .map((card) => [card.id, card]),
     ).values());
-    const projectBestSeedScore = (seedGroups: string[][], assumeCurrentMerge: boolean) => {
+    const projectBestSeedScore = (
+      seedGroups: string[][],
+      assumeCurrentMerge: boolean,
+      availableFutureTurns = futureTurnBudget,
+    ) => {
       const seedNames = assumeCurrentMerge ? seedGroups.flat() : actorGroup;
       const seedCards = cardsForNames(seedNames);
       let best = bestAlliancePotential(seedCards).score;
-      const futureGroups = futureTurnBudget > 0
-        ? candidateGroups
-          .filter((group) => !group.some((name) => seedNames.includes(name)))
-          .sort((a, b) =>
-            bestAlliancePotential([...seedCards, ...cardsForNames(b)]).score -
-            bestAlliancePotential([...seedCards, ...cardsForNames(a)]).score)
-          .slice(0, 6)
-        : [];
-      for (const group of futureGroups) {
-        best = Math.max(best, bestAlliancePotential([...seedCards, ...cardsForNames(group)]).score);
-      }
-      // Look one additional coalition step ahead when at least two future
-      // asking turns remain. This models a useful stepping-stone alliance
-      // without treating unrelated teams as an existing coalition.
-      if (futureGroups.length > 1 && futureTurnBudget >= 2) {
-        for (let i = 0; i < futureGroups.length; i++) {
-          for (let j = i + 1; j < futureGroups.length; j++) {
-            best = Math.max(best, bestAlliancePotential([
-              ...seedCards,
-              ...cardsForNames(futureGroups[i]),
-              ...cardsForNames(futureGroups[j]),
-            ]).score);
+      // Every remaining asking turn can initiate at most one additional
+      // alliance. A turn that has already passed is not counted as a future
+      // invitation opportunity, although that player can still be invited.
+      const futureGroups = candidateGroups.filter(
+        (group) => !group.some((name) => seedNames.includes(name)),
+      );
+      const maxAdditionalTeams = Math.min(3, availableFutureTurns, futureGroups.length);
+      const evaluateCombination = (chosen: string[][]) => {
+        const cards = [...seedCards, ...chosen.flatMap(cardsForNames)];
+        best = Math.max(best, bestAlliancePotential(cards).score);
+      };
+      // Evaluate every remaining team and every feasible two-/three-team
+      // extension, rather than dropping lower-scoring teams from a shortlist.
+      for (let size = 1; size <= maxAdditionalTeams; size++) {
+        const choose = (start: number, selected: string[][]) => {
+          if (selected.length === size) {
+            evaluateCombination(selected);
+            return;
           }
-        }
-      }
-      if (futureGroups.length > 2 && futureTurnBudget >= 3) {
-        for (let i = 0; i < futureGroups.length; i++) {
-          for (let j = i + 1; j < futureGroups.length; j++) {
-            for (let k = j + 1; k < futureGroups.length; k++) {
-              best = Math.max(best, bestAlliancePotential([
-                ...seedCards,
-                ...cardsForNames(futureGroups[i]),
-                ...cardsForNames(futureGroups[j]),
-                ...cardsForNames(futureGroups[k]),
-              ]).score);
-            }
+          for (let index = start; index <= futureGroups.length - (size - selected.length); index++) {
+            choose(index + 1, [...selected, futureGroups[index]]);
           }
-        }
+        };
+        choose(0, []);
       }
       return best;
     };
@@ -1671,20 +1661,33 @@ export default function TarotGamePage() {
         currentFields,
         allNames,
       );
+      const hasJudgement = actor.hand.some((card) => card.name === "Judgement");
+      // Do not spend an asking turn on a team whose own strategic evaluation
+      // says the offer is unattractive, unless Judgement can legally override
+      // its rejection. This avoids repeatedly approaching a secure leader.
+      if (!targetDecision.accepts && !hasJudgement) return [];
       const projectedScore = projectBestSeedScore(
-        targetDecision.accepts ? [actorGroup, targetGroup] : [actorGroup],
-        targetDecision.accepts,
+        [actorGroup, targetGroup],
+        true,
+        futureTurnBudget,
       );
-      // The proposing team decides whether it wants to ask. Do not
-      // pre-reject the invitation on behalf of the target; its own vote
-      // evaluates the offer after it has actually been proposed.
-      // An invitation does not need to create an immediate winning
-      // coalition. A smaller alliance may be the first step toward a later
-      // invitation from another team (including the human player). Only skip
-      // asking when the proposing team is already mathematically safe.
+      // Compare acting now with waiting one more asking turn. The latter has
+      // one fewer opportunity to recruit another team, so its best achievable
+      // coalition is a real measure of the cost of delay, not an arbitrary
+      // urgency bonus.
+      const bestIfWaiting = projectBestSeedScore(
+        [actorGroup],
+        false,
+        Math.max(0, futureTurnBudget - 1),
+      );
+      const urgencyGain = projectedScore - bestIfWaiting;
+      const leaderScore = Math.max(0, ...candidateGroups.map((group) => teamPoints(group)));
+      const reachesLeader = projectedScore > leaderScore;
+      // Smaller alliances remain valid stepping stones when they improve the
+      // actor's best legal coalition and leave future invitation turns to grow.
       return !actorDecision.alreadySafe &&
         actorDecision.combinedScore > actorDecision.acceptingScore
-        ? [{ ...candidate, projectedScore }]
+        ? [{ ...candidate, projectedScore, urgencyGain, reachesLeader }]
         : [];
     }).sort((a, b) => {
       const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
@@ -1702,7 +1705,9 @@ export default function TarotGamePage() {
       // Prefer the invitation that leaves the actor with the strongest
       // legally achievable coalition after the remaining asking turns.
       // This rewards building a rival team early when later players can still join.
-      return b.projectedScore - a.projectedScore ||
+      return Number(b.reachesLeader) - Number(a.reachesLeader) ||
+        b.projectedScore - a.projectedScore ||
+        b.urgencyGain - a.urgencyGain ||
         bWin - aWin ||
         bDecision.attractivenessScore - aDecision.attractivenessScore ||
         (aWin && bWin ? aDecision.joiningPrizeCards - bDecision.joiningPrizeCards : 0) ||
