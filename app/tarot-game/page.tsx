@@ -1172,12 +1172,16 @@ export default function TarotGamePage() {
     const joiningRemainingTurns = remainingAskingCapacity(joiningGroup);
     let futureOpportunityScore = combinedScore;
     let futureExpansionCapacity = 0;
-    const futureGroups = rivalGroups.filter((group) => remainingAskingCapacity(group) > 0);
-    for (const group of futureGroups) {
-      const capacity = remainingAskingCapacity(group);
-      futureExpansionCapacity += capacity;
-      const projected = bestAlliancePotential([...acceptingCards, ...joiningCards, ...cardsOf(group)]).score;
-      futureOpportunityScore = Math.max(futureOpportunityScore, projected);
+    const futureGroups = rivalGroups;
+    futureExpansionCapacity = Array.from(uniqueGroups.values())
+      .reduce((sum, group) => sum + remainingAskingCapacity(group), 0);
+    if (futureExpansionCapacity > 0) {
+      for (const group of futureGroups) {
+        // A team whose own asking turn has passed can still be invited by a
+        // different team with a remaining turn. Only the inviter needs a turn.
+        const projected = bestAlliancePotential([...acceptingCards, ...joiningCards, ...cardsOf(group)]).score;
+        futureOpportunityScore = Math.max(futureOpportunityScore, projected);
+      }
     }
     if (futureExpansionCapacity >= 2) {
       for (let i = 0; i < futureGroups.length; i++) {
@@ -1355,17 +1359,21 @@ export default function TarotGamePage() {
       const seedNames = assumeCurrentMerge ? seedGroups.flat() : actorGroup;
       const seedCards = cardsForNames(seedNames);
       let best = bestAlliancePotential(seedCards).score;
-      const futureGroups = candidateGroups
-        .filter((group) => !group.some((name) => seedNames.includes(name)) && remainingTurnsFor(group) > 0)
-        .sort((a, b) => remainingTurnsFor(b) - remainingTurnsFor(a))
-        .slice(0, 6);
+      const futureGroups = futureTurnBudget > 0
+        ? candidateGroups
+          .filter((group) => !group.some((name) => seedNames.includes(name)))
+          .sort((a, b) =>
+            bestAlliancePotential([...seedCards, ...cardsForNames(b)]).score -
+            bestAlliancePotential([...seedCards, ...cardsForNames(a)]).score)
+          .slice(0, 6)
+        : [];
       for (const group of futureGroups) {
         best = Math.max(best, bestAlliancePotential([...seedCards, ...cardsForNames(group)]).score);
       }
       // Look one additional coalition step ahead when at least two future
       // asking turns remain. This models a useful stepping-stone alliance
       // without treating unrelated teams as an existing coalition.
-      if (futureGroups.length > 1 && futureGroups.reduce((sum, group) => sum + remainingTurnsFor(group), 0) >= 2) {
+      if (futureGroups.length > 1 && futureTurnBudget >= 2) {
         for (let i = 0; i < futureGroups.length; i++) {
           for (let j = i + 1; j < futureGroups.length; j++) {
             best = Math.max(best, bestAlliancePotential([
