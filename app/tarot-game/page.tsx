@@ -538,7 +538,7 @@ export default function TarotGamePage() {
   const [askingCursor, setAskingCursor] = useState(0);
   const [resolveAskingAfterJoin, setResolveAskingAfterJoin] = useState(false);
   const [alliances, setAlliances] = useState<string[][]>([]);
-  const [pendingInvite, setPendingInvite] = useState<{ from: string; to: string; requestTeam?: string[]; targetTeam?: string[] } | null>(null);
+  const [pendingInvite, setPendingInvite] = useState<{ from: string; to: string; requestTeam?: string[]; targetTeam?: string[]; humanTeam?: "request" | "target" } | null>(null);
   const [prizePileViewer, setPrizePileViewer] = useState<string | null>(null);
   const [trashPile, setTrashPile] = useState<TarotCardData[]>([]);
   const [trashPileViewer, setTrashPileViewer] = useState(false);
@@ -1262,18 +1262,18 @@ export default function TarotGamePage() {
     const targetPlayer = aiPlayers.find((player) => player.name === target.name);
     const groupFor = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
     const targetGroup = groupFor(target.name);
-    // If the requesting alliance includes the human player, pause for their
-    // vote before the target alliance is allowed to decide. The requester
-    // does not get to commit their whole team without teammate consent.
-    if (actorGroup.includes("You")) {
+    // Require the human's explicit vote whenever either side includes You.
+    if (actorGroup.includes("You") || targetGroup.includes("You")) {
+      const humanTeam = actorGroup.includes("You") ? "request" : "target";
       setPendingInvite({
         from: actor.name,
         to: target.name,
         requestTeam: actorGroup,
         targetTeam: targetGroup,
+        humanTeam,
       });
       setPhase("ai-invite");
-      announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. Your team must vote before the invitation can proceed.");
+      announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. Your vote is required before the invitation can proceed.");
       return;
     }
     const allNamesForVote = ["You", ...aiPlayers.map((player) => player.name)];
@@ -1343,37 +1343,29 @@ export default function TarotGamePage() {
     const actor = aiPlayers.find((player) => player.name === pendingInvite.from);
     if (!actor) return;
 
-    // A human who belongs to the requesting alliance must vote on whether
-    // their own team joins the proposed target alliance. A strict majority
-    // is required; ties reject the proposal.
-    if (pendingInvite.requestTeam && pendingInvite.targetTeam) {
+    // Count AI votes independently on both sides, then add the human's
+    // explicit vote to whichever alliance contains You.
+    if (pendingInvite.requestTeam && pendingInvite.targetTeam && pendingInvite.humanTeam) {
       const requestTeam = pendingInvite.requestTeam;
       const targetTeam = pendingInvite.targetTeam;
       const fields = getFieldComponents();
       const allNames = ["You", ...aiPlayers.map((player) => player.name)];
       const requestEvaluation = evaluateAllianceInvitation(requestTeam, targetTeam, fields, allNames);
       const targetEvaluation = evaluateAllianceInvitation(targetTeam, requestTeam, fields, allNames);
-
       const countAIYesVotes = (team: string[], evaluation: ReturnType<typeof evaluateAllianceInvitation>) =>
         evaluation.accepts ? team.filter((name) => name !== "You").length : 0;
-
       const requestAIYes = countAIYesVotes(requestTeam, requestEvaluation);
-      const requestYes = requestAIYes + (accept ? 1 : 0);
+      const targetAIYes = countAIYesVotes(targetTeam, targetEvaluation);
+      const requestYes = requestAIYes + (pendingInvite.humanTeam === "request" && accept ? 1 : 0);
+      const targetYes = targetAIYes + (pendingInvite.humanTeam === "target" && accept ? 1 : 0);
       const requestRequired = Math.floor(requestTeam.length / 2) + 1;
+      const targetRequired = Math.floor(targetTeam.length / 2) + 1;
       const requestApproved = requestEvaluation.accepts && requestYes >= requestRequired;
+      const targetApproved = targetEvaluation.accepts && targetYes >= targetRequired;
 
       if (!requestApproved) {
-        announce(actor.name + " proposed joining " + targetTeam.join(" + ") + ", but the proposal did not receive strategic approval from the requesting team (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required).");
-        setPendingInvite(null);
-        setPhase("ai-asking");
-        setAskingCursor((value) => value + 1);
-        return;
-      }
-
-      const targetYes = countAIYesVotes(targetTeam, targetEvaluation);
-      const targetRequired = Math.floor(targetTeam.length / 2) + 1;
-      const targetApproved = targetEvaluation.accepts && targetYes >= targetRequired;
-      if (!targetApproved) {
+        announce("The invitation was rejected by the requesting team (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required).");
+      } else if (!targetApproved) {
         const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
         const targetPlayer = aiPlayers.find((player) => targetTeam.includes(player.name));
         const forcedMerge = hasJudgement && targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
@@ -1387,9 +1379,9 @@ export default function TarotGamePage() {
           ));
           mergeAlliance(actor.name, targetPlayer.name);
           setHangedAlert({ actor: actor.name, target: targetPlayer.name, card: "The Last Judgement" });
-          announce("Your team approved the proposal, but " + targetTeam.join(" + ") + " rejected it. " + actor.name + " used The Last Judgement to force the legal connection.");
+          announce("The requesting team approved, but the target team rejected (" + targetYes + "/" + targetTeam.length + "). " + actor.name + " used The Last Judgement to force the legal connection.");
         } else {
-          announce("Your team approved the proposal, but " + targetTeam.join(" + ") + " rejected it (" + targetYes + "/" + targetTeam.length + " votes; " + targetRequired + " required).");
+          announce("The invitation was rejected by the target team (" + targetYes + "/" + targetTeam.length + " votes; " + targetRequired + " required).");
         }
       } else {
         const targetPlayer = aiPlayers.find((player) => targetTeam.includes(player.name));
@@ -1399,9 +1391,9 @@ export default function TarotGamePage() {
             ? { ...player, cards: mergedCards, field: layoutAIString(mergedCards), points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
             : player.id === actor.id ? { ...player, cards: [], field: [], points: 0 } : player));
           mergeAlliance(actor.name, targetPlayer.name);
-          announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and " + targetTeam.join(" + ") + " approved " + targetYes + "/" + targetTeam.length + ".");
+          announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and the target team voted " + targetYes + "/" + targetTeam.length + ".");
         } else {
-          announce("Both teams approved in principle, but the strings could not be legally fitted together. The alliance was declined.");
+          announce("Both teams approved in principle, but their strings could not be legally fitted together. The alliance was declined.");
         }
       }
       setPendingInvite(null);
@@ -1864,7 +1856,7 @@ export default function TarotGamePage() {
           {phase === "ai-invite" && pendingInvite && <>
             <p className="panel-kicker">{pendingInvite.requestTeam ? "TEAM ALLIANCE VOTE" : "INVITATION TO JOIN"}</p><h2>{pendingInvite.requestTeam ? pendingInvite.from + " proposes joining " + (pendingInvite.targetTeam ?? []).join(" + ") : pendingInvite.from + " asks you to join"}</h2>
             <p>{pendingInvite.requestTeam
-              ? "Your team is considering joining " + (pendingInvite.targetTeam ?? [pendingInvite.to]).join(" + ") + ". Your vote counts toward the team's majority. A tie means rejection."
+              ? "Your alliance is considering joining " + (pendingInvite.targetTeam ?? [pendingInvite.to]).join(" + ") + ". Your vote counts toward the majority of the " + (pendingInvite.humanTeam === "request" ? "requesting" : "target") + " team. A tie means rejection."
               : "Would you like to connect your string with " + pendingInvite.from + "'s? You can accept or reject."}</p>
             <div className="modal-actions"><button className="quiet-button" onClick={() => respondToAIInvite(false)}>{pendingInvite.requestTeam ? "Vote Reject" : "Reject"}</button><button className="gold-button" onClick={() => respondToAIInvite(true)}>{pendingInvite.requestTeam ? "Vote Accept" : "Accept"}</button></div>
           </>}
