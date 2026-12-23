@@ -1688,14 +1688,20 @@ export default function TarotGamePage() {
         announce("The invitation was rejected by the requesting team (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required).");
       } else if (!targetApproved) {
         const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
-        const targetMember = targetTeam.find((name) => name !== actor.name);
-        if (hasJudgement && targetMember) {
+        const forcedOtherTeam = pendingInvite.humanTeam === "request" ? targetTeam : requestTeam;
+        const forcedOtherMember = forcedOtherTeam.find((name) => name !== "You");
+        const forcedOtherPlayer = forcedOtherMember
+          ? aiPlayers.find((player) => player.name === forcedOtherMember)
+          : null;
+        if (hasJudgement && forcedOtherPlayer) {
           setAiPlayers((players) => players.map((player) => player.id === actor.id
             ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") }
             : player));
-          mergeAlliance(actor.name, targetMember);
-          setHangedAlert({ actor: actor.name, target: targetMember, card: "The Last Judgement" });
-          announce("The requesting team approved, but the target team rejected. " + actor.name + " used The Last Judgement to force the alliance. Cards remain on their existing boards.");
+          setHangedAlert({ actor: actor.name, target: forcedOtherPlayer.name, card: "The Last Judgement" });
+          setPendingInvite(null);
+          beginJoining(forcedOtherPlayer.id);
+          announce("The requesting team approved, but the target team rejected. " + actor.name + " used The Last Judgement to force the alliance. You can now rearrange individual cards across all alliance fields before completing it.");
+          return;
         } else {
           announce("The invitation was rejected by the target team (" + targetYes + "/" + targetTeam.length + " votes; " + targetRequired + " required).");
         }
