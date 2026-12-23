@@ -373,7 +373,7 @@ function visibleAIField(player: AIPlayer): PlacedCard[] {
  * or geometry is preserved: any card may be placed next to any already-placed
  * card, provided every physical edge contact is legal.
  */
-function fitAllianceField(target: PlacedCard[], source: TarotCardData[]): PlacedCard[] | null {
+function fitAllianceField(target: PlacedCard[], source: TarotCardData[], maxSearch = 180000): PlacedCard[] | null {
   const cards = [...target.map((item) => item.card), ...source];
   if (!cards.length || cards.length > 35) return null;
   const width = 7;
@@ -391,7 +391,7 @@ function fitAllianceField(target: PlacedCard[], source: TarotCardData[]): Placed
   if (uniqueCards.length !== cards.length) return null;
 
   let explored = 0;
-  const searchLimit = 180000;
+  const searchLimit = maxSearch;
   const starts = [...uniqueCards].sort((a, b) => b.points - a.points);
   const startCells = [17, 16, 18, 10, 24, 8, 26];
 
@@ -1088,22 +1088,25 @@ export default function TarotGamePage() {
     // all strings belonging to each team and combine only pairs that can
     // legally connect under the same rules used by the AI grid layout.
     const potentialMemo = new Map<string, number>();
+    let potentialExplored = 0;
     const potentialScore = (strings: TarotCardData[][]): number => {
       if (!strings.length) return 0;
       const key = strings.map((cards) => cards.map((card) => card.id).sort().join(",")).sort().join("|");
       const cached = potentialMemo.get(key);
       if (cached !== undefined) return cached;
       let best = Math.max(...strings.map((cards) => cards.reduce((sum, card) => sum + card.points, 0)));
+      // This is a strategic estimate, not the board-fitting solver. Bound
+      // recursive coalition exploration so it cannot freeze the game.
+      if (potentialExplored++ >= 80) return best;
       for (let i = 0; i < strings.length; i++) {
         for (let j = i + 1; j < strings.length; j++) {
-          // A legal alliance can attach at any exposed card, not only at
-          // the two endpoints of a straightened string. The actual board
-          // placement is checked separately before an invitation is sent.
           if (!stringsCanJoin(strings[i], strings[j])) continue;
           const next = strings.filter((_, index) => index !== i && index !== j);
           next.push([...strings[i], ...strings[j]]);
           best = Math.max(best, potentialScore(next));
+          if (potentialExplored >= 80) break;
         }
+        if (potentialExplored >= 80) break;
       }
       potentialMemo.set(key, best);
       return best;
@@ -1271,11 +1274,11 @@ export default function TarotGamePage() {
       const cache = new Map<string, PlacedCard[] | null>();
       const memo = new Map<string, number>();
       let explored = 0;
-      const searchLimit = 500;
+      const searchLimit = 36;
       const mergeFields = (a: PlannedString, b: PlannedString): PlacedCard[] | null => {
         const key = [a.cards.map((card) => card.id).sort().join(","), b.cards.map((card) => card.id).sort().join(",")].sort().join("|");
         if (cache.has(key)) return cache.get(key)!;
-        const fitted = fitAllianceField(a.field, b.cards) ?? fitAllianceField(b.field, a.cards);
+        const fitted = fitAllianceField(a.field, b.cards, 1200) ?? fitAllianceField(b.field, a.cards, 1200);
         cache.set(key, fitted);
         return fitted;
       };
@@ -1321,8 +1324,8 @@ export default function TarotGamePage() {
         let usedTarget: PlannedString | null = null;
         for (const source of actorStrings) {
           for (const target of targetStrings) {
-            const fitted = fitAllianceField(target.field, source.cards) ??
-              fitAllianceField(source.field, target.cards);
+            const fitted = fitAllianceField(target.field, source.cards, 2500) ??
+              fitAllianceField(source.field, target.cards, 2500);
             if (!fitted) continue;
             merged = { cards: fitted.map((item) => item.card), field: fitted };
             usedActor = source;
