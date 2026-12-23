@@ -810,10 +810,12 @@ function connectedComponents(items: PlacedCard[]): PlacedCard[][] {
 }
 
 export default function TarotGamePage() {
-  const [masterVolume, setMasterVolume] = useState(0.32);
+  const [masterVolume, setMasterVolume] = useState(0.24);
   const [soundMuted, setSoundMuted] = useState(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
+  const ambientTimerRef = useRef<number | null>(null);
+  const ambientIndexRef = useRef(0);
 
   function getAudioContext() {
     if (typeof window === "undefined") return null;
@@ -829,6 +831,47 @@ export default function TarotGamePage() {
     }
     if (audioContextRef.current.state === "suspended") void audioContextRef.current.resume();
     return audioContextRef.current;
+  }
+
+  function playAmbientNote(frequency: number) {
+    const context = audioContextRef.current;
+    const master = masterGainRef.current;
+    if (!context || !master || soundMuted || masterVolume <= 0) return;
+    const now = context.currentTime;
+    const makePluck = (pitch: number, type: OscillatorType, peak: number) => {
+      const oscillator = context.createOscillator();
+      const filter = context.createBiquadFilter();
+      const envelope = context.createGain();
+      oscillator.type = type;
+      oscillator.frequency.value = pitch;
+      filter.type = "lowpass";
+      filter.frequency.value = 1800;
+      envelope.gain.setValueAtTime(0.0001, now);
+      envelope.gain.linearRampToValueAtTime(peak, now + 0.018);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
+      oscillator.connect(filter); filter.connect(envelope); envelope.connect(master);
+      oscillator.start(now); oscillator.stop(now + 1.5);
+    };
+    // Short, rounded harp-like plucks instead of a continuous drone.
+    makePluck(frequency, "triangle", 0.012);
+    makePluck(frequency * 2, "sine", 0.0025);
+  }
+
+  function startAmbientSound() {
+    if (ambientTimerRef.current !== null) return;
+    const context = getAudioContext();
+    if (!context) return;
+    const melody = [261.63, 329.63, 392, 329.63, 293.66, 349.23, 440, 349.23, 261.63, 392, 329.63, 293.66];
+    ambientIndexRef.current = 0;
+    playAmbientNote(melody[ambientIndexRef.current++ % melody.length]);
+    ambientTimerRef.current = window.setInterval(() => {
+      playAmbientNote(melody[ambientIndexRef.current++ % melody.length]);
+    }, 2850);
+  }
+
+  function stopAmbientSound() {
+    if (ambientTimerRef.current !== null) window.clearInterval(ambientTimerRef.current);
+    ambientTimerRef.current = null;
   }
 
   function playGameSound(kind: "card" | "place" | "button" | "alliance" | "reject" | "flourish") {
@@ -885,7 +928,7 @@ export default function TarotGamePage() {
     if (masterGainRef.current) masterGainRef.current.gain.setTargetAtTime(soundMuted ? 0 : masterVolume, audioContextRef.current?.currentTime ?? 0, 0.04);
   }, [masterVolume, soundMuted]);
 
-  useEffect(() => () => { void audioContextRef.current?.close(); }, []);
+  useEffect(() => () => { stopAmbientSound(); void audioContextRef.current?.close(); }, []);
   const [playerCount, setPlayerCount] = useState(4);
   const [deckCount, setDeckCount] = useState(1);
   const [started, setStarted] = useState(false);
@@ -1111,6 +1154,7 @@ export default function TarotGamePage() {
     setSeconds(120);
     setLocked(false);
     setStarted(true);
+    startAmbientSound();
     setRound(nextRound);
     announce("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
   }
