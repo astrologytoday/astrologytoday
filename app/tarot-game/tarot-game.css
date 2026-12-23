@@ -465,3 +465,8 @@
   box-shadow:0 8px 28px rgba(0,0,0,.24);
   font-size:.8rem;
 }
+
+/* Hand cards can be reordered by dragging during the building phase. */
+.hand-cards .tarot-card.is-draggable { cursor: grab; touch-action: pan-y; }
+.hand-cards .tarot-card.is-draggable:active { cursor: grabbing; }
+.hand-cards .tarot-card.is-dragging { opacity: .42; transform: scale(.97); }
