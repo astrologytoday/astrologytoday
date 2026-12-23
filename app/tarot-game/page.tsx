@@ -1989,18 +1989,18 @@ export default function TarotGamePage() {
       startAIAsking();
       return;
     }
-    const targetField = target ? visibleAIField(target) : [];
-    if (!target || !canAnyCardAttachToField(placed, targetField)) {
+    if (!target) {
       setPhase("asking");
-      announce("The Last Judgement cannot force this alliance because none of your cards can legally connect to " + (target?.name ?? "that team") + "'s grid. The card remains in your hand.");
+      announce("The Last Judgement could not identify the team you asked to join.");
       startAIAsking();
       return;
     }
-    // A human-forced alliance must use the same manual placement flow as an
-    // accepted invitation. Do not auto-merge or silently advance the turn.
+    // The Last Judgement guarantees membership, regardless of whether any
+    // cards can currently connect. The player still gets the normal manual
+    // rearrangement phase and can finish even if no cards are moved.
     setHand((cards) => cards.filter((card) => card.name !== "Judgement"));
     beginJoining(target.id);
-    announce("The Last Judgement overrides the rejection. Choose and place your cards on " + target.name + "'s grid to complete the alliance.");
+    announce("The Last Judgement overrides the rejection and forces the alliance. Rearrange cards if you can, then choose Finish Joining to finalize the alliance.");
   }
 
   function resolvePrize(excluded: string | null, winningTeamOverride?: string[]) {
