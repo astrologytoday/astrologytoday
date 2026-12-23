@@ -1192,7 +1192,7 @@ export default function TarotGamePage() {
       // If either option can produce a sole winner, prefer that option.
       // When both can win, favour the player with fewer existing prize cards.
       return bWin - aWin ||
-        aDecision.joiningPrizeCards - bDecision.joiningPrizeCards ||
+        (aWin && bWin ? aDecision.joiningPrizeCards - bDecision.joiningPrizeCards : 0) ||
         (bDecision.combinedScore - bDecision.rivalBest) - (aDecision.combinedScore - aDecision.rivalBest) ||
         bDecision.contributionRatio - aDecision.contributionRatio;
     });
