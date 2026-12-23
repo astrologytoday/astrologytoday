@@ -915,17 +915,23 @@ export default function TarotGamePage() {
         setHand((cards) => {
           const from = cards.findIndex((card) => card.id === draggedHandCardId);
           if (from < 0) return cards;
+          const cardRects = cards.flatMap((card, index) => {
+            const node = handCardNodesRef.current.get(card.id);
+            return node ? [{ index, rect: node.getBoundingClientRect() }] : [];
+          });
+          if (!cardRects.length) return cards;
+          const rowTop = Math.min(...cardRects.map(({ rect }) => rect.top));
+          const rowBottom = Math.max(...cardRects.map(({ rect }) => rect.bottom));
+          const rowLeft = Math.min(...cardRects.map(({ rect }) => rect.left));
+          const rowRight = Math.max(...cardRects.map(({ rect }) => rect.right));
+          if (pointerY < rowTop - 12 || pointerY > rowBottom + 12 || pointerX < rowLeft - 12 || pointerX > rowRight + 12) return cards;
           let target = -1;
           let nearestDistance = Number.POSITIVE_INFINITY;
-          cards.forEach((card, index) => {
-            if (card.id === draggedHandCardId) return;
-            const node = handCardNodesRef.current.get(card.id);
-            if (!node) return;
-            const rect = node.getBoundingClientRect();
-            const inside = pointerX >= rect.left && pointerX <= rect.right && pointerY >= rect.top && pointerY <= rect.bottom;
+          cardRects.forEach(({ index, rect }) => {
+            if (index === from) return;
             const distance = Math.abs(pointerX - (rect.left + rect.width / 2));
-            if (inside || distance < nearestDistance) {
-              nearestDistance = inside ? -1 : distance;
+            if (distance < nearestDistance) {
+              nearestDistance = distance;
               target = index;
             }
           });
