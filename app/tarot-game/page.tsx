@@ -1153,6 +1153,31 @@ export default function TarotGamePage() {
     });
   }
 
+  function automaticallyArrangeHumanAlliance(memberNames: string[]): boolean {
+    const names = Array.from(new Set(memberNames));
+    const components = getFieldComponents();
+    const originalFields = Object.fromEntries(names.map((name) => [
+      name,
+      (components[name] ?? []).flat(),
+    ])) as Record<string, PlacedCard[]>;
+    const arranged = arrangeAllianceFields(names, originalFields, "You");
+    if (!arranged) return false;
+
+    setPlaced(arranged.You ?? []);
+    setAiPlayers((players) => players.map((player) => {
+      const field = arranged[player.name];
+      if (!field) return player;
+      const cards = field.map((item) => item.card);
+      return { ...player, cards, field, points: cards.reduce((sum, card) => sum + card.points, 0) };
+    }));
+    setAlliances((current) => {
+      const matching = current.filter((group) => group.some((name) => names.includes(name)));
+      const merged = Array.from(new Set([...names, ...matching.flat()]));
+      return [...current.filter((group) => !matching.includes(group)), merged];
+    });
+    return true;
+  }
+
 
   function getFieldComponents() {
     const fields: Record<string, PlacedCard[]> = { You: placed };
@@ -1688,34 +1713,24 @@ export default function TarotGamePage() {
         announce("The invitation was rejected by the requesting team (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required).");
       } else if (!targetApproved) {
         const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
-        const forcedOtherTeam = pendingInvite.humanTeam === "request" ? targetTeam : requestTeam;
-        const forcedOtherMember = forcedOtherTeam.find((name) => name !== "You");
-        const forcedOtherPlayer = forcedOtherMember
-          ? aiPlayers.find((player) => player.name === forcedOtherMember)
-          : null;
-        if (hasJudgement && forcedOtherPlayer) {
+        const forcedMembers = Array.from(new Set([...requestTeam, ...targetTeam]));
+        const forced = hasJudgement && automaticallyArrangeHumanAlliance(forcedMembers);
+        if (forced) {
           setAiPlayers((players) => players.map((player) => player.id === actor.id
             ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") }
             : player));
-          setHangedAlert({ actor: actor.name, target: forcedOtherPlayer.name, card: "The Last Judgement" });
-          setPendingInvite(null);
-          beginJoining(forcedOtherPlayer.id);
-          announce("The requesting team approved, but the target team rejected. " + actor.name + " used The Last Judgement to force the alliance. You can now rearrange individual cards across all alliance fields before completing it.");
-          return;
+          setHangedAlert({ actor: actor.name, target: "You", card: "The Last Judgement" });
+          announce("The requesting team approved, but the target team rejected. " + actor.name + " used The Last Judgement to force the alliance. The AI automatically rearranged the cards across all member fields, placing the strongest legal string on your board.");
         } else {
-          announce("The invitation was rejected by the target team (" + targetYes + "/" + targetTeam.length + " votes; " + targetRequired + " required).");
+          announce("The invitation was rejected by the target team (" + targetYes + "/" + targetTeam.length + " votes; " + targetRequired + " required)." + (hasJudgement ? " No complete legal rearrangement was possible, so Judgement could not complete the alliance." : ""));
         }
       } else {
-        const otherTeam = pendingInvite.humanTeam === "request" ? targetTeam : requestTeam;
-        const otherMember = otherTeam.find((name) => name !== "You");
-        const otherPlayer = otherMember ? aiPlayers.find((player) => player.name === otherMember) : null;
-        if (otherPlayer) {
-          setPendingInvite(null);
-          beginJoining(otherPlayer.id);
-          announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and the target team voted " + targetYes + "/" + targetTeam.length + ". You can now rearrange individual cards across every alliance member's field before completing the alliance.");
-          return;
+        const memberNames = Array.from(new Set([...requestTeam, ...targetTeam]));
+        if (automaticallyArrangeHumanAlliance(memberNames)) {
+          announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and the target team voted " + targetYes + "/" + targetTeam.length + ". The AI automatically rearranged cards across all member fields and placed the strongest legal string on your board. All remaining cards were preserved on alliance fields.");
+        } else {
+          announce("Both teams approved, but no complete legal arrangement could be placed across the alliance fields. The alliance was not completed.");
         }
-        announce("The alliance could not be completed because no opposing team member was found.");
       }
       setPendingInvite(null);
       setPhase("ai-asking");
