@@ -1,6 +1,6 @@
 "use client";
 
-import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./tarot-game.css";
 
 type CardKind = "PC" | "SC" | "EC" | "WC";
@@ -175,7 +175,7 @@ function canConnect(a: TarotCardData, b: TarotCardData): boolean {
   return false;
 }
 
-function CardFace({ card, small = false, onClick, selected = false, draggable = false, dragging = false, onPointerDown, onPointerEnter, cardRef }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean; draggable?: boolean; dragging?: boolean; onPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void; onPointerEnter?: () => void; cardRef?: (node: HTMLButtonElement | null) => void }) {
+function CardFace({ card, small = false, onClick, selected = false, draggable = false, dragging = false, onPointerDown, cardRef }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean; draggable?: boolean; dragging?: boolean; onPointerDown?: (event: React.PointerEvent<HTMLButtonElement>) => void; cardRef?: (node: HTMLButtonElement | null) => void }) {
   const rankWords: Record<string, string> = { "2": "Two", "3": "Three", "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Nine", "10": "Ten" };
   const artworkName = card.name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => rankWords[rank] + " of ");
   // Wikimedia catalogs these two Ace scans under "One of ..." rather than "Ace of ...".
@@ -814,8 +814,6 @@ export default function TarotGamePage() {
   const [soundMuted, setSoundMuted] = useState(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
-  const ambientTimerRef = useRef<number | null>(null);
-  const ambientIndexRef = useRef(0);
 
   function getAudioContext() {
     if (typeof window === "undefined") return null;
@@ -831,47 +829,6 @@ export default function TarotGamePage() {
     }
     if (audioContextRef.current.state === "suspended") void audioContextRef.current.resume();
     return audioContextRef.current;
-  }
-
-  function playAmbientNote(frequency: number) {
-    const context = audioContextRef.current;
-    const master = masterGainRef.current;
-    if (!context || !master || soundMuted || masterVolume <= 0) return;
-    const now = context.currentTime;
-    const makePluck = (pitch: number, type: OscillatorType, peak: number) => {
-      const oscillator = context.createOscillator();
-      const filter = context.createBiquadFilter();
-      const envelope = context.createGain();
-      oscillator.type = type;
-      oscillator.frequency.value = pitch;
-      filter.type = "lowpass";
-      filter.frequency.value = 1800;
-      envelope.gain.setValueAtTime(0.0001, now);
-      envelope.gain.linearRampToValueAtTime(peak, now + 0.018);
-      envelope.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
-      oscillator.connect(filter); filter.connect(envelope); envelope.connect(master);
-      oscillator.start(now); oscillator.stop(now + 1.5);
-    };
-    // Short, rounded harp-like plucks instead of a continuous drone.
-    makePluck(frequency, "triangle", 0.012);
-    makePluck(frequency * 2, "sine", 0.0025);
-  }
-
-  function startAmbientSound() {
-    if (ambientTimerRef.current !== null) return;
-    const context = getAudioContext();
-    if (!context) return;
-    const melody = [261.63, 329.63, 392, 329.63, 293.66, 349.23, 440, 349.23, 261.63, 392, 329.63, 293.66];
-    ambientIndexRef.current = 0;
-    playAmbientNote(melody[ambientIndexRef.current++ % melody.length]);
-    ambientTimerRef.current = window.setInterval(() => {
-      playAmbientNote(melody[ambientIndexRef.current++ % melody.length]);
-    }, 2850);
-  }
-
-  function stopAmbientSound() {
-    if (ambientTimerRef.current !== null) window.clearInterval(ambientTimerRef.current);
-    ambientTimerRef.current = null;
   }
 
   function playGameSound(kind: "card" | "place" | "button" | "alliance" | "reject" | "flourish") {
@@ -928,7 +885,7 @@ export default function TarotGamePage() {
     if (masterGainRef.current) masterGainRef.current.gain.setTargetAtTime(soundMuted ? 0 : masterVolume, audioContextRef.current?.currentTime ?? 0, 0.04);
   }, [masterVolume, soundMuted]);
 
-  useEffect(() => () => { stopAmbientSound(); void audioContextRef.current?.close(); }, []);
+  useEffect(() => () => { void audioContextRef.current?.close(); }, []);
   const [playerCount, setPlayerCount] = useState(4);
   const [deckCount, setDeckCount] = useState(1);
   const [started, setStarted] = useState(false);
@@ -938,40 +895,66 @@ export default function TarotGamePage() {
   const dragMovedRef = useRef(false);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const handCardNodesRef = useRef(new Map<string, HTMLButtonElement>());
-  const previousHandRectsRef = useRef(new Map<string, DOMRect>());
   const [deck, setDeck] = useState<TarotCardData[]>([]);
   const [placed, setPlaced] = useState<PlacedCard[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   useEffect(() => {
     if (!draggedHandCardId) return;
-    const move = (event: PointerEvent) => { setDragPointer({ x: event.clientX, y: event.clientY }); const start = dragStartRef.current; if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5 && !dragMovedRef.current) { dragMovedRef.current = true; playGameSound("card"); } };
-    const finish = () => { setDraggedHandCardId(null); setDragPointer(null); dragStartRef.current = null; };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", finish);
-    window.addEventListener("pointercancel", finish);
-    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", finish); window.removeEventListener("pointercancel", finish); };
-  }, [draggedHandCardId]);
-  useLayoutEffect(() => {
-    const nextRects = new Map<string, DOMRect>();
-    hand.forEach((card) => {
-      const node = handCardNodesRef.current.get(card.id);
-      if (!node) return;
-      const rect = node.getBoundingClientRect();
-      nextRects.set(card.id, rect);
-      const previous = previousHandRectsRef.current.get(card.id);
-      if (previous && (Math.abs(previous.left - rect.left) > 1 || Math.abs(previous.top - rect.top) > 1)) {
-        const dx = previous.left - rect.left;
-        const dy = previous.top - rect.top;
-        node.style.transition = "none";
-        node.style.transform = `translate(${dx}px, ${dy}px)`;
-        requestAnimationFrame(() => {
-          node.style.transition = "transform 190ms cubic-bezier(.2,.75,.25,1), opacity 120ms ease, box-shadow 180ms ease";
-          node.style.transform = "";
+    const move = (event: PointerEvent) => {
+      setDragPointer({ x: event.clientX, y: event.clientY });
+      const start = dragStartRef.current;
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6 && !dragMovedRef.current) {
+        dragMovedRef.current = true;
+        playGameSound("card");
+      }
+    };
+    const finish = (event: PointerEvent) => {
+      if (dragMovedRef.current && !locked && phase === "building") {
+        const pointerX = event.clientX;
+        const pointerY = event.clientY;
+        setHand((cards) => {
+          const from = cards.findIndex((card) => card.id === draggedHandCardId);
+          if (from < 0) return cards;
+          let target = -1;
+          let nearestDistance = Number.POSITIVE_INFINITY;
+          cards.forEach((card, index) => {
+            if (card.id === draggedHandCardId) return;
+            const node = handCardNodesRef.current.get(card.id);
+            if (!node) return;
+            const rect = node.getBoundingClientRect();
+            const inside = pointerX >= rect.left && pointerX <= rect.right && pointerY >= rect.top && pointerY <= rect.bottom;
+            const distance = Math.abs(pointerX - (rect.left + rect.width / 2));
+            if (inside || distance < nearestDistance) {
+              nearestDistance = inside ? -1 : distance;
+              target = index;
+            }
+          });
+          if (target < 0 || target === from) return cards;
+          const reordered = [...cards];
+          const [moving] = reordered.splice(from, 1);
+          reordered.splice(target, 0, moving);
+          return reordered;
         });
       }
-    });
-    previousHandRectsRef.current = nextRects;
-  }, [hand]);
+      setDraggedHandCardId(null);
+      setDragPointer(null);
+      dragStartRef.current = null;
+    };
+    const cancel = () => {
+      setDraggedHandCardId(null);
+      setDragPointer(null);
+      dragStartRef.current = null;
+      dragMovedRef.current = false;
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", cancel);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cancel);
+    };
+  }, [draggedHandCardId, locked, phase]);
   const [seconds, setSeconds] = useState(120);
   const [locked, setLocked] = useState(false);
   const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
@@ -1154,7 +1137,6 @@ export default function TarotGamePage() {
     setSeconds(120);
     setLocked(false);
     setStarted(true);
-    startAmbientSound();
     setRound(nextRound);
     announce("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
   }
@@ -2385,7 +2367,7 @@ export default function TarotGamePage() {
 
           <section className="hand-panel">
             <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{phase === "joining" ? "Select any card on an alliance field, then move it to an empty space on another alliance field" : locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
-            {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} draggable={true} dragging={draggedHandCardId === card.id} cardRef={(node) => { if (node) handCardNodesRef.current.set(card.id, node); else handCardNodesRef.current.delete(card.id); }} onPointerDown={(event) => { if (locked || phase !== "building" || event.button !== 0) return; event.preventDefault(); dragMovedRef.current = false; dragStartRef.current = { x: event.clientX, y: event.clientY }; setDraggedHandCardId(card.id); setDragPointer({ x: event.clientX, y: event.clientY }); }} onPointerEnter={() => { if (!draggedHandCardId || !dragMovedRef.current || draggedHandCardId === card.id || locked || phase !== "building") return; setHand((cards) => { const from = cards.findIndex((item) => item.id === draggedHandCardId); const to = cards.findIndex((item) => item.id === card.id); if (from < 0 || to < 0) return cards; const reordered = [...cards]; const [moving] = reordered.splice(from, 1); reordered.splice(to, 0, moving); return reordered; }); }} onClick={() => { if (!locked && !dragMovedRef.current) { playGameSound("card"); setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } dragMovedRef.current = false; }} selected={selected === card.id} />)}{draggedHandCardId && dragPointer && hand.some((card) => card.id === draggedHandCardId) && <div className="hand-drag-ghost" style={{ left: dragPointer.x, top: dragPointer.y }}><CardFace card={hand.find((card) => card.id === draggedHandCardId)!} /></div>}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
+            {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} draggable={true} dragging={draggedHandCardId === card.id} cardRef={(node) => { if (node) handCardNodesRef.current.set(card.id, node); else handCardNodesRef.current.delete(card.id); }} onPointerDown={(event) => { if (locked || phase !== "building" || event.button !== 0) return; event.preventDefault(); dragMovedRef.current = false; dragStartRef.current = { x: event.clientX, y: event.clientY }; setDraggedHandCardId(card.id); setDragPointer({ x: event.clientX, y: event.clientY }); }} onClick={() => { if (!locked && !dragMovedRef.current) { playGameSound("card"); setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } dragMovedRef.current = false; }} selected={selected === card.id} />)}{draggedHandCardId && dragPointer && hand.some((card) => card.id === draggedHandCardId) && <div className="hand-drag-ghost" style={{ left: dragPointer.x, top: dragPointer.y }}><CardFace card={hand.find((card) => card.id === draggedHandCardId)!} /></div>}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
             {activityLog.length > 0 && <section className="game-activity" aria-live="polite" aria-label="Round activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
             {phase === "results" && <div className="round-results">
