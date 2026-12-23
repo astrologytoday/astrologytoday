@@ -373,85 +373,13 @@ function visibleAIField(player: AIPlayer): PlacedCard[] {
  * or geometry is preserved: any card may be placed next to any already-placed
  * card, provided every physical edge contact is legal.
  */
-function fitAllianceField(target: PlacedCard[], source: TarotCardData[], maxSearch = 180000): PlacedCard[] | null {
+function fitAllianceField(target: PlacedCard[], source: TarotCardData[]): PlacedCard[] | null {
+  // Alliances may rearrange cards freely. Adjacency and connection rules do
+  // not apply while teams are combining their boards.
   const cards = [...target.map((item) => item.card), ...source];
   if (!cards.length || cards.length > 35) return null;
-  const width = 7;
-  const neighborsOf = (cell: number) => {
-    const row = Math.floor(cell / width);
-    const col = cell % width;
-    return [
-      ...(row > 0 ? [cell - width] : []),
-      ...(row < 4 ? [cell + width] : []),
-      ...(col > 0 ? [cell - 1] : []),
-      ...(col < 6 ? [cell + 1] : []),
-    ];
-  };
-  const uniqueCards = Array.from(new Map(cards.map((card) => [card.id, card])).values());
-  if (uniqueCards.length !== cards.length) return null;
-
-  let explored = 0;
-  const searchLimit = maxSearch;
-  const starts = [...uniqueCards].sort((a, b) => b.points - a.points);
-  const startCells = [17, 16, 18, 10, 24, 8, 26];
-
-  for (const start of starts.slice(0, Math.min(starts.length, 8))) {
-    for (const startCell of startCells) {
-      const occupied = new Map<number, TarotCardData>([[startCell, start]]);
-      const remaining = uniqueCards.filter((card) => card.id !== start.id);
-
-      const search = (left: TarotCardData[]): Map<number, TarotCardData> | null => {
-        if (!left.length) return occupied;
-        if (++explored > searchLimit) return null;
-
-        const frontier = new Set<number>();
-        for (const cell of occupied.keys()) {
-          for (const next of neighborsOf(cell)) {
-            if (!occupied.has(next)) frontier.add(next);
-          }
-        }
-
-        const options: { card: TarotCardData; cell: number; adjacent: number; room: number }[] = [];
-        for (const card of left) {
-          for (const cell of frontier) {
-            const adjacentCells = neighborsOf(cell).filter((next) => occupied.has(next));
-            const adjacentCards = adjacentCells.map((next) => occupied.get(next)!);
-            if (!adjacentCards.every((neighbor) => canConnect(card, neighbor))) continue;
-            if (card.id === "The Fool" && adjacentCards.length > 2) continue;
-            const foolOverflow = adjacentCells.some((next) => {
-              if (occupied.get(next)?.id !== "The Fool") return false;
-              return neighborsOf(next).filter((neighbor) => occupied.has(neighbor)).length >= 2;
-            });
-            if (foolOverflow) continue;
-            const room = neighborsOf(cell).filter((next) => !occupied.has(next)).length;
-            options.push({ card, cell, adjacent: adjacentCells.length, room });
-          }
-        }
-        if (!options.length) return null;
-
-        // Prefer placements with one legal contact, preserving room for later
-        // cards. Backtracking explores alternatives when a branch gets stuck.
-        options.sort((a, b) => a.adjacent - b.adjacent || b.room - a.room || b.card.points - a.card.points);
-        const seen = new Set<string>();
-        for (const option of options) {
-          const key = option.card.id + "@" + option.cell;
-          if (seen.has(key)) continue;
-          seen.add(key);
-          occupied.set(option.cell, option.card);
-          const result = search(left.filter((card) => card.id !== option.card.id));
-          if (result) return result;
-          occupied.delete(option.cell);
-          if (explored > searchLimit) return null;
-        }
-        return null;
-      };
-
-      const result = search(remaining);
-      if (result) return Array.from(result.entries()).map(([cell, card]) => ({ card, cell }));
-      if (explored > searchLimit) return null;
-    }
-  }
-  return null;
+  if (new Set(cards.map((card) => card.id)).size !== cards.length) return null;
+  return cards.map((card, cell) => ({ card, cell }));
 }
 
 /**
@@ -818,20 +746,6 @@ export default function TarotGamePage() {
       if (memberNames.includes(member.name)) boards[member.name] = visibleAIField(member);
     });
     const source = currentTeam.flatMap((name) => boards[name] ?? []);
-    const targetFields = targetTeam.map((name) => boards[name] ?? []);
-    if (!targetFields.some((field) => canAnyCardAttachToField(source, field))) {
-      announce("You cannot join " + target.name + ": none of your team's cards can legally connect to the accepting team's fields. Your cards will stay where they are, and you can continue your turn.");
-      setPhase("asking");
-      setJoiningTarget(null);
-      setJoiningCardId(null);
-      setJoiningPlaced([]);
-      setJoiningSourceIds([]);
-      setJoiningSourceOwners({});
-      setJoiningBoards({});
-      setJoiningSelectedOwner(null);
-      setJoiningTargetNames([]);
-      return;
-    }
     setJoiningTarget(playerId);
     setJoiningCardId(null);
     setJoiningSelectedOwner(null);
@@ -868,21 +782,7 @@ export default function TarotGamePage() {
     )) as Record<string, PlacedCard[]>;
     const destination = withoutSelected[owner] ?? [];
     if (destination.some((entry) => entry.cell === cell)) return;
-    const col = cell % 7;
-    const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
-      .filter((neighbor) => neighbor >= 0 && neighbor < 35 && destination.some((entry) => entry.cell === neighbor));
-    if (destination.length && !neighbors.length) {
-      announce("A card must connect to an existing card on its destination field. An empty field can receive the first card anywhere.");
-      return;
-    }
-    const adjacent = neighbors.map((neighbor) => destination.find((entry) => entry.cell === neighbor)!.card);
-    const candidate = [...destination, { card: source.card, cell }];
-    if (neighbors.length > 4 ||
-      neighbors.some((neighbor) => !canConnect(source.card, destination.find((entry) => entry.cell === neighbor)!.card)) ||
-      !foolPlacementIsValid(source.card, adjacent, candidate)) {
-      announce("That placement creates an invalid connection. Choose another space.");
-      return;
-    }
+    const candidate = [...destination, { card: source.card, cell };
     setJoiningBoards({ ...withoutSelected, [owner]: candidate });
     setJoiningCardId(null);
     setJoiningSelectedOwner(null);
@@ -1580,7 +1480,7 @@ export default function TarotGamePage() {
       // automatic straight-line placement could silently fail on occupied/edge cells.
       setPendingInvite(null);
       beginJoining(actor.id);
-      announce("You accepted " + actor.name + "'s invitation. Select your highest-scoring string and attach it to a legal open space on " + actor.name + "'s grid. Your cards will remain visible there through prize distribution.");
+      announce("You accepted " + actor.name + "'s invitation. Move any cards between any member boards without connection restrictions. The alliance scores its highest connected string across all member boards.");
       return;
     }
     const canUseJudgement = actor.hand.some((card) => card.id === "Judgement") &&
@@ -1626,27 +1526,9 @@ export default function TarotGamePage() {
     const sourceHost = hostFor(requestTeam);
     const targetHost = hostFor(targetTeam);
     const targetPlayer = aiPlayers.find((player) => player.name === targetHost?.name);
-    const targetField = targetPlayer ? visibleAIField(targetPlayer) : [];
+    if (!targetPlayer) return;
     const sourceComponents = sourceHost ? fields[sourceHost.name] ?? [] : [];
-    const sourceCards = targetPlayer
-      ? sourceComponents
-          .slice()
-          .sort((a, b) => b.reduce((sum, item) => sum + item.card.points, 0) - a.reduce((sum, item) => sum + item.card.points, 0))
-          .find((component) => !!attachAIStringToField(targetField, component.map((item) => item.card))) ??
-        (() => {
-          const singleAttachable = sourceComponents.flat().find((item) => !!attachAIStringToField(targetField, [item.card]));
-          return singleAttachable ? [singleAttachable] : [];
-        })()
-      : [];
-    const legalField = !!sourceCards.length && !!targetPlayer && !!attachAIStringToField(targetField, sourceCards.map((item) => item.card));
-    if (!legalField) {
-      showAskFeedback(
-        "No legal connection",
-        "You (" + bestString(fields["You"] ?? []).reduce((sum, item) => sum + item.card.points, 0) + " pts) asked " + targetTeam.join(" + ") + " (" + Math.max(0, ...targetTeam.map((name) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0))) + " pts) to join, but none of the cards on your team's shared field can legally connect to their grid. No cards were moved, and the invitation could not proceed."
-      );
-      return;
-    }
-
+    const sourceCards = bestString(sourceComponents).map((item) => item.card);
     const requestEvaluation = requestTeam.length > 1
       ? evaluateAllianceInvitation(requestTeam, targetTeam, fields, allNames)
       : null;
@@ -1730,12 +1612,13 @@ export default function TarotGamePage() {
     const fields = getFieldComponents();
     const prizeCards: TarotCardData[] = [];
     const discardedCards: TarotCardData[] = [];
-    Object.values(fields).forEach((components) => {
-      const selected = bestString(components);
-      const selectedCells = new Set(selected.map((item) => item.cell));
+    const winningComponents = resolvedTeam.flatMap((name) => fields[name] ?? []);
+    const selectedString = bestString(winningComponents);
+    const selectedIds = new Set(selectedString.map((item) => item.card.id));
+    Object.entries(fields).forEach(([owner, components]) => {
       components.flat().forEach((item) => {
-        if (!selectedCells.has(item.cell) || item.card.kind === "WC" || !resolvedTeam.length) discardedCards.push(item.card);
-        else prizeCards.push(item.card);
+        if (resolvedTeam.includes(owner) && selectedIds.has(item.card.id) && item.card.kind !== "WC") prizeCards.push(item.card);
+        else discardedCards.push(item.card);
       });
     });
     const order = ["You", ...aiPlayers.map((player) => player.name)];
