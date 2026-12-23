@@ -831,7 +831,7 @@ export default function TarotGamePage() {
     return audioContextRef.current;
   }
 
-  function playGameSound(kind: "card" | "place" | "button" | "alliance" | "reject" | "flourish") {
+  function playGameSound(kind: "card" | "place" | "button" | "alliance" | "reject" | "flourish" | "pop") {
     const context = getAudioContext();
     const master = masterGainRef.current;
     if (!context || !master || soundMuted || masterVolume <= 0) return;
@@ -878,6 +878,9 @@ export default function TarotGamePage() {
       [[293.66,0],[369.99,0.12],[440,0.24],[587.33,0.38],[739.99,0.52]].forEach(([f,t]) => playTone(f, now+t, 0.42, 0.047));
     } else if (kind === "button") {
       playTone(523.25, now, 0.085, 0.025);
+    } else if (kind === "pop") {
+      playTone(180, now, 0.11, 0.12, "triangle", 95);
+      playTone(620, now + 0.008, 0.045, 0.035, "sine", 310);
     }
   }
 
@@ -940,12 +943,8 @@ export default function TarotGamePage() {
   const [hangedBy, setHangedBy] = useState<string | null>(null);
   const [gameEnding, setGameEnding] = useState(false);
   const [allianceNotice, setAllianceNotice] = useState<{ members: string[]; score: number } | null>(null);
-  const [rollOpen, setRollOpen] = useState(false);
-  const [rollRunning, setRollRunning] = useState(false);
-  const [rollResult, setRollResult] = useState(false);
-  const [rollHighlight, setRollHighlight] = useState(0);
-  const [rollTarget, setRollTarget] = useState<number | null>(null);
-  const [rollStep, setRollStep] = useState(0);
+  const [firstAskingPlayer, setFirstAskingPlayer] = useState<string | null>(null);
+  const [firstAskingNoticeOpen, setFirstAskingNoticeOpen] = useState(false);
 
   useEffect(() => {
     if (!draggedHandCardId) return;
@@ -1060,10 +1059,10 @@ export default function TarotGamePage() {
   }, [resolveAskingAfterJoin, alliances, aiPlayers, placed, joiningTarget, joiningPlaced]);
 
   useEffect(() => {
-    if (!started || locked || rollOpen || seconds <= 0) return;
+    if (!started || locked || firstAskingNoticeOpen || seconds <= 0) return;
     const timer = window.setInterval(() => setSeconds((value) => Math.max(0, value - 1)), 1000);
     return () => window.clearInterval(timer);
-  }, [started, locked, rollOpen, seconds]);
+  }, [started, locked, firstAskingNoticeOpen, seconds]);
 
   useEffect(() => {
     if (seconds === 0 && started) {
@@ -1100,6 +1099,13 @@ export default function TarotGamePage() {
       setGameWinner(null);
     }
     const order = ["You", ...nextAI.map((player) => player.name)];
+    if (nextRound === 1) {
+      const firstIndex = Math.floor(Math.random() * order.length);
+      setAskingStartIndex(firstIndex);
+      setFirstAskingPlayer(order[firstIndex]);
+      setFirstAskingNoticeOpen(true);
+      playGameSound("pop");
+    }
     const handMap: Record<string, TarotCardData[]> = { You: nextHand };
     nextAI.forEach((player) => { handMap[player.name] = player.hand.slice(); });
     for (let pass = 0; pass < (nextRound === 1 ? 9 : 7); pass++) {
@@ -1150,51 +1156,12 @@ export default function TarotGamePage() {
     setSeconds(120);
     setLocked(false);
     setStarted(true);
-    if (nextRound === 1) {
-      setRollOpen(true);
-      setRollRunning(false);
-      setRollResult(false);
-      setRollHighlight(0);
-      setRollTarget(null);
-      setRollStep(0);
-    }
     setRound(nextRound);
     announce("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
   }
-  function startInitiativeRoll() {
-    if (rollRunning || rollResult) return;
-    const names = ["You", ...aiPlayers.map((player) => player.name)];
-    setRollTarget(Math.floor(Math.random() * names.length));
-    setRollStep(0);
-    setRollHighlight((current) => (current + 1) % names.length);
-    setRollRunning(true);
-  }
-
-  useEffect(() => {
-    if (!rollRunning || rollTarget === null) return;
-    const names = ["You", ...aiPlayers.map((player) => player.name)];
-    const timer = window.setTimeout(() => {
-      const nextStep = rollStep + 1;
-      if (nextStep >= 25) {
-        setRollHighlight(rollTarget);
-        setRollRunning(false);
-        setRollResult(true);
-        setAskingStartIndex(rollTarget);
-        announce((names[rollTarget] ?? "You") + " will have the first turn to ask to join an alliance.");
-        playGameSound("flourish");
-      } else {
-        setRollHighlight((current) => (current + 1) % names.length);
-        setRollStep(nextStep);
-      }
-    }, 55 + Math.pow(rollStep, 1.65) * 2.1);
-    return () => window.clearTimeout(timer);
-  }, [rollRunning, rollStep, rollTarget, aiPlayers]);
-
-  function continueAfterInitiativeRoll() {
-    setRollOpen(false);
-    setRollResult(false);
-    setRollTarget(null);
-    announce("The building phase has begun. You have two minutes to build your strings.");
+  function closeFirstAskingNotice() {
+    setFirstAskingNoticeOpen(false);
+    announce((firstAskingPlayer ?? "The selected player") + " will begin the alliance-asking sequence.");
   }
 
   function placeAt(cell: number) {
@@ -2315,19 +2282,11 @@ export default function TarotGamePage() {
 
   return (
     <main className="tarot-game-shell" onClick={(event) => { const target = event.target; if (!(target instanceof HTMLElement)) return; if (target.closest(".tarot-card") && !target.closest(".hand-cards")) playGameSound("card"); else if (target.closest("button") && !target.closest(".tarot-card")) playGameSound("button"); }}>
-      {rollOpen && <div className="game-modal-backdrop initiative-roll-backdrop">
-        <section className="game-modal initiative-roll-modal" role="dialog" aria-modal="true" aria-labelledby="initiative-roll-title">
+      {firstAskingNoticeOpen && <div className="game-modal-backdrop first-asking-backdrop">
+        <section className="game-modal first-asking-modal" role="dialog" aria-modal="true" aria-labelledby="first-asking-title">
           <p className="panel-kicker">THE FIRST MOVE</p>
-          <h2 id="initiative-roll-title">{rollResult ? "The order is set" : "Roll to see who goes first"}</h2>
-          <p>{rollResult
-            ? (["You", ...aiPlayers.map((player) => player.name)][rollHighlight] ?? "You") + " is going first in the alliance sequence."
-            : "Every player has an equal chance to take the first asking turn."}</p>
-          <div className="initiative-player-bubbles">
-            {["You", ...aiPlayers.map((player) => player.name)].map((name, index) => <span key={name} className={"initiative-player-bubble" + (rollHighlight === index ? " is-highlighted" : "") + (rollResult && rollHighlight === index ? " is-winner" : "")}>{name}</span>)}
-          </div>
-          {!rollResult
-            ? <button className="gold-button initiative-roll-button" onClick={startInitiativeRoll} disabled={rollRunning}>{rollRunning ? "Rolling…" : "Roll"}</button>
-            : <button className="gold-button initiative-roll-button" onClick={continueAfterInitiativeRoll}>Begin game</button>}
+          <h2 id="first-asking-title">{firstAskingPlayer} is the first to choose an alliance.</h2>
+          <button className="gold-button" onClick={closeFirstAskingNotice}>Continue</button>
         </section>
       </div>}
       {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
