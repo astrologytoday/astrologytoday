@@ -1364,7 +1364,7 @@ export default function TarotGamePage() {
         cards: bestString(currentFields[host] ?? []).map((item) => item.card),
         points: Math.max(0, ...group.map(currentScore)),
       };
-    }).filter((candidate) => {
+    }).flatMap((candidate) => {
       // A leading or tied team can still be a valuable target if accepting
       // would put the combined alliance ahead of every rival coalition.
       // Check both the strategic outcome and real board attachment.
@@ -1396,9 +1396,9 @@ export default function TarotGamePage() {
       // asking when the proposing team is already mathematically safe.
       return !actorDecision.alreadySafe &&
         actorGroupStrings.some((cards) => !!fitAllianceField(targetField, cards))
-        ? { ...candidate, projectedScore }
-        : null;
-    }).filter((candidate): candidate is NonNullable<typeof candidate> => candidate !== null).sort((a, b) => {
+        ? [{ ...candidate, projectedScore }]
+        : [];
+    }).sort((a, b) => {
       const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
         actorGroup,
         groupForCandidate(candidateName),
