@@ -1,6 +1,6 @@
 "use client";
 
-import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./tarot-game.css";
 
 type CardKind = "PC" | "SC" | "EC" | "WC";
@@ -175,7 +175,7 @@ function canConnect(a: TarotCardData, b: TarotCardData): boolean {
   return false;
 }
 
-function CardFace({ card, small = false, onClick, selected = false, draggable = false, dragging = false, onPointerDown, onPointerEnter }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean; draggable?: boolean; dragging?: boolean; onPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void; onPointerEnter?: () => void }) {
+function CardFace({ card, small = false, onClick, selected = false, draggable = false, dragging = false, onPointerDown, onPointerEnter, cardRef }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean; draggable?: boolean; dragging?: boolean; onPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void; onPointerEnter?: () => void; cardRef?: (node: HTMLButtonElement | null) => void }) {
   const rankWords: Record<string, string> = { "2": "Two", "3": "Three", "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Nine", "10": "Ten" };
   const artworkName = card.name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => rankWords[rank] + " of ");
   // Wikimedia catalogs these two Ace scans under "One of ..." rather than "Ace of ...".
@@ -187,7 +187,7 @@ function CardFace({ card, small = false, onClick, selected = false, draggable = 
   const imageUrl = "https://commons.wikimedia.org/wiki/Special:FilePath/" +
     encodeURIComponent(commonsName + " (Rider-Waite Smith tarot deck).png") + "?width=500";
   return (
-    <button type="button" draggable={false} className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "") + (dragging ? " is-dragging" : "") + (draggable ? " is-draggable" : "")} onClick={onClick} onPointerDown={onPointerDown} onPointerEnter={onPointerEnter} aria-label={card.name}>
+    <button type="button" draggable={false} className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "") + (dragging ? " is-dragging" : "") + (draggable ? " is-draggable" : "")} onClick={onClick} onPointerDown={onPointerDown} onPointerEnter={onPointerEnter} ref={cardRef} aria-label={card.name}>
       <span className="tarot-card-inner">
         <img className="tarot-card-image" src={imageUrl} alt={card.name} loading="lazy" />
       </span>
@@ -894,6 +894,8 @@ export default function TarotGamePage() {
   const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null);
   const dragMovedRef = useRef(false);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const handCardNodesRef = useRef(new Map<string, HTMLButtonElement>());
+  const previousHandRectsRef = useRef(new Map<string, DOMRect>());
   const [deck, setDeck] = useState<TarotCardData[]>([]);
   const [placed, setPlaced] = useState<PlacedCard[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -906,6 +908,27 @@ export default function TarotGamePage() {
     window.addEventListener("pointercancel", finish);
     return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", finish); window.removeEventListener("pointercancel", finish); };
   }, [draggedHandCardId]);
+  useLayoutEffect(() => {
+    const nextRects = new Map<string, DOMRect>();
+    hand.forEach((card) => {
+      const node = handCardNodesRef.current.get(card.id);
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      nextRects.set(card.id, rect);
+      const previous = previousHandRectsRef.current.get(card.id);
+      if (previous && (Math.abs(previous.left - rect.left) > 1 || Math.abs(previous.top - rect.top) > 1)) {
+        const dx = previous.left - rect.left;
+        const dy = previous.top - rect.top;
+        node.style.transition = "none";
+        node.style.transform = `translate(${dx}px, ${dy}px)`;
+        requestAnimationFrame(() => {
+          node.style.transition = "transform 190ms cubic-bezier(.2,.75,.25,1), opacity 120ms ease, box-shadow 180ms ease";
+          node.style.transform = "";
+        });
+      }
+    });
+    previousHandRectsRef.current = nextRects;
+  }, [hand]);
   const [seconds, setSeconds] = useState(120);
   const [locked, setLocked] = useState(false);
   const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
@@ -2317,7 +2340,7 @@ export default function TarotGamePage() {
 
           <section className="hand-panel">
             <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{phase === "joining" ? "Select any card on an alliance field, then move it to an empty space on another alliance field" : locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
-            {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} draggable={true} dragging={draggedHandCardId === card.id} onPointerDown={(event) => { if (locked || phase !== "building" || event.button !== 0) return; event.preventDefault(); dragMovedRef.current = false; dragStartRef.current = { x: event.clientX, y: event.clientY }; setDraggedHandCardId(card.id); setDragPointer({ x: event.clientX, y: event.clientY }); playGameSound("card"); }} onPointerEnter={() => { if (!draggedHandCardId || !dragMovedRef.current || draggedHandCardId === card.id || locked || phase !== "building") return; setHand((cards) => { const from = cards.findIndex((item) => item.id === draggedHandCardId); const to = cards.findIndex((item) => item.id === card.id); if (from < 0 || to < 0) return cards; const reordered = [...cards]; const [moving] = reordered.splice(from, 1); reordered.splice(to, 0, moving); return reordered; }); }} onClick={() => { if (!locked && !dragMovedRef.current) { setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } dragMovedRef.current = false; }} selected={selected === card.id} />)}{draggedHandCardId && dragPointer && hand.some((card) => card.id === draggedHandCardId) && <div className="hand-drag-ghost" style={{ left: dragPointer.x, top: dragPointer.y }}><CardFace card={hand.find((card) => card.id === draggedHandCardId)!} /></div>}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
+            {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} draggable={true} dragging={draggedHandCardId === card.id} cardRef={(node) => { if (node) handCardNodesRef.current.set(card.id, node); else handCardNodesRef.current.delete(card.id); }} onPointerDown={(event) => { if (locked || phase !== "building" || event.button !== 0) return; event.preventDefault(); dragMovedRef.current = false; dragStartRef.current = { x: event.clientX, y: event.clientY }; setDraggedHandCardId(card.id); setDragPointer({ x: event.clientX, y: event.clientY }); playGameSound("card"); }} onPointerEnter={() => { if (!draggedHandCardId || !dragMovedRef.current || draggedHandCardId === card.id || locked || phase !== "building") return; setHand((cards) => { const from = cards.findIndex((item) => item.id === draggedHandCardId); const to = cards.findIndex((item) => item.id === card.id); if (from < 0 || to < 0) return cards; const reordered = [...cards]; const [moving] = reordered.splice(from, 1); reordered.splice(to, 0, moving); return reordered; }); }} onClick={() => { if (!locked && !dragMovedRef.current) { setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } dragMovedRef.current = false; }} selected={selected === card.id} />)}{draggedHandCardId && dragPointer && hand.some((card) => card.id === draggedHandCardId) && <div className="hand-drag-ghost" style={{ left: dragPointer.x, top: dragPointer.y }}><CardFace card={hand.find((card) => card.id === draggedHandCardId)!} /></div>}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
             {activityLog.length > 0 && <section className="game-activity" aria-live="polite" aria-label="Round activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
             {phase === "results" && <div className="round-results">
