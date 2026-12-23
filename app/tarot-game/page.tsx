@@ -1030,10 +1030,12 @@ export default function TarotGamePage() {
       let best = Math.max(...strings.map((cards) => cards.reduce((sum, card) => sum + card.points, 0)));
       for (let i = 0; i < strings.length; i++) {
         for (let j = i + 1; j < strings.length; j++) {
-          const merged = mergeAIStrings(strings[i], strings[j]);
-          if (!merged) continue;
+          // A legal alliance can attach at any exposed card, not only at
+          // the two endpoints of a straightened string. The actual board
+          // placement is checked separately before an invitation is sent.
+          if (!stringsCanJoin(strings[i], strings[j])) continue;
           const next = strings.filter((_, index) => index !== i && index !== j);
-          next.push(merged);
+          next.push([...strings[i], ...strings[j]]);
           best = Math.max(best, potentialScore(next));
         }
       }
@@ -1217,7 +1219,10 @@ export default function TarotGamePage() {
         currentFields,
         allNames,
       );
-      return targetDecision.accepts && actorDecision.accepts &&
+      // The proposing team decides whether it wants to ask. Do not
+      // pre-reject the invitation on behalf of the target; its own vote
+      // evaluates the offer after it has actually been proposed.
+      return actorDecision.accepts &&
         actorGroupStrings.some((cards) => !!attachAIStringToField(targetField, cards));
     }).sort((a, b) => {
       const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
