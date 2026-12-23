@@ -786,8 +786,10 @@ export default function TarotGamePage() {
     const adjacent = adjacentCells
       .map((next) => destination.find((entry) => entry.cell === next)?.card)
       .filter((card): card is TarotCardData => !!card);
-    if (destination.length && (!adjacent.length || adjacent.some((card) => !canConnect(source.card, card)))) {
-      announce("That space does not create a legal connection. Choose an adjacent space where every touching card connects.");
+    // An isolated placement is legal, even on a field that already contains
+    // other strings. Only cards that actually touch the moved card must connect.
+    if (adjacent.some((card) => !canConnect(source.card, card))) {
+      announce("That placement would create an invalid connection. Every touching card must legally connect.");
       return;
     }
     if (!foolPlacementIsValid(source.card, adjacent, destination)) {
@@ -814,8 +816,9 @@ export default function TarotGamePage() {
     const adjacent = adjacentCells
       .map((next) => destination.find((entry) => entry.cell === next)?.card)
       .filter((card): card is TarotCardData => !!card);
-    return adjacent.length > 0 &&
-      adjacent.every((card) => canConnect(source.card, card)) &&
+    // Empty spaces are valid whether or not this field already has cards.
+    // If the new card touches anything, every resulting connection must be legal.
+    return adjacent.every((card) => canConnect(source.card, card)) &&
       foolPlacementIsValid(source.card, adjacent, destination);
   }
 
