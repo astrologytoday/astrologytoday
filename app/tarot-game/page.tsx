@@ -1271,7 +1271,7 @@ export default function TarotGamePage() {
       const cache = new Map<string, PlacedCard[] | null>();
       const memo = new Map<string, number>();
       let explored = 0;
-      const searchLimit = 1800;
+      const searchLimit = 500;
       const mergeFields = (a: PlannedString, b: PlannedString): PlacedCard[] | null => {
         const key = [a.cards.map((card) => card.id).sort().join(","), b.cards.map((card) => card.id).sort().join(",")].sort().join("|");
         if (cache.has(key)) return cache.get(key)!;
@@ -1292,6 +1292,7 @@ export default function TarotGamePage() {
         }
         for (let i = 0; i < strings.length; i++) {
           for (let j = i + 1; j < strings.length; j++) {
+            if (!stringsCanJoin(strings[i].cards, strings[j].cards)) continue;
             const mergedField = mergeFields(strings[i], strings[j]);
             if (!mergedField) continue;
             const mergedCards = mergedField.map((item) => item.card);
