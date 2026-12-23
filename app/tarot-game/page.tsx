@@ -360,6 +360,75 @@ function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: 
   return best;
 }
 
+/**
+ * Applies the same unrestricted alliance rearrangement used by the evaluator.
+ * The best connected arrangement is placed on the preferred host field, then
+ * every remaining card is preserved and legally placed across member fields.
+ */
+function arrangeAllianceFields(
+  memberNames: string[],
+  originalFields: Record<string, PlacedCard[]>,
+  preferredHost: string,
+): Record<string, PlacedCard[]> | null {
+  const names = Array.from(new Set(memberNames));
+  const originalItems = names.flatMap((name) =>
+    (originalFields[name] ?? []).map((item) => ({ ...item, owner: name })),
+  );
+  const uniqueItems = Array.from(new Map(originalItems.map((item) => [item.card.id, item])).values());
+  const potential = bestAlliancePotential(uniqueItems.map((item) => item.card));
+  if (!potential.cards.length) return null;
+
+  const host = names.includes(preferredHost) ? preferredHost : names[0];
+  const selectedIds = new Set(potential.cards.map((card) => card.id));
+  const boards: Record<string, PlacedCard[]> = Object.fromEntries(names.map((name) => [name, []]));
+  boards[host] = potential.field.map((item) => ({ ...item }));
+
+  const neighboursOf = (cell: number) => {
+    const row = Math.floor(cell / 7);
+    const col = cell % 7;
+    return [
+      ...(row > 0 ? [cell - 7] : []),
+      ...(row < 4 ? [cell + 7] : []),
+      ...(col > 0 ? [cell - 1] : []),
+      ...(col < 6 ? [cell + 1] : []),
+    ];
+  };
+  const leftovers = uniqueItems
+    .filter((item) => !selectedIds.has(item.card.id))
+    .sort((a, b) => b.card.points - a.card.points || a.card.name.localeCompare(b.card.name));
+
+  for (const item of leftovers) {
+    const ownerOrder = [item.owner, ...names.filter((name) => name !== item.owner)];
+    let placed = false;
+    for (const owner of ownerOrder) {
+      const field = boards[owner] ?? [];
+      const occupied = new Map(field.map((entry) => [entry.cell, entry.card]));
+      const candidateCells = Array.from(new Set([
+        item.cell,
+        ...Array.from({ length: 35 }, (_, cell) => cell),
+      ])).filter((cell) => !occupied.has(cell));
+      candidateCells.sort((a, b) => {
+        const aAdjacent = neighboursOf(a).filter((cell) => occupied.has(cell)).length;
+        const bAdjacent = neighboursOf(b).filter((cell) => occupied.has(cell)).length;
+        return a === item.cell ? -1 : b === item.cell ? 1 : aAdjacent - bAdjacent;
+      });
+      for (const cell of candidateCells) {
+        const adjacent = neighboursOf(cell)
+          .map((neighbor) => occupied.get(neighbor))
+          .filter((card): card is TarotCardData => !!card);
+        if (adjacent.some((card) => !canConnect(item.card, card))) continue;
+        if (!foolPlacementIsValid(item.card, adjacent, field)) continue;
+        boards[owner] = [...field, { card: item.card, cell }];
+        placed = true;
+        break;
+      }
+      if (placed) break;
+    }
+    if (!placed) return null;
+  }
+  return boards;
+}
+
 function aiGridLayoutIsLegal(cards: TarotCardData[]): boolean {
   if (cards.length > 35) return false;
   if (cards.length && layoutAIString(cards).length !== cards.length) return false;
@@ -1543,18 +1612,25 @@ export default function TarotGamePage() {
     const actorApproved = actorVote.yesVotes >= actorVote.requiredVotes;
     const accepts = !!targetPlayer && targetApproved && actorApproved;
     if (accepts) {
-      const mergedField = targetPlayer
-        ? actorGroupStrings.map((cards) => fitAllianceField(visibleAIField(targetPlayer), cards)).find((field) => !!field) ?? null
+      const memberNames = Array.from(new Set([...actorGroup, ...targetGroup]));
+      const originalFields = Object.fromEntries(memberNames.map((name) => [
+        name,
+        (currentFields[name] ?? []).flat(),
+      ])) as Record<string, PlacedCard[]>;
+      const rearrangedFields = targetPlayer
+        ? arrangeAllianceFields(memberNames, originalFields, targetPlayer.name)
         : null;
-      const mergedCards = mergedField?.map((item) => item.card) ?? null;
-      if (!targetPlayer || !mergedField || !mergedCards) {
-        announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join, but the strings could not be legally attached on the board. The invitation was declined.");
+      if (!targetPlayer || !rearrangedFields) {
+        announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join, but no complete legal rearrangement could be placed on the alliance fields. The invitation was declined.");
       } else {
-        setAiPlayers((players) => players.map((player) => player.id === targetPlayer.id
-          ? { ...player, cards: mergedCards, field: mergedField, points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
-          : actorGroup.includes(player.name) ? { ...player, cards: [], field: [], points: 0 } : player));
+        setAiPlayers((players) => players.map((player) => {
+          const field = rearrangedFields[player.name];
+          if (!field) return player;
+          const cards = field.map((item) => item.card);
+          return { ...player, cards, field, points: cards.reduce((sum, card) => sum + card.points, 0) };
+        }));
         mergeAlliance(actor.name, target.name);
-        announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. Both teams approved by majority: " + actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length + ", and " + targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length + ". " + actor.name + "'s cards moved onto " + target.name + "'s grid.");
+        announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. Both teams approved by majority: " + actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length + ", and " + targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length + ". Their cards were rearranged legally across the alliance fields.");
       }
     } else {
       const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
@@ -1563,20 +1639,30 @@ export default function TarotGamePage() {
       // the holder should normally spend the card and force that connection.
       // Judgement can override the target team's rejection, but it cannot
       // override the requesting team's own majority decision.
-      const forcedMerge = hasJudgement && actorApproved && !targetApproved && targetPlayer
-        ? actorGroupStrings.map((cards) => fitAllianceField(visibleAIField(targetPlayer), cards)).find((merged) => !!merged) ?? null
+      const forcedMemberNames = Array.from(new Set([...actorGroup, ...targetGroup]));
+      const forcedOriginalFields = Object.fromEntries(forcedMemberNames.map((name) => [
+        name,
+        (currentFields[name] ?? []).flat(),
+      ])) as Record<string, PlacedCard[]>;
+      const forcedFields = hasJudgement && actorApproved && !targetApproved && targetPlayer
+        ? arrangeAllianceFields(forcedMemberNames, forcedOriginalFields, targetPlayer.name)
         : null;
-      if (forcedMerge && targetPlayer) {
-        setAiPlayers((players) => players.map((player) =>
-          player.id === targetPlayer.id
-            ? { ...player, cards: forcedMerge.map((item) => item.card), field: forcedMerge, points: forcedMerge.reduce((sum, item) => sum + item.card.points, 0) }
-            : player.id === (actorGroupHostPlayer?.id ?? actor.id)
-              ? { ...player, cards: [], field: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
-              : player
-        ));
+      if (forcedFields && targetPlayer) {
+        setAiPlayers((players) => players.map((player) => {
+          const field = forcedFields[player.name];
+          if (!field) return player;
+          const cards = field.map((item) => item.card);
+          return {
+            ...player,
+            cards,
+            field,
+            points: cards.reduce((sum, card) => sum + card.points, 0),
+            hand: player.id === actor.id ? player.hand.filter((card) => card.id !== "Judgement") : player.hand,
+          };
+        }));
         mergeAlliance(actor.name, target.name);
         setHangedAlert({ actor: actor.name, target: target.name, card: "The Last Judgement" });
-        announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. " + target.name + " rejected, so " + actor.name + " used The Last Judgement to force the legal connection. Their cards were joined on " + target.name + "'s grid.");
+        announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. " + target.name + " rejected, so " + actor.name + " used The Last Judgement to force the alliance. Their cards were legally rearranged across the alliance fields.");
       } else {
         const rejectedTeams = [!actorApproved ? actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length : "", !targetApproved ? targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length : ""].filter(Boolean).join("; ");
         announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join, but the alliance was rejected by majority vote. " + rejectedTeams + ". Both teams must approve.");
