@@ -1232,19 +1232,8 @@ export default function TarotGamePage() {
       return;
     }
     const actorGroup = alliances.find((group) => group.includes(actor.name)) ?? [actor.name];
-    // An alliance acts as one team during the asking phase. Once one member
-    // has used the team's asking turn, later members do not get another turn
-    // to chain additional invitations from the same alliance.
-    const earlierTeammate = actorGroup.find((name) => {
-      if (name === actor.name) return false;
-      const teammateIndex = askingQueue.indexOf(name);
-      return teammateIndex >= 0 && teammateIndex < askingCursor;
-    });
-    if (earlierTeammate) {
-      announce(actor.name + " is already part of " + actorGroup.join(" + ") + ". The team's asking turn was already used by " + earlierTeammate + ".");
-      setAskingCursor((value) => value + 1);
-      return;
-    }
+    // Asking turns belong to individual players. Alliance membership changes
+    // who votes on an invitation, not whether a player gets their own turn.
     const currentFields = getFieldComponents();
     const currentScore = (name: string) => bestString(currentFields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
     const teamPoints = (group: string[]) => Math.max(0, ...group.map(currentScore));
@@ -1351,12 +1340,9 @@ export default function TarotGamePage() {
       return { yesVotes, requiredVotes: Math.floor(team.length / 2) + 1 };
     };
     const targetVote = countTeamVotes(targetGroup, targetEvaluation);
-    // The requesting team has already chosen to make this proposal. Its
-    // members approve their own invitation; only the target evaluates it.
-    const actorVote = {
-      yesVotes: actorGroup.length,
-      requiredVotes: Math.floor(actorGroup.length / 2) + 1,
-    };
+    // The player initiates the invitation, but every member of the
+    // requesting alliance must approve it by majority vote.
+    const actorVote = countTeamVotes(actorGroup, actorEvaluation);
     const targetApproved = targetVote.yesVotes >= targetVote.requiredVotes;
     const actorApproved = actorVote.yesVotes >= actorVote.requiredVotes;
     const accepts = !!targetPlayer && targetApproved && actorApproved;
