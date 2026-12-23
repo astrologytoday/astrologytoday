@@ -454,18 +454,6 @@ function fitAllianceField(target: PlacedCard[], source: TarotCardData[]): Placed
   return null;
 }
 
-function mergeAIStrings(target: TarotCardData[], source: TarotCardData[]): TarotCardData[] | null {
-  if (!target.length || !source.length || target.length + source.length > 35) return null;
-  const orientations = (cards: TarotCardData[]) => [cards, [...cards].reverse()];
-  for (const left of orientations(target)) {
-    for (const right of orientations(source)) {
-      const merged = [...left, ...right];
-      if (canConnect(left[left.length - 1], right[0]) && aiGridLayoutIsLegal(merged)) return merged;
-    }
-  }
-  return null;
-}
-
 /**
  * Places a rival string anywhere it can legally attach to an existing field.
  * The returned board preserves the actual hypothetical geometry, allowing
