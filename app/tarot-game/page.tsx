@@ -260,23 +260,33 @@ const alliancePotentialCache = new Map<string, { score: number; cards: TarotCard
  * including branches. The bounded beam search prevents combinatorial searches
  * from blocking the browser during an invitation decision.
  */
-function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: TarotCardData[]; field: PlacedCard[] } {
+function bestAlliancePotential(
+  cards: TarotCardData[],
+  seedFields: PlacedCard[][] = [],
+): { score: number; cards: TarotCardData[]; field: PlacedCard[] } {
   const unique = Array.from(new Map(cards
     .filter((card) => card.id !== "The Hanged Man" && card.id !== "Judgement")
     .map((card) => [card.id, card])).values())
     .sort((a, b) => a.id.localeCompare(b.id));
   if (!unique.length) return { score: 0, cards: [], field: [] };
-  const cacheKey = unique.map((card) => card.id).join("|");
+
+  const validIds = new Set(unique.map((card) => card.id));
+  const usableSeeds = seedFields
+    .map((field) => field.filter((item) => validIds.has(item.card.id)))
+    .filter((field) => field.length > 0);
+  const seedKey = usableSeeds
+    .map((field) => field.map((item) => item.cell + ":" + item.card.id).sort().join(","))
+    .sort()
+    .join(";");
+  const cacheKey = unique.map((card) => card.id).join("|") + "#" + seedKey;
   const cached = alliancePotentialCache.get(cacheKey);
   if (cached) return cached;
 
   type SearchState = { field: PlacedCard[]; remaining: TarotCardData[]; score: number };
   const width = 7;
   const height = 5;
-  // Triple the previous search budget so promising arrangements are less likely
-  // to be discarded before their strongest connections are explored.
-  const beamWidth = 126;
-  const expansionLimit = 54000;
+  const beamWidth = 256;
+  const expansionLimit = 85000;
   let expansions = 0;
   let best: { score: number; cards: TarotCardData[]; field: PlacedCard[] } = { score: 0, cards: [], field: [] };
   const neighboursOf = (cell: number) => {
@@ -289,20 +299,46 @@ function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: 
       ...(col < width - 1 ? [cell + 1] : []),
     ];
   };
+  const scoreField = (field: PlacedCard[]) => field.reduce((sum, item) => sum + item.card.points, 0);
+  const makeState = (field: PlacedCard[]): SearchState => {
+    const included = new Set(field.map((item) => item.card.id));
+    return {
+      field: field.map((item) => ({ ...item })),
+      remaining: unique.filter((card) => !included.has(card.id)),
+      score: scoreField(field),
+    };
+  };
+
   const initialCell = 17;
-  let beam: SearchState[] = unique.map((card) => ({
+  const beam: SearchState[] = unique.map((card) => ({
     field: [{ card, cell: initialCell }],
     remaining: unique.filter((item) => item.id !== card.id),
     score: card.points,
   }));
+  for (const seed of usableSeeds) {
+    const seedState = makeState(seed);
+    const occupied = new Map(seedState.field.map((item) => [item.cell, item.card]));
+    const seedIsLegal = seedState.field.every((item) => {
+      const adjacent = neighboursOf(item.cell).map((cell) => occupied.get(cell)).filter((card): card is TarotCardData => !!card);
+      return adjacent.every((card) => canConnect(item.card, card)) &&
+        (item.card.id !== "The Fool" || adjacent.length <= 2);
+    });
+    if (!seedIsLegal) continue;
+    if (seedState.score > best.score ||
+      (seedState.score === best.score && seedState.field.length > best.cards.length)) {
+      best = { score: seedState.score, cards: seedState.field.map((item) => item.card), field: seedState.field };
+    }
+    beam.push(seedState);
+  }
 
   const stateKey = (state: SearchState) =>
     state.field.map((item) => item.cell + ":" + item.card.id).sort().join("|") +
     "/" + state.remaining.map((card) => card.id).sort().join(",");
 
-  while (beam.length && expansions < expansionLimit) {
+  let currentBeam = beam;
+  while (currentBeam.length && expansions < expansionLimit) {
     const expanded: SearchState[] = [];
-    for (const state of beam) {
+    for (const state of currentBeam) {
       if (state.score > best.score ||
         (state.score === best.score && state.field.length > best.cards.length)) {
         best = {
@@ -322,7 +358,7 @@ function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: 
           const adjacent = neighboursOf(cell)
             .map((neighbor) => occupied.get(neighbor))
             .filter((neighbor): neighbor is TarotCardData => !!neighbor);
-          if (!adjacent.length || adjacent.some((neighbor) => !canConnect(card, neighbor))) continue;
+          if (!adjacent.length || adjacent.length > 4 || adjacent.some((neighbor) => !canConnect(card, neighbor))) continue;
           if (card.id === "The Fool" && adjacent.length > 2) continue;
           const foolAlreadyFull = adjacent.some((neighbor) => {
             if (neighbor.id !== "The Fool") return false;
@@ -344,7 +380,7 @@ function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: 
     }
     if (!expanded.length) break;
     const seen = new Set<string>();
-    beam = expanded
+    currentBeam = expanded
       .sort((a, b) => b.score - a.score || b.field.length - a.field.length)
       .filter((state) => {
         const key = stateKey(state);
@@ -354,6 +390,7 @@ function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: 
       })
       .slice(0, beamWidth);
   }
+
   if (alliancePotentialCache.size >= 512) {
     const oldestKey = alliancePotentialCache.keys().next().value;
     if (oldestKey) alliancePotentialCache.delete(oldestKey);
@@ -363,9 +400,9 @@ function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: 
 }
 
 /**
- * Applies the same unrestricted alliance rearrangement used by the evaluator.
- * The best connected arrangement is placed on the preferred host field, then
- * every remaining card is preserved and legally placed across member fields.
+ * Search freely for a stronger string, but never sacrifice the strongest
+ * string that already existed before the alliance. Existing strings seed the
+ * search; unused cards remain on their original owner's field.
  */
 function arrangeAllianceFields(
   memberNames: string[],
@@ -377,11 +414,26 @@ function arrangeAllianceFields(
     (originalFields[name] ?? []).map((item) => ({ ...item, owner: name })),
   );
   const uniqueItems = Array.from(new Map(originalItems.map((item) => [item.card.id, item])).values());
-  const potential = bestAlliancePotential(uniqueItems.map((item) => item.card));
-  if (!potential.cards.length) return null;
+  const seedEntries = names.flatMap((owner) =>
+    connectedComponents(originalFields[owner] ?? []).map((field) => ({ owner, field })),
+  );
+  const scoreOf = (field: PlacedCard[]) => field.reduce((sum, item) => sum + item.card.points, 0);
+  const baseline = seedEntries
+    .filter(({ field }) => field.some((item) => item.card.id !== "The Hanged Man" && item.card.id !== "Judgement"))
+    .sort((a, b) => scoreOf(b.field) - scoreOf(a.field) || b.field.length - a.field.length)[0];
+  if (!baseline) return null;
 
-  const host = names.includes(preferredHost) ? preferredHost : names[0];
-  const selectedIds = new Set(potential.cards.map((card) => card.id));
+  const potential = bestAlliancePotential(
+    uniqueItems.map((item) => item.card),
+    seedEntries.map((entry) => entry.field),
+  );
+  const useBaseline = potential.score <= scoreOf(baseline.field);
+  const selectedField = useBaseline ? baseline.field : potential.field;
+  const selectedCards = useBaseline ? baseline.field.map((item) => item.card) : potential.cards;
+  const host = useBaseline
+    ? baseline.owner
+    : (names.includes(preferredHost) ? preferredHost : names[0]);
+  const selectedIds = new Set(selectedCards.map((card) => card.id));
   const boards: Record<string, PlacedCard[]> = Object.fromEntries(names.map((name) => [
     name,
     uniqueItems
@@ -389,9 +441,6 @@ function arrangeAllianceFields(
       .map(({ card, cell }) => ({ card, cell })),
   ]));
 
-  // Keep every card outside the winning string on its original owner's board,
-  // at its original cell. Never scatter leftovers onto another member's grid.
-  const hostLeftovers = boards[host] ?? [];
   const width = 7;
   const height = 5;
   const neighboursOf = (cell: number) => {
@@ -404,61 +453,82 @@ function arrangeAllianceFields(
       ...(col < width - 1 ? [cell + 1] : []),
     ];
   };
-
-  // The optimizer returns a legal connected string. Translate and reflect that
-  // layout to fit around the host's preserved leftovers without creating an
-  // overlap or an unintended illegal edge contact.
-  const transforms = [
-    (x: number, y: number) => [x, y] as const,
-    (x: number, y: number) => [width - 1 - x, y] as const,
-    (x: number, y: number) => [x, height - 1 - y] as const,
-    (x: number, y: number) => [width - 1 - x, height - 1 - y] as const,
-  ];
-  const occupiedLeftovers = new Map(hostLeftovers.map((item) => [item.cell, item.card]));
-  let hostString: PlacedCard[] | null = null;
-
-  for (const transform of transforms) {
-    const transformed = potential.field.map((item) => {
-      const x = item.cell % width;
-      const y = Math.floor(item.cell / width);
-      const [tx, ty] = transform(x, y);
-      return { card: item.card, x: tx, y: ty };
-    });
-    const minX = Math.min(...transformed.map((item) => item.x));
-    const maxX = Math.max(...transformed.map((item) => item.x));
-    const minY = Math.min(...transformed.map((item) => item.y));
-    const maxY = Math.max(...transformed.map((item) => item.y));
-
-    for (let offsetY = -minY; offsetY <= height - 1 - maxY && !hostString; offsetY++) {
-      for (let offsetX = -minX; offsetX <= width - 1 - maxX && !hostString; offsetX++) {
-        const candidate = transformed.map((item) => ({
-          card: item.card,
-          cell: (item.y + offsetY) * width + item.x + offsetX,
-        }));
-        const combined = [...hostLeftovers, ...candidate];
-        const occupied = new Map<number, TarotCardData>();
-        let valid = true;
-        for (const item of combined) {
-          if (occupied.has(item.cell)) { valid = false; break; }
-          occupied.set(item.cell, item.card);
-        }
-        if (!valid) continue;
-
-        for (const item of combined) {
-          const adjacent = neighboursOf(item.cell)
-            .map((cell) => occupied.get(cell))
-            .filter((card): card is TarotCardData => !!card);
-          if (adjacent.some((card) => !canConnect(item.card, card))) { valid = false; break; }
-          if (item.card.id === "The Fool" && adjacent.length > 2) { valid = false; break; }
-        }
-        if (valid) hostString = candidate;
-      }
+  const hostLeftovers = boards[host] ?? [];
+  const isLegalCombined = (candidate: PlacedCard[]) => {
+    const combined = [...hostLeftovers, ...candidate];
+    const occupied = new Map<number, TarotCardData>();
+    for (const item of combined) {
+      if (occupied.has(item.cell)) return false;
+      occupied.set(item.cell, item.card);
     }
-    if (hostString) break;
+    for (const item of combined) {
+      const adjacent = neighboursOf(item.cell)
+        .map((cell) => occupied.get(cell))
+        .filter((card): card is TarotCardData => !!card);
+      if (adjacent.some((card) => !canConnect(item.card, card))) return false;
+      if (item.card.id === "The Fool" && adjacent.length > 2) return false;
+    }
+    return true;
+  };
+
+  let hostString: PlacedCard[] | null = null;
+  if (useBaseline && isLegalCombined(selectedField)) {
+    // Keep the existing winning string exactly where it already works.
+    hostString = selectedField.map((item) => ({ ...item }));
+  } else {
+    const transforms = [
+      (x: number, y: number) => [x, y] as const,
+      (x: number, y: number) => [width - 1 - x, y] as const,
+      (x: number, y: number) => [x, height - 1 - y] as const,
+      (x: number, y: number) => [width - 1 - x, height - 1 - y] as const,
+    ];
+    for (const transform of transforms) {
+      const transformed = selectedField.map((item) => {
+        const x = item.cell % width;
+        const y = Math.floor(item.cell / width);
+        const [tx, ty] = transform(x, y);
+        return { card: item.card, x: tx, y: ty };
+      });
+      const minX = Math.min(...transformed.map((item) => item.x));
+      const maxX = Math.max(...transformed.map((item) => item.x));
+      const minY = Math.min(...transformed.map((item) => item.y));
+      const maxY = Math.max(...transformed.map((item) => item.y));
+      for (let offsetY = -minY; offsetY <= height - 1 - maxY && !hostString; offsetY++) {
+        for (let offsetX = -minX; offsetX <= width - 1 - maxX && !hostString; offsetX++) {
+          const candidate = transformed.map((item) => ({
+            card: item.card,
+            cell: (item.y + offsetY) * width + item.x + offsetX,
+          }));
+          if (isLegalCombined(candidate)) hostString = candidate;
+        }
+      }
+      if (hostString) break;
+    }
   }
 
-  // A full board may leave no legal room for the new string. In that case,
-  // fail safely rather than overwriting cards or silently moving leftovers.
+  // If the higher-scoring layout cannot fit on the preferred host, fall back
+  // to the original best string on its existing board rather than lowering score.
+  if (!hostString && !useBaseline) {
+    const fallbackHost = baseline.owner;
+    const fallbackLeftovers = boards[fallbackHost] ?? [];
+    const occupied = new Set(fallbackLeftovers.map((item) => item.cell));
+    const fallback = baseline.field.map((item) => ({ ...item }));
+    if (fallback.every((item) => !occupied.has(item.cell))) {
+      const combined = [...fallbackLeftovers, ...fallback];
+      const map = new Map(combined.map((item) => [item.cell, item.card]));
+      const valid = combined.every((item) => {
+        const adjacent = neighboursOf(item.cell).map((cell) => map.get(cell)).filter((card): card is TarotCardData => !!card);
+        return adjacent.every((card) => canConnect(item.card, card)) &&
+          (item.card.id !== "The Fool" || adjacent.length <= 2);
+      });
+      if (valid) {
+        hostString = fallback;
+        boards[host] = [];
+        boards[fallbackHost] = fallbackLeftovers;
+        return { ...boards, [fallbackHost]: [...fallbackLeftovers, ...hostString] };
+      }
+    }
+  }
   if (!hostString) return null;
   boards[host] = [...hostLeftovers, ...hostString];
   return boards;
@@ -2071,7 +2141,7 @@ export default function TarotGamePage() {
                   {Array.from({ length: 35 }, (_, cell) => {
                     const board = phase === "joining" ? (joiningBoards.You ?? placed) : placed;
                     const card = board.find((item) => item.cell === cell)?.card;
-                    return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (phase === "joining" && !card && joiningCardId && isLegalJoinPlacement("You", cell) ? " can-place" : "") + (selectedCard && !card && !locked && phase !== "joining" ? " can-place" : "")} onClick={() => phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? (phase === "joining" ? "Select " + card.name + " from your field" : "Remove " + card.name) : "Place or move selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell); }}>
+                    return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (phase === "joining" && !card && joiningCardId ? " can-place" : "") + (selectedCard && !card && !locked && phase !== "joining" ? " can-place" : "")} onClick={() => phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? (phase === "joining" ? "Select " + card.name + " from your field" : "Remove " + card.name) : "Place or move selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell); }}>
                       {card && <CardFace card={card} small selected={joiningCardId === card.id} />}
                       {!card && ((phase === "joining" && joiningCardId) || (selectedCard && !locked && phase !== "joining")) && <span className="cell-plus">+</span>}
                     </div>;
@@ -2092,9 +2162,9 @@ export default function TarotGamePage() {
                     <div className="placement-grid ai-placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
                         const card = aiBoard.get(cell);
-                        return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + ((isJoinMember && !card && phase === "joining" && joiningCardId && isLegalJoinPlacement(player.name, cell)) ? " can-place" : "")} onClick={() => { if (phase === "joining" && isJoinMember) { if (card) selectCardForJoin(cell, player.name); else if (joiningCardId) placeJoinAt(player.name, cell); } }} role="button" tabIndex={0} aria-label={card ? (isJoinMember ? "Select " + card.name + " from " + player.name + "'s field" : card.name) : "Move selected card here"} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && phase === "joining" && isJoinMember) { if (card) selectCardForJoin(cell, player.name); else if (joiningCardId) placeJoinAt(player.name, cell); } }}>
+                        return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + ((isJoinMember && !card && phase === "joining" && joiningCardId) ? " can-place" : "")} onClick={() => { if (phase === "joining" && isJoinMember) { if (card) selectCardForJoin(cell, player.name); else if (joiningCardId) placeJoinAt(player.name, cell); } }} role="button" tabIndex={0} aria-label={card ? (isJoinMember ? "Select " + card.name + " from " + player.name + "'s field" : card.name) : "Move selected card here"} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && phase === "joining" && isJoinMember) { if (card) selectCardForJoin(cell, player.name); else if (joiningCardId) placeJoinAt(player.name, cell); } }}>
                           {card && <CardFace card={card} small selected={joiningCardId === card.id} />}
-                          {!card && isJoinMember && phase === "joining" && joiningCardId && isLegalJoinPlacement(player.name, cell) && <span className="cell-plus">+</span>}
+                          {!card && isJoinMember && phase === "joining" && joiningCardId && <span className="cell-plus">+</span>}
                         </div>;
                       })}
                     </div>
