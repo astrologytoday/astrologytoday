@@ -1222,7 +1222,11 @@ export default function TarotGamePage() {
       // The proposing team decides whether it wants to ask. Do not
       // pre-reject the invitation on behalf of the target; its own vote
       // evaluates the offer after it has actually been proposed.
-      return actorDecision.accepts &&
+      // An invitation does not need to create an immediate winning
+      // coalition. A smaller alliance may be the first step toward a later
+      // invitation from another team (including the human player). Only skip
+      // asking when the proposing team is already mathematically safe.
+      return !actorDecision.alreadySafe &&
         actorGroupStrings.some((cards) => !!attachAIStringToField(targetField, cards));
     }).sort((a, b) => {
       const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
