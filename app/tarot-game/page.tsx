@@ -252,6 +252,77 @@ function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolea
   return first.some((a) => second.some((b) => canConnect(a, b)));
 }
 
+/**
+ * Finds the strongest legal connected string from an unrestricted pool of
+ * alliance cards. Unlike the old string-pair estimator, this can reorder
+ * individual cards from every member's field before building the string.
+ * A bounded beam search keeps evaluation predictable during the asking phase.
+ */
+function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: TarotCardData[]; field: PlacedCard[] } {
+  const unique = Array.from(new Map(cards
+    .filter((card) => card.id !== "The Hanged Man" && card.id !== "Judgement")
+    .map((card) => [card.id, card])).values());
+  if (!unique.length) return { score: 0, cards: [], field: [] };
+
+  type SearchState = { path: TarotCardData[]; remaining: TarotCardData[]; score: number };
+  const beamWidth = 64;
+  const expansionLimit = 24000;
+  let expansions = 0;
+  let best: { score: number; cards: TarotCardData[]; field: PlacedCard[] } = { score: 0, cards: [], field: [] };
+  let beam: SearchState[] = unique
+    .slice()
+    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name))
+    .map((card) => ({
+      path: [card],
+      remaining: unique.filter((item) => item.id !== card.id),
+      score: card.points,
+    }));
+
+  const stateKey = (state: SearchState) =>
+    state.path[state.path.length - 1].id + "|" + state.remaining.map((card) => card.id).sort().join(",");
+
+  for (let depth = 1; depth <= unique.length && beam.length; depth++) {
+    const expanded: SearchState[] = [];
+    for (const state of beam) {
+      if (state.score >= best.score) {
+        const field = layoutAIString(state.path);
+        if (field.length === state.path.length &&
+          (state.score > best.score || (state.score === best.score && state.path.length > best.cards.length))) {
+          best = { score: state.score, cards: state.path, field };
+        }
+      }
+      if (!state.remaining.length || expansions >= expansionLimit) continue;
+      const last = state.path[state.path.length - 1];
+      const hasFool = state.path.some((card) => card.id === "The Fool");
+      const nextCards = state.remaining
+        .filter((card) => !hasFool || card.id !== "The Fool")
+        .filter((card) => canConnect(last, card))
+        .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
+      for (const next of nextCards) {
+        if (++expansions > expansionLimit) break;
+        expanded.push({
+          path: [...state.path, next],
+          remaining: state.remaining.filter((card) => card.id !== next.id),
+          score: state.score + next.points,
+        });
+      }
+      if (expansions >= expansionLimit) break;
+    }
+    if (!expanded.length) break;
+    const seen = new Set<string>();
+    beam = expanded
+      .sort((a, b) => b.score - a.score || b.path.length - a.path.length)
+      .filter((state) => {
+        const key = stateKey(state);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, beamWidth);
+  }
+  return best;
+}
+
 function aiGridLayoutIsLegal(cards: TarotCardData[]): boolean {
   if (cards.length > 35) return false;
   if (cards.length && layoutAIString(cards).length !== cards.length) return false;
@@ -999,12 +1070,13 @@ export default function TarotGamePage() {
     fields: Record<string, PlacedCard[][]>,
     allNames: string[],
   ) {
-    const scoreOf = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
-    const stringsOf = (group: string[]) => group.flatMap((name) =>
-      (fields[name] ?? [])
-        .filter((component) => component.length > 0)
-        .map((component) => component.map((item) => item.card)),
-    );
+    const cardsOf = (group: string[]) => {
+      const cards = group.flatMap((name) =>
+        (fields[name] ?? []).flatMap((component) => component.map((item) => item.card)),
+      );
+      return Array.from(new Map(cards.map((card) => [card.id, card])).values());
+    };
+    const scoreOf = (group: string[]) => bestAlliancePotential(cardsOf(group)).score;
     const prizeScoreOf = (name: string) => (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0);
     const groupFor = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
     const uniqueGroups = new Map<string, string[]>();
@@ -1016,57 +1088,79 @@ export default function TarotGamePage() {
     const rivalGroups = Array.from(uniqueGroups.values()).filter((group) => !group.some((name) => excluded.has(name)));
     const groupPrizeScore = (group: string[]) => group.reduce((sum, name) => sum + prizeScoreOf(name), 0);
     const groupPrizeCardCount = (group: string[]) => group.reduce((sum, name) => sum + (prizePiles[name]?.length ?? 0), 0);
+    const remainingAskingCapacity = (group: string[]) => group.filter((name) => {
+      const seatId = name === "You" ? "You" : aiPlayers.find((player) => player.name === name)?.id;
+      if (!seatId) return false;
+      const queueIndex = askingQueue.indexOf(seatId);
+      return queueIndex > askingCursor;
+    }).length;
 
-    // Each disconnected component is a complete, indivisible string. Explore
-    // all strings belonging to each team and combine only pairs that can
-    // legally connect under the same rules used by the AI grid layout.
-    const potentialMemo = new Map<string, number>();
-    let potentialExplored = 0;
-    const potentialScore = (strings: TarotCardData[][]): number => {
-      if (!strings.length) return 0;
-      const key = strings.map((cards) => cards.map((card) => card.id).sort().join(",")).sort().join("|");
-      const cached = potentialMemo.get(key);
-      if (cached !== undefined) return cached;
-      let best = Math.max(...strings.map((cards) => cards.reduce((sum, card) => sum + card.points, 0)));
-      // This is a strategic estimate, not the board-fitting solver. Bound
-      // recursive coalition exploration so it cannot freeze the game.
-      if (potentialExplored++ >= 80) return best;
-      for (let i = 0; i < strings.length; i++) {
-        for (let j = i + 1; j < strings.length; j++) {
-          if (!stringsCanJoin(strings[i], strings[j])) continue;
-          const next = strings.filter((_, index) => index !== i && index !== j);
-          next.push([...strings[i], ...strings[j]]);
-          best = Math.max(best, potentialScore(next));
-          if (potentialExplored >= 80) break;
-        }
-        if (potentialExplored >= 80) break;
-      }
-      potentialMemo.set(key, best);
-      return best;
-    };
+    const acceptingCards = cardsOf(acceptingGroup);
+    const joiningCards = cardsOf(joiningGroup);
+    const rivalCards = rivalGroups.map(cardsOf);
+    const acceptingScore = bestAlliancePotential(acceptingCards).score;
+    const joiningScore = bestAlliancePotential(joiningCards).score;
+    const combinedScore = bestAlliancePotential([...acceptingCards, ...joiningCards]).score;
 
-    const acceptingStrings = stringsOf(acceptingGroup);
-    const joiningStrings = stringsOf(joiningGroup);
-    const rivalStrings = rivalGroups.flatMap(stringsOf);
-    const acceptingScore = potentialScore(acceptingStrings);
-    const joiningScore = potentialScore(joiningStrings);
-    const combinedScore = potentialScore([...acceptingStrings, ...joiningStrings]);
     const acceptingPrizeScore = groupPrizeScore(acceptingGroup);
     const joiningPrizeScore = groupPrizeScore(joiningGroup);
     const combinedPrizeScore = acceptingPrizeScore + joiningPrizeScore;
     const acceptingPrizeCards = groupPrizeCardCount(acceptingGroup);
     const joiningPrizeCards = groupPrizeCardCount(joiningGroup);
     const combinedPrizeCards = acceptingPrizeCards + joiningPrizeCards;
-    const currentRivalBest = Math.max(0, ...rivalGroups.map((group) => potentialScore(stringsOf(group))));
-    const rivalBest = potentialScore(rivalStrings);
+
+    // Rival teams remain separate unless they have a future asking turn that
+    // could actually create a new coalition. Never pool unrelated teams as if
+    // they were already one alliance.
+    const rivalScores = rivalGroups.map((group) => scoreOf(group));
+    const currentRivalBest = Math.max(0, ...rivalScores);
+    const rivalBest = currentRivalBest;
+    const outsideGroups = [joiningGroup, ...rivalGroups];
+    let strongestOutsideThreat = Math.max(0, ...outsideGroups.map((group) => scoreOf(group)));
+    for (let i = 0; i < outsideGroups.length; i++) {
+      for (let j = i + 1; j < outsideGroups.length; j++) {
+        if (remainingAskingCapacity(outsideGroups[i]) + remainingAskingCapacity(outsideGroups[j]) === 0) continue;
+        const pairScore = bestAlliancePotential([
+          ...cardsOf(outsideGroups[i]),
+          ...cardsOf(outsideGroups[j]),
+        ]).score;
+        strongestOutsideThreat = Math.max(strongestOutsideThreat, pairScore);
+      }
+    }
+
+    // A team's ability to build a larger coalition declines as its members'
+    // individual asking turns are consumed. Remaining turns create genuine
+    // future expansion opportunities; spent turns are not treated as if they
+    // can be used again.
+    const joiningRemainingTurns = remainingAskingCapacity(joiningGroup);
+    let futureOpportunityScore = combinedScore;
+    let futureExpansionCapacity = 0;
+    for (const group of rivalGroups) {
+      const capacity = remainingAskingCapacity(group);
+      if (!capacity) continue;
+      futureExpansionCapacity += capacity;
+      const projected = bestAlliancePotential([...acceptingCards, ...joiningCards, ...cardsOf(group)]).score;
+      futureOpportunityScore = Math.max(futureOpportunityScore, projected);
+    }
+
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
-    const currentHighestTeamScore = Math.max(0, ...Array.from(uniqueGroups.values()).map((group) => potentialScore(stringsOf(group))));
-    const opponentsBeforeAlliance = potentialScore([...rivalStrings, ...joiningStrings]);
-    const alreadySafe = acceptingScore > opponentsBeforeAlliance;
-    // A tie is a meaningful improvement over losing, even though it does not
-    // award the prize cards. The invitation strategy can therefore pursue it.
+    const currentHighestTeamScore = Math.max(0, ...Array.from(uniqueGroups.values()).map(scoreOf));
+    const alreadySafe = acceptingScore > strongestOutsideThreat;
     const allianceCanWin = combinedScore >= rivalBest && combinedScore > 0;
-    const accepts = !alreadySafe && combinedScore > acceptingScore;
+    const futureCoalitionCanWin = futureOpportunityScore >= rivalBest && futureOpportunityScore > 0;
+    const acceptingIsBehind = acceptingScore < rivalBest;
+    const improvesPosition = combinedScore > acceptingScore;
+    const accepts = !alreadySafe && improvesPosition &&
+      (allianceCanWin || futureCoalitionCanWin || acceptingIsBehind);
+
+    // A partner who still has unspent asking turns can help recruit additional
+    // members. This is deliberately a small tie-break influence, not a
+    // substitute for actual card strength or legal connection potential.
+    const expansionValue = Math.max(0, futureOpportunityScore - combinedScore);
+    const attractivenessScore = combinedScore +
+      Math.round(expansionValue * 0.25) +
+      Math.min(3, joiningRemainingTurns);
+
     return {
       accepts,
       acceptingScore,
@@ -1074,11 +1168,17 @@ export default function TarotGamePage() {
       combinedScore,
       currentRivalBest,
       rivalBest,
+      strongestOutsideThreat,
       contributionRatio,
       currentHighestTeamScore,
       acceptingAlreadyLeads: acceptingScore >= currentHighestTeamScore,
       alreadySafe,
       allianceCanWin,
+      futureCoalitionCanWin,
+      futureOpportunityScore,
+      futureExpansionCapacity,
+      joiningRemainingTurns,
+      attractivenessScore,
       acceptingPrizeScore,
       joiningPrizeScore,
       combinedPrizeScore,
@@ -1192,105 +1292,41 @@ export default function TarotGamePage() {
     // rather than assuming that pairwise-compatible cards will fit together.
     type PlannedString = { cards: TarotCardData[]; field: PlacedCard[] };
     const futureTurnBudget = Math.max(0, askingQueue.length - askingCursor - 1);
+    const cardsForNames = (names: string[]) => Array.from(new Map(
+      names.flatMap((name) => (currentFields[name] ?? []).flatMap((component) => component.map((item) => item.card)))
+        .map((card) => [card.id, card]),
+    ).values());
+    const remainingTurnsFor = (group: string[]) => group.filter((name) => {
+      const seatId = name === "You" ? "You" : aiPlayers.find((player) => player.name === name)?.id;
+      const queueIndex = seatId ? askingQueue.indexOf(seatId) : -1;
+      return queueIndex > askingCursor;
+    }).length;
     const projectBestSeedScore = (seedGroups: string[][], assumeCurrentMerge: boolean) => {
-      const initial: PlannedString[] = allNames.flatMap((name) =>
-        (currentFields[name] ?? []).map((component) => ({
-          cards: component.map((item) => item.card),
-          field: component,
-        })),
-      );
-      // The seed is defined by its actual member names, not card ownership,
-      // so collect its cards directly from those members' current fields.
-      const seedIds = new Set(seedGroups.flatMap((group) =>
-        group.flatMap((name) => (currentFields[name] ?? []).flatMap((component) => component.map((item) => item.card.id))),
-      ));
-      const cache = new Map<string, PlacedCard[] | null>();
-      const memo = new Map<string, number>();
-      let explored = 0;
-      const searchLimit = 36;
-      const mergeFields = (a: PlannedString, b: PlannedString): PlacedCard[] | null => {
-        const key = [a.cards.map((card) => card.id).sort().join(","), b.cards.map((card) => card.id).sort().join(",")].sort().join("|");
-        if (cache.has(key)) return cache.get(key)!;
-        const fitted = fitAllianceField(a.field, b.cards) ?? fitAllianceField(b.field, a.cards);
-        cache.set(key, fitted);
-        return fitted;
-      };
-      const search = (strings: PlannedString[], mergesLeft: number): number => {
-        const key = mergesLeft + ":" + strings.map((item) => item.cards.map((card) => card.id).sort().join(",")).sort().join("|");
-        const cached = memo.get(key);
-        if (cached !== undefined) return cached;
-        let best = Math.max(0, ...strings
-          .filter((item) => item.cards.some((card) => seedIds.has(card.id)))
-          .map((item) => item.cards.reduce((sum, card) => sum + card.points, 0)));
-        if (mergesLeft <= 0 || explored++ >= searchLimit) {
-          memo.set(key, best);
-          return best;
-        }
-        for (let i = 0; i < strings.length; i++) {
-          for (let j = i + 1; j < strings.length; j++) {
-            if (!stringsCanJoin(strings[i].cards, strings[j].cards)) continue;
-            const mergedField = mergeFields(strings[i], strings[j]);
-            if (!mergedField) continue;
-            const mergedCards = mergedField.map((item) => item.card);
-            const next = strings.filter((_, index) => index !== i && index !== j);
-            next.push({ cards: mergedCards, field: mergedField });
-            best = Math.max(best, search(next, mergesLeft - 1));
-            if (explored >= searchLimit) break;
+      const seedNames = assumeCurrentMerge ? seedGroups.flat() : actorGroup;
+      const seedCards = cardsForNames(seedNames);
+      let best = bestAlliancePotential(seedCards).score;
+      const futureGroups = candidateGroups
+        .filter((group) => !group.some((name) => seedNames.includes(name)) && remainingTurnsFor(group) > 0)
+        .sort((a, b) => remainingTurnsFor(b) - remainingTurnsFor(a))
+        .slice(0, 6);
+      for (const group of futureGroups) {
+        best = Math.max(best, bestAlliancePotential([...seedCards, ...cardsForNames(group)]).score);
+      }
+      // Look one additional coalition step ahead when at least two future
+      // asking turns remain. This models a useful stepping-stone alliance
+      // without treating unrelated teams as an existing coalition.
+      if (futureGroups.length > 1 && futureGroups.reduce((sum, group) => sum + remainingTurnsFor(group), 0) >= 2) {
+        for (let i = 0; i < futureGroups.length; i++) {
+          for (let j = i + 1; j < futureGroups.length; j++) {
+            best = Math.max(best, bestAlliancePotential([
+              ...seedCards,
+              ...cardsForNames(futureGroups[i]),
+              ...cardsForNames(futureGroups[j]),
+            ]).score);
           }
-          if (explored >= searchLimit) break;
-        }
-        memo.set(key, best);
-        return best;
-      };
-      const toPlannedStrings = (group: string[]) => group.flatMap((name) =>
-        (currentFields[name] ?? []).map((component) => ({
-          cards: component.map((item) => item.card),
-          field: component,
-        })),
-      );
-      let seedInitial = toPlannedStrings(assumeCurrentMerge ? seedGroups.flat() : actorGroup);
-      if (assumeCurrentMerge && seedGroups.length > 1) {
-        const actorStrings = toPlannedStrings(actorGroup);
-        const targetStrings = toPlannedStrings(seedGroups[1]);
-        let merged: PlannedString | null = null;
-        let usedActor: PlannedString | null = null;
-        let usedTarget: PlannedString | null = null;
-        for (const source of actorStrings) {
-          for (const target of targetStrings) {
-            const fitted = fitAllianceField(target.field, source.cards) ??
-              fitAllianceField(source.field, target.cards);
-            if (!fitted) continue;
-            merged = { cards: fitted.map((item) => item.card), field: fitted };
-            usedActor = source;
-            usedTarget = target;
-            break;
-          }
-          if (merged) break;
-        }
-        // An invitation only creates a real alliance if at least one complete
-        // string can be attached. Keep every other disconnected string intact.
-        if (merged && usedActor && usedTarget) {
-          const usedKeys = new Set([
-            usedActor.cards.map((card) => card.id).sort().join(","),
-            usedTarget.cards.map((card) => card.id).sort().join(","),
-          ]);
-          seedInitial = [
-            ...seedInitial.filter((item) => !usedKeys.has(item.cards.map((card) => card.id).sort().join(","))),
-            merged,
-          ];
-        } else {
-          seedInitial = toPlannedStrings(actorGroup);
         }
       }
-      const seedInitialIds = new Set(seedInitial.flatMap((item) => item.cards.map((card) => card.id)));
-      const pool = [
-        ...seedInitial,
-        ...initial.filter((item) => !item.cards.some((card) => seedInitialIds.has(card.id))),
-      ];
-      // The current invitation has already consumed its turn. If the target
-      // team approves, its strings become part of the seed coalition; otherwise
-      // the actor's current team remains the seed and may still recruit later.
-      return search(pool, futureTurnBudget);
+      return best;
     };
 
     const candidates = candidateGroups.map((group) => {
@@ -1331,7 +1367,7 @@ export default function TarotGamePage() {
       // invitation from another team (including the human player). Only skip
       // asking when the proposing team is already mathematically safe.
       return !actorDecision.alreadySafe &&
-        actorGroupStrings.some((cards) => !!fitAllianceField(targetField, cards))
+        actorDecision.combinedScore > actorDecision.acceptingScore
         ? [{ ...candidate, projectedScore }]
         : [];
     }).sort((a, b) => {
@@ -1352,8 +1388,9 @@ export default function TarotGamePage() {
       // This rewards building a rival team early when later players can still join.
       return b.projectedScore - a.projectedScore ||
         bWin - aWin ||
+        bDecision.attractivenessScore - aDecision.attractivenessScore ||
         (aWin && bWin ? aDecision.joiningPrizeCards - bDecision.joiningPrizeCards : 0) ||
-        (bDecision.combinedScore - bDecision.rivalBest) - (aDecision.combinedScore - aDecision.rivalBest) ||
+        (bDecision.combinedScore - bDecision.strongestOutsideThreat) - (aDecision.combinedScore - aDecision.strongestOutsideThreat) ||
         bDecision.contributionRatio - aDecision.contributionRatio;
     });
     const target = candidates[0];
