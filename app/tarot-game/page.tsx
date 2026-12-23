@@ -1449,7 +1449,7 @@ export default function TarotGamePage() {
         if (forcedMerge && targetPlayer) {
           setAiPlayers((players) => players.map((player) =>
             player.id === targetPlayer.id
-              ? { ...player, cards: forcedMerge, field: layoutAIString(forcedMerge), points: forcedMerge.reduce((sum, card) => sum + card.points, 0) }
+              ? { ...player, cards: forcedMerge.map((item) => item.card), field: forcedMerge, points: forcedMerge.reduce((sum, item) => sum + item.card.points, 0) }
               : player.id === actor.id
                 ? { ...player, cards: [], field: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
                 : player
