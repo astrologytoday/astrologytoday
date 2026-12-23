@@ -960,9 +960,9 @@ export default function TarotGamePage() {
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", cancel);
     };
-  }, [draggedHandCardId, locked, phase]);
-  const [seconds, setSeconds] = useState(120);
+  }, [draggedHandCardId, phase]);
   const [locked, setLocked] = useState(false);
+  const [seconds, setSeconds] = useState(120);
   const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
   const [activityLog, setActivityLog] = useState<string[]>([]);
   const [round, setRound] = useState(1);
