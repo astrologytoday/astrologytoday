@@ -678,6 +678,9 @@ export default function TarotGamePage() {
     setJoiningPlaced([]);
     setJoiningSourceIds([]);
     setJoiningSourceOwners({});
+    setJoiningBoards({});
+    setJoiningSelectedOwner(null);
+    setJoiningTargetNames([]);
     setAskingQueue([]);
     setAskingCursor(0);
     setUserAskedThisTurn(false);
@@ -1748,7 +1751,7 @@ export default function TarotGamePage() {
           </section>
 
           <section className="hand-panel">
-            <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{phase === "joining" ? "Select one of your field cards, then place it on the accepting player’s grid" : locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
+            <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{phase === "joining" ? "Select any card on an alliance field, then move it to an empty space on another alliance field" : locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
             {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} onClick={() => { if (!locked) { setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
             {activityLog.length > 0 && <section className="game-activity" aria-live="polite" aria-label="Round activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
