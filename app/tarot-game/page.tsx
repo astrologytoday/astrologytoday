@@ -204,7 +204,7 @@ const aiCellForIndex = (index: number) => index; // Legacy fallback; active AI g
 function buildAIString(hand: TarotCardData[]): TarotCardData[] {
   // The Hanged Man and Judgement are held for their end-of-round effects.
   // Only The Fool is a playable wild card.
-  const playableHand = hand.filter((card) => card.id !== "The Hanged Man" && card.id !== "Judgement");
+  const playableHand = hand.filter((card) => card.name !== "The Hanged Man" && card.name !== "Judgement");
   if (!playableHand.length) return [];
 
   // Find the longest legal sequence the AI can build, rather than stopping at
@@ -226,7 +226,7 @@ function buildAIString(hand: TarotCardData[]): TarotCardData[] {
 
     const last = path[path.length - 1];
     const nextCards = remaining
-      .filter((card) => (canConnect(last, card) && !path.some((item) => item.name === "The Fool") && card.id !== "The Fool") || (card.name === "The Fool" && path.length === 1 && last.name !== "The Fool" && canConnect(last, card)) || (last.name === "The Fool" && path.length === 1 && canConnect(last, card)))
+      .filter((card) => (canConnect(last, card) && !path.some((item) => item.name === "The Fool") && card.name !== "The Fool") || (card.name === "The Fool" && path.length === 1 && last.name !== "The Fool" && canConnect(last, card)) || (last.name === "The Fool" && path.length === 1 && canConnect(last, card)))
       .sort((a, b) => b.points - a.points);
 
     for (const next of nextCards) {
@@ -252,7 +252,7 @@ function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolea
   // A Fool may bridge exactly two cards. It can accept another string only
   // when it is currently at an exposed end, not when it already has two neighbours.
   const foolHasRoom = (cards: TarotCardData[]) => {
-    const index = cards.findIndex((card) => card.id === "The Fool");
+    const index = cards.findIndex((card) => card.name === "The Fool");
     return index < 0 || index === 0 || index === cards.length - 1;
   };
   if (!foolHasRoom(first) || !foolHasRoom(second)) return false;
@@ -272,7 +272,7 @@ function bestAlliancePotential(
   seedFields: PlacedCard[][] = [],
 ): { score: number; cards: TarotCardData[]; field: PlacedCard[] } {
   const unique = Array.from(new Map(cards
-    .filter((card) => card.id !== "The Hanged Man" && card.id !== "Judgement")
+    .filter((card) => card.name !== "The Hanged Man" && card.name !== "Judgement")
     .map((card) => [card.id, card])).values())
     .sort((a, b) => a.id.localeCompare(b.id));
   if (!unique.length) return { score: 0, cards: [], field: [] };
@@ -366,7 +366,7 @@ function bestAlliancePotential(
             .map((neighbor) => occupied.get(neighbor))
             .filter((neighbor): neighbor is TarotCardData => !!neighbor);
           if (!adjacent.length || adjacent.length > 4 || adjacent.some((neighbor) => !canConnect(card, neighbor))) continue;
-          if (card.id === "The Fool" && adjacent.length > 2) continue;
+          if (card.name === "The Fool" && adjacent.length > 2) continue;
           const foolAlreadyFull = adjacent.some((neighbor) => {
             if (neighbor.name !== "The Fool") return false;
             const foolItem = state.field.find((item) => item.card.name === "The Fool");
@@ -473,7 +473,7 @@ function arrangeAllianceFields(
         .map((cell) => occupied.get(cell))
         .filter((card): card is TarotCardData => !!card);
       if (adjacent.some((card) => !canConnect(item.card, card))) return false;
-      if (item.card.id === "The Fool" && adjacent.length > 2) return false;
+      if (item.card.name === "The Fool" && adjacent.length > 2) return false;
     }
     return true;
   };
@@ -533,7 +533,7 @@ function arrangeAllianceFields(
       const valid = combined.every((item) => {
         const adjacent = neighboursOf(item.cell).map((cell) => map.get(cell)).filter((card): card is TarotCardData => !!card);
         return adjacent.every((card) => canConnect(item.card, card)) &&
-          (item.card.id !== "The Fool" || adjacent.length <= 2);
+          (item.card.name !== "The Fool" || adjacent.length <= 2);
       });
       if (valid) {
         fallbackBoards[fallbackHost] = [...fallbackLeftovers, ...fallback];
@@ -556,7 +556,7 @@ function aiGridLayoutIsLegal(cards: TarotCardData[]): boolean {
     const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
       .filter((next) => next >= 0 && next < 35 && occupied.has(next));
     if (neighbors.some((next) => !canConnect(card, occupied.get(next)!))) return false;
-    if (card.id === "The Fool" && neighbors.length > 2) return false;
+    if (card.name === "The Fool" && neighbors.length > 2) return false;
   }
   return true;
 }
@@ -709,7 +709,7 @@ function attachAIStringToField(target: PlacedCard[], source: TarotCardData[]): P
         if (!adjacentCells.length) continue;
         const adjacentCards = adjacentCells.map((neighbor) => occupied.get(neighbor)!);
         if (adjacentCards.some((neighbor) => !canConnect(card, neighbor))) continue;
-        if (card.id === "The Fool" && adjacentCards.length > 2) continue;
+        if (card.name === "The Fool" && adjacentCards.length > 2) continue;
         const existingFoolWouldOverflow = adjacentCells.some((neighbor) => {
           if (occupied.get(neighbor)?.name !== "The Fool") return false;
           return neighborsOf(neighbor).filter((next) => occupied.has(next)).length >= 2;
@@ -731,7 +731,7 @@ function attachAIStringToField(target: PlacedCard[], source: TarotCardData[]): P
 
 function foolPlacementIsValid(card: TarotCardData, adjacent: TarotCardData[], field: PlacedCard[]): boolean {
   // The Fool is a bridge: it may touch two cards, but never three or more.
-  if (card.id === "The Fool" && adjacent.length > 2) return false;
+  if (card.name === "The Fool" && adjacent.length > 2) return false;
   for (const neighbour of adjacent) {
     if (neighbour.name !== "The Fool") continue;
     const placedNeighbour = field.find((item) => item.card.id === neighbour.id);
@@ -1836,7 +1836,7 @@ export default function TarotGamePage() {
         const forced = hasJudgement && automaticallyArrangeHumanAlliance(forcedMembers);
         if (forced) {
           setAiPlayers((players) => players.map((player) => player.id === actor.id
-            ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") }
+            ? { ...player, hand: player.hand.filter((card) => card.name !== "Judgement") }
             : player));
           setHangedAlert({ actor: actor.name, target: "You", card: "The Last Judgement" });
           announce("The requesting team approved, but the target team rejected. " + actor.name + " used The Last Judgement to force the alliance. The AI automatically rearranged the cards across all member fields, placing the strongest legal string on your board.");
@@ -1873,7 +1873,7 @@ export default function TarotGamePage() {
       // but preserve the human's manual placement choice instead of merging
       // alliance state without actually moving any cards.
       setAiPlayers((players) => players.map((player) => player.id === actor.id
-        ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") }
+        ? { ...player, hand: player.hand.filter((card) => card.name !== "Judgement") }
         : player));
       setHangedAlert({ actor: actor.name, target: "You", card: "The Last Judgement" });
       setPendingInvite(null);
@@ -1932,7 +1932,7 @@ export default function TarotGamePage() {
     const targetApproved = targetYes >= targetRequired;
     if (!targetApproved) {
       setRejectedBy(targetTeam.join(" + "));
-      setJudgementTarget(hand.some((card) => card.id === "Judgement") ? targetPlayer.id : null);
+      setJudgementTarget(hand.some((card) => card.name === "Judgement") ? targetPlayer.id : null);
       setPhase("ask-rejected");
       announce(targetTeam.join(" + ") + " rejected your request (" + targetYes + "/" + targetTeam.length + " votes to accept; " + targetRequired + " required).");
       return;
@@ -2041,7 +2041,7 @@ export default function TarotGamePage() {
     setAiPlayers((players) => players.map((player) => ({
       ...player,
       points: player.cards.reduce((sum, card) => sum + card.points, 0),
-      hand: finalRound ? [] : excluded === player.name ? player.hand.filter((card) => card.id !== "The Hanged Man") : player.hand,
+      hand: finalRound ? [] : excluded === player.name ? player.hand.filter((card) => card.name !== "The Hanged Man") : player.hand,
     })));
     setPhase("results");
     announce(!resolvedTeam.length
@@ -2299,14 +2299,14 @@ export default function TarotGamePage() {
           {phase === "hanged" && <>
             <p className="panel-kicker">SPECIAL CARD</p><h2>Use Hanged Man?</h2>
             <p>Choose whether to prevent one member of the winning team from receiving prize cards this round.</p>
-            <div className="modal-actions"><button className="quiet-button" onClick={() => { setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man")); announce("You chose not to play The Hanged Man. All winning teammates remain eligible for prize cards."); resolvePrize(null); }}>No</button><button className="gold-button" onClick={() => {
+            <div className="modal-actions"><button className="quiet-button" onClick={() => { setHand((cards) => cards.filter((card) => card.name !== "The Hanged Man")); announce("You chose not to play The Hanged Man. All winning teammates remain eligible for prize cards."); resolvePrize(null); }}>No</button><button className="gold-button" onClick={() => {
               const eligibleTargets = teamNames.filter((name) => name !== "You");
               if (eligibleTargets.length === 1) {
                 chooseHangedTarget(eligibleTargets[0]);
               } else if (eligibleTargets.length > 1) {
                 setPhase("exclude");
               } else {
-                setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man"));
+                setHand((cards) => cards.filter((card) => card.name !== "The Hanged Man"));
                 announce("There are no other eligible winners to target with The Hanged Man.");
                 resolvePrize(null, teamNames);
               }
