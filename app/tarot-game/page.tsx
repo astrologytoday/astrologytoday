@@ -253,10 +253,10 @@ function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolea
 }
 
 /**
- * Finds the strongest legal connected string from an unrestricted pool of
- * alliance cards. Unlike the old string-pair estimator, this can reorder
- * individual cards from every member's field before building the string.
- * A bounded beam search keeps evaluation predictable during the asking phase.
+ * Finds the strongest legal connected arrangement from an unrestricted pool
+ * of alliance cards. Cards may be reordered and placed in any legal grid cell,
+ * including branches. The bounded beam search prevents combinatorial searches
+ * from blocking the browser during an invitation decision.
  */
 function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: TarotCardData[]; field: PlacedCard[] } {
   const unique = Array.from(new Map(cards
@@ -264,54 +264,80 @@ function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: 
     .map((card) => [card.id, card])).values());
   if (!unique.length) return { score: 0, cards: [], field: [] };
 
-  type SearchState = { path: TarotCardData[]; remaining: TarotCardData[]; score: number };
-  const beamWidth = 64;
-  const expansionLimit = 24000;
+  type SearchState = { field: PlacedCard[]; remaining: TarotCardData[]; score: number };
+  const width = 7;
+  const height = 5;
+  const beamWidth = 42;
+  const expansionLimit = 18000;
   let expansions = 0;
   let best: { score: number; cards: TarotCardData[]; field: PlacedCard[] } = { score: 0, cards: [], field: [] };
-  let beam: SearchState[] = unique
-    .slice()
-    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name))
-    .map((card) => ({
-      path: [card],
-      remaining: unique.filter((item) => item.id !== card.id),
-      score: card.points,
-    }));
+  const neighboursOf = (cell: number) => {
+    const row = Math.floor(cell / width);
+    const col = cell % width;
+    return [
+      ...(row > 0 ? [cell - width] : []),
+      ...(row < height - 1 ? [cell + width] : []),
+      ...(col > 0 ? [cell - 1] : []),
+      ...(col < width - 1 ? [cell + 1] : []),
+    ];
+  };
+  const initialCell = 17;
+  let beam: SearchState[] = unique.map((card) => ({
+    field: [{ card, cell: initialCell }],
+    remaining: unique.filter((item) => item.id !== card.id),
+    score: card.points,
+  }));
 
   const stateKey = (state: SearchState) =>
-    state.path[state.path.length - 1].id + "|" + state.remaining.map((card) => card.id).sort().join(",");
+    state.field.map((item) => item.cell + ":" + item.card.id).sort().join("|") +
+    "/" + state.remaining.map((card) => card.id).sort().join(",");
 
-  for (let depth = 1; depth <= unique.length && beam.length; depth++) {
+  while (beam.length && expansions < expansionLimit) {
     const expanded: SearchState[] = [];
     for (const state of beam) {
-      if (state.score >= best.score) {
-        const field = layoutAIString(state.path);
-        if (field.length === state.path.length &&
-          (state.score > best.score || (state.score === best.score && state.path.length > best.cards.length))) {
-          best = { score: state.score, cards: state.path, field };
+      if (state.score > best.score ||
+        (state.score === best.score && state.field.length > best.cards.length)) {
+        best = {
+          score: state.score,
+          cards: state.field.map((item) => item.card),
+          field: state.field,
+        };
+      }
+      if (!state.remaining.length) continue;
+
+      const occupied = new Map(state.field.map((item) => [item.cell, item.card]));
+      const candidateCells = Array.from(new Set(state.field.flatMap((item) => neighboursOf(item.cell))))
+        .filter((cell) => !occupied.has(cell));
+      for (const card of state.remaining) {
+        for (const cell of candidateCells) {
+          if (++expansions > expansionLimit) break;
+          const adjacent = neighboursOf(cell)
+            .map((neighbor) => occupied.get(neighbor))
+            .filter((neighbor): neighbor is TarotCardData => !!neighbor);
+          if (!adjacent.length || adjacent.some((neighbor) => !canConnect(card, neighbor))) continue;
+          if (card.id === "The Fool" && adjacent.length > 2) continue;
+          const foolAlreadyFull = adjacent.some((neighbor) => {
+            if (neighbor.id !== "The Fool") return false;
+            const foolItem = state.field.find((item) => item.card.id === "The Fool");
+            return !!foolItem && neighboursOf(foolItem.cell)
+              .filter((neighborCell) => occupied.has(neighborCell)).length >= 2;
+          });
+          if (foolAlreadyFull) continue;
+          const nextField = [...state.field, { card, cell }];
+          expanded.push({
+            field: nextField,
+            remaining: state.remaining.filter((item) => item.id !== card.id),
+            score: state.score + card.points,
+          });
         }
+        if (expansions > expansionLimit) break;
       }
-      if (!state.remaining.length || expansions >= expansionLimit) continue;
-      const last = state.path[state.path.length - 1];
-      const hasFool = state.path.some((card) => card.id === "The Fool");
-      const nextCards = state.remaining
-        .filter((card) => !hasFool || card.id !== "The Fool")
-        .filter((card) => canConnect(last, card))
-        .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name));
-      for (const next of nextCards) {
-        if (++expansions > expansionLimit) break;
-        expanded.push({
-          path: [...state.path, next],
-          remaining: state.remaining.filter((card) => card.id !== next.id),
-          score: state.score + next.points,
-        });
-      }
-      if (expansions >= expansionLimit) break;
+      if (expansions > expansionLimit) break;
     }
     if (!expanded.length) break;
     const seen = new Set<string>();
     beam = expanded
-      .sort((a, b) => b.score - a.score || b.path.length - a.path.length)
+      .sort((a, b) => b.score - a.score || b.field.length - a.field.length)
       .filter((state) => {
         const key = stateKey(state);
         if (seen.has(key)) return false;
@@ -1338,10 +1364,9 @@ export default function TarotGamePage() {
       };
     }).flatMap((candidate) => {
       // A leading or tied team can still be a valuable target if accepting
-      // would put the combined alliance ahead of every rival coalition.
-      // Check both the strategic outcome and real board attachment.
+      // would put the combined alliance ahead of rival teams, while allowing
+      // the evaluator to consider complete rearrangements across both fields.
       const targetPlayer = aiPlayers.find((player) => player.name === candidate.name);
-      const targetField = candidate.name === "You" ? placed : targetPlayer ? visibleAIField(targetPlayer) : [];
       const targetGroup = groupForCandidate(candidate.name);
       const targetDecision = evaluateAllianceInvitation(
         targetGroup,
