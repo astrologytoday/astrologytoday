@@ -978,9 +978,9 @@ export default function TarotGamePage() {
   function getFieldComponents() {
     const fields: Record<string, PlacedCard[]> = { You: placed };
     aiPlayers.forEach((player) => {
-      const cards = visibleAIField(player);
-      fields[player.name] = player.id === joiningTarget ? [...cards, ...joiningPlaced] : cards;
+      fields[player.name] = phase === "joining" ? (joiningBoards[player.name] ?? visibleAIField(player)) : visibleAIField(player);
     });
+    if (phase === "joining") fields.You = joiningBoards.You ?? placed;
     return Object.fromEntries(Object.entries(fields).map(([name, items]) => [name, connectedComponents(items)])) as Record<string, PlacedCard[][]>;
   }
 
@@ -1698,35 +1698,35 @@ export default function TarotGamePage() {
             <div className="table-heading"><div><span className="panel-kicker">THE TABLE</span><h2>Playing fields</h2></div><span className="table-status">{started ? (locked ? "ROUND LOCKED" : "BUILDING PHASE") : "WAITING TO START"}</span></div>
             <div className="player-zones" style={{ gridTemplateColumns: playerCount > 4 ? "repeat(4, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))" }}>
               <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")}>
-                <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{score} pts</span></div>
+                <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? (joiningBoards.You ?? placed).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
                 <div className="placement-grid">
                   {Array.from({ length: 35 }, (_, cell) => {
-                    const card = placedByCell.get(cell);
-                    return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (selectedCard && !card && !locked ? " can-place" : "")} onClick={() => card ? (phase === "joining" ? selectCardForJoin(cell, "You") : removePlaced(cell)) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? (phase === "joining" ? "Select " + card.name + " to join" : "Remove " + card.name) : "Place selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") card ? (phase === "joining" ? selectCardForJoin(cell, "You") : removePlaced(cell)) : placeAt(cell); }}>
+                    const board = phase === "joining" ? (joiningBoards.You ?? placed) : placed;
+                    const card = board.find((item) => item.cell === cell)?.card;
+                    return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (phase === "joining" && !card && joiningCardId ? " can-place" : "") + (selectedCard && !card && !locked && phase !== "joining" ? " can-place" : "")} onClick={() => phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? (phase === "joining" ? "Select " + card.name + " from your field" : "Remove " + card.name) : "Place or move selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell); }}>
                       {card && <CardFace card={card} small selected={joiningCardId === card.id} />}
-                      {!card && selectedCard && !locked && <span className="cell-plus">+</span>}
+                      {!card && ((phase === "joining" && joiningCardId) || (selectedCard && !locked && phase !== "joining")) && <span className="cell-plus">+</span>}
                     </div>;
                   })}
                 </div>
-                <small className="zone-help">{phase === "joining" ? "Choose a card from any field belonging to your team, then place it on the accepting player’s grid." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
+                <small className="zone-help">{phase === "joining" ? "Select any card, then choose an empty space on any alliance member’s field to move it." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
                 <div className="prize-pile-summary prize-pile-clickable" role="button" tabIndex={0} onClick={() => setPrizePileViewer("You")} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setPrizePileViewer("You"); }}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles.You ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
               </div>
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
-                const isJoinSource = phase === "joining" && joiningSourceOwners && Object.values(joiningSourceOwners).includes(player.name);
-                const aiField = visibleAIField(player);
+                const isJoinMember = phase === "joining" && Object.prototype.hasOwnProperty.call(joiningBoards, player.name);
+                const aiField = phase === "joining" ? (joiningBoards[player.name] ?? visibleAIField(player)) : visibleAIField(player);
                 const aiBoard = new Map<number, TarotCardData>();
                 aiField.forEach(({ card, cell }) => aiBoard.set(cell, card));
-                if (isJoinTarget) joiningPlaced.forEach((item) => aiBoard.set(item.cell, item.card));
                 return (
                   <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "")} key={player.id}>
-                    <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{aiField.reduce((sum, item) => sum + item.card.points, 0) + (isJoinTarget ? joiningPlaced.reduce((sum, item) => sum + item.card.points, 0) : 0)} pts</span></div>
+                    <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{aiField.reduce((sum, item) => sum + item.card.points, 0)} pts</span></div>
                     <div className="placement-grid ai-placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
                         const card = aiBoard.get(cell);
-                        return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + ((isJoinTarget && !card && phase === "joining") ? " can-place" : "")} onClick={() => { if (isJoinTarget && !card) placeJoinAt(cell); else if (isJoinTarget && card && joiningPlaced.some((item) => item.cell === cell)) undoJoinedCard(cell); else if (isJoinSource && card && !isJoinTarget) selectCardForJoin(cell, player.name); }} role="button" tabIndex={0} aria-label={card ? (isJoinSource && !isJoinTarget ? "Select " + card.name + " from " + player.name + "'s team field" : card.name) : "Join card here"} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && isJoinTarget && !card) placeJoinAt(cell); else if ((event.key === "Enter" || event.key === " ") && isJoinTarget && card && joiningPlaced.some((item) => item.cell === cell)) undoJoinedCard(cell); else if ((event.key === "Enter" || event.key === " ") && isJoinSource && card && !isJoinTarget) selectCardForJoin(cell, player.name); }}>
+                        return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + ((isJoinMember && !card && phase === "joining" && joiningCardId) ? " can-place" : "")} onClick={() => { if (phase === "joining" && isJoinMember) { if (card) selectCardForJoin(cell, player.name); else if (joiningCardId) placeJoinAt(player.name, cell); } }} role="button" tabIndex={0} aria-label={card ? (isJoinMember ? "Select " + card.name + " from " + player.name + "'s field" : card.name) : "Move selected card here"} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && phase === "joining" && isJoinMember) { if (card) selectCardForJoin(cell, player.name); else if (joiningCardId) placeJoinAt(player.name, cell); } }}>
                           {card && <CardFace card={card} small selected={joiningCardId === card.id} />}
-                          {!card && isJoinTarget && phase === "joining" && joiningCardId && <span className="cell-plus">+</span>}
+                          {!card && isJoinMember && phase === "joining" && joiningCardId && <span className="cell-plus">+</span>}
                         </div>;
                       })}
                     </div>
@@ -1736,7 +1736,7 @@ export default function TarotGamePage() {
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Ask to join"}</button>}
                       {phase === "ai-asking" && askingQueue[askingCursor] === player.id && <small>Taking asking turn…</small>}
                       {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining}>Finish joining</button>}
-                      {phase === "joining" && !isJoinTarget && <small>{isJoinSource ? "Select any card here to move it to the accepting team's grid." : "Waiting while you join " + (aiPlayers.find((p) => p.id === joiningTarget)?.name ?? "the accepting player's") + " grid"}</small>}
+                      {phase === "joining" && isJoinMember && <small>{isJoinTarget ? "Accepting team field. All alliance fields are editable." : "Alliance field. Select cards here and move them to another member field."}</small>}
                       {phase === "results" && <small>Prize cards this round: {roundPrizeCards[player.name]?.length ?? 0} · Pile total: {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</small>}
                       {phase !== "asking" && phase !== "ai-asking" && phase !== "ai-invite" && phase !== "joining" && phase !== "results" && <small>{teamNames.includes(player.name) ? "Joined your team" : "Waiting for a challenge"}</small>}
                     </div>
