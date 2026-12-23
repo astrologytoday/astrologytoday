@@ -534,6 +534,9 @@ export default function TarotGamePage() {
   const [joiningPlaced, setJoiningPlaced] = useState<PlacedCard[]>([]);
   const [joiningSourceIds, setJoiningSourceIds] = useState<string[]>([]);
   const [joiningSourceOwners, setJoiningSourceOwners] = useState<Record<string, string>>({});
+  const [joiningBoards, setJoiningBoards] = useState<Record<string, PlacedCard[]>>({});
+  const [joiningSelectedOwner, setJoiningSelectedOwner] = useState<string | null>(null);
+  const [joiningTargetNames, setJoiningTargetNames] = useState<string[]>([]);
   const [askingQueue, setAskingQueue] = useState<string[]>([]);
   const [askingCursor, setAskingCursor] = useState(0);
   const [resolveAskingAfterJoin, setResolveAskingAfterJoin] = useState(false);
@@ -731,133 +734,117 @@ export default function TarotGamePage() {
     const target = aiPlayers.find((player) => player.id === playerId);
     if (!target) return;
     const currentTeam = alliances.find((group) => group.includes("You")) ?? ["You"];
-    const sourceFields: Record<string, PlacedCard[]> = { You: placed };
+    const targetTeam = alliances.find((group) => group.includes(target.name)) ?? [target.name];
+    const memberNames = Array.from(new Set([...currentTeam, ...targetTeam]));
+    const boards: Record<string, PlacedCard[]> = { You: placed };
     aiPlayers.forEach((member) => {
-      if (currentTeam.includes(member.name)) sourceFields[member.name] = visibleAIField(member);
+      if (memberNames.includes(member.name)) boards[member.name] = visibleAIField(member);
     });
-    const source = Object.values(sourceFields).flat();
-    const targetField = visibleAIField(target);
-    const hasLegalPlacement = canAnyCardAttachToField(source, targetField);
-    if (!hasLegalPlacement) {
-      announce("You cannot join " + target.name + ": there are no legal spaces on their grid for any card on your field. Your cards will stay on your field, and you can continue your turn.");
+    const source = currentTeam.flatMap((name) => boards[name] ?? []);
+    const targetFields = targetTeam.map((name) => boards[name] ?? []);
+    if (!targetFields.some((field) => canAnyCardAttachToField(source, field))) {
+      announce("You cannot join " + target.name + ": none of your team's cards can legally connect to the accepting team's fields. Your cards will stay where they are, and you can continue your turn.");
       setPhase("asking");
       setJoiningTarget(null);
       setJoiningCardId(null);
       setJoiningPlaced([]);
       setJoiningSourceIds([]);
       setJoiningSourceOwners({});
+      setJoiningBoards({});
+      setJoiningSelectedOwner(null);
+      setJoiningTargetNames([]);
       return;
     }
     setJoiningTarget(playerId);
     setJoiningCardId(null);
+    setJoiningSelectedOwner(null);
     setJoiningPlaced([]);
+    setJoiningBoards(boards);
+    setJoiningTargetNames(targetTeam);
     setJoiningSourceIds(source.map((entry) => entry.card.id));
-    setJoiningSourceOwners(Object.fromEntries(Object.entries(sourceFields).flatMap(([owner, items]) => items.map((entry) => [entry.card.id, owner]))));
+    setJoiningSourceOwners(Object.fromEntries(currentTeam.flatMap((owner) => (boards[owner] ?? []).map((entry) => [entry.card.id, owner]))));
     setPhase("joining");
-    announce(target.name + " accepts. Select a card from your field, then place any card that legally connects beside their grid. You may join with one card or continue adding others.");
+    announce(target.name + " accepts. You can now rearrange cards across every field belonging to either alliance, including moving cards between members' fields. Finish when the layout is ready.");
   }
+
   function selectCardForJoin(cell: number, owner = "You") {
     if (phase !== "joining") return;
-    const sourceItems = owner === "You"
-      ? placed
-      : visibleAIField(aiPlayers.find((player) => player.name === owner) ?? { id: "", name: owner, hand: [], cards: [], points: 0 });
-    const item = sourceItems.find((entry) => entry.cell === cell);
+    const item = (joiningBoards[owner] ?? []).find((entry) => entry.cell === cell);
     if (!item) return;
-    if (!joiningSourceIds.includes(item.card.id) || joiningSourceOwners[item.card.id] !== owner) {
-      announce("You can only move cards from a field belonging to your current team.");
+    if (joiningCardId === item.card.id) {
+      setJoiningCardId(null);
+      setJoiningSelectedOwner(null);
+      announce("Card deselected.");
       return;
     }
-    setJoiningCardId((current) => current === item.card.id ? null : item.card.id);
-    announce(item.card.id === joiningCardId ? "Card deselected." : item.card.name + " selected from " + owner + "'s field. Choose an empty space beside a compatible card on the accepting player's grid.");
+    setJoiningCardId(item.card.id);
+    setJoiningSelectedOwner(owner);
+    announce(item.card.name + " selected from " + owner + "'s field. Choose an empty space on any alliance member's field.");
   }
 
-  function placeJoinAt(cell: number) {
-    if (phase !== "joining" || !joiningTarget || !joiningCardId) return;
-    const target = aiPlayers.find((player) => player.id === joiningTarget);
-    const sourceOwner = joiningSourceOwners[joiningCardId];
-    const sourcePlayer = sourceOwner && sourceOwner !== "You" ? aiPlayers.find((player) => player.name === sourceOwner) : null;
-    const sourceField = sourceOwner === "You" ? placed : sourcePlayer ? visibleAIField(sourcePlayer) : [];
-    const item = sourceField.find((entry) => entry.card.id === joiningCardId);
-    if (!target || !item || !sourceOwner) return;
-    const occupied = new Map<number, TarotCardData>();
-    (visibleAIField(target)).forEach(({ card, cell }) => occupied.set(cell, card));
-    joiningPlaced.forEach((entry) => occupied.set(entry.cell, entry.card));
-    if (occupied.has(cell)) return;
+  function placeJoinAt(owner: string, cell: number) {
+    if (phase !== "joining" || !joiningCardId || !joiningSelectedOwner) return;
+    const source = (joiningBoards[joiningSelectedOwner] ?? []).find((entry) => entry.card.id === joiningCardId);
+    if (!source) return;
+    const withoutSelected = Object.fromEntries(Object.entries(joiningBoards).map(([name, field]) =>
+      [name, field.filter((entry) => entry.card.id !== joiningCardId)]
+    )) as Record<string, PlacedCard[]>;
+    const destination = withoutSelected[owner] ?? [];
+    if (destination.some((entry) => entry.cell === cell)) return;
     const col = cell % 7;
     const neighbors = [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])]
-      .filter((n) => n >= 0 && n < 35 && occupied.has(n));
-    if (!neighbors.length) {
-      announce("Your card must touch the accepting player's string.");
+      .filter((neighbor) => neighbor >= 0 && neighbor < 35 && destination.some((entry) => entry.cell === neighbor));
+    if (destination.length && !neighbors.length) {
+      announce("A card must connect to an existing card on its destination field. An empty field can receive the first card anywhere.");
       return;
     }
-    if (!foolPlacementIsValid(item.card, neighbors.map((n) => occupied.get(n)!), [...(visibleAIField(target)), ...joiningPlaced]) || neighbors.length > 4 || neighbors.some((n) => !canConnect(item.card, occupied.get(n)!))) {
-      announce("That placement creates an invalid edge connection. Choose another space.");
+    const adjacent = neighbors.map((neighbor) => destination.find((entry) => entry.cell === neighbor)!.card);
+    const candidate = [...destination, { card: source.card, cell }];
+    if (neighbors.length > 4 ||
+      neighbors.some((neighbor) => !canConnect(source.card, destination.find((entry) => entry.cell === neighbor)!.card)) ||
+      !foolPlacementIsValid(source.card, adjacent, candidate)) {
+      announce("That placement creates an invalid connection. Choose another space.");
       return;
     }
-    setJoiningPlaced((items) => [...items, { card: item.card, cell, originalCell: item.cell, originalOwner: sourceOwner }]);
-    if (sourceOwner === "You") {
-      setPlaced((items) => items.filter((entry) => entry.card.id !== item.card.id));
-    } else {
-      setAiPlayers((players) => players.map((player) => player.name === sourceOwner
-        ? { ...player, cards: player.cards.filter((card) => card.id !== item.card.id), field: visibleAIField(player).filter((entry) => entry.card.id !== item.card.id), points: Math.max(0, player.points - item.card.points) }
-        : player));
-    }
+    setJoiningBoards({ ...withoutSelected, [owner]: candidate });
     setJoiningCardId(null);
-    announce("Card joined successfully. You can add another card or finish joining.");
-  }
-
-  function undoJoinedCard(cell: number) {
-    if (phase !== "joining") return;
-    const item = joiningPlaced.find((entry) => entry.cell === cell);
-    if (!item) return;
-    const restoreCell = item.originalCell;
-    setJoiningPlaced((items) => items.filter((entry) => entry.cell !== cell));
-    if (restoreCell !== undefined) {
-      if (!item.originalOwner || item.originalOwner === "You") {
-        setPlaced((items) => [...items, { card: item.card, cell: restoreCell }]);
-      } else {
-        setAiPlayers((players) => players.map((player) => player.name === item.originalOwner
-          ? { ...player, cards: [...player.cards, item.card], field: [...visibleAIField(player), { card: item.card, cell: restoreCell }], points: player.points + item.card.points }
-          : player));
-      }
-    }
-    announce(item.card.name + " returned to " + (item.originalOwner === "You" ? "your" : item.originalOwner + "'s") + " grid at its original position.");
+    setJoiningSelectedOwner(null);
+    announce(source.card.name + " moved from " + joiningSelectedOwner + "'s field to " + owner + "'s field.");
   }
 
   function finishJoining() {
-    const target = aiPlayers.find((player) => player.id === joiningTarget);
-    if (!target) return;
-    if (!joiningPlaced.length) {
-      announce("Place at least one card on the accepting team's grid before finishing the alliance.");
+    if (!joiningTarget) return;
+    if (joiningCardId) {
+      announce("Place or deselect the selected card before finishing the alliance.");
       return;
     }
-    // Commit temporary placements before clearing joiningPlaced. Preserve the
-    // exact cells validated during placement so the cards stay on the field.
-    if (joiningPlaced.length) {
-      const committedCards = joiningPlaced.map((item) => item.card);
-      const committedField = [...(visibleAIField(target)), ...joiningPlaced];
-      setAiPlayers((players) => players.map((player) => player.id === target.id
-        ? {
-            ...player,
-            cards: [...player.cards, ...committedCards],
-            field: committedField,
-            points: committedCards.reduce((sum, card) => sum + card.points, player.points),
-          }
-        : player));
+    const sourceCardMoved = joiningSourceIds.some((cardId) => {
+      const destination = Object.entries(joiningBoards).find(([, field]) => field.some((entry) => entry.card.id === cardId))?.[0];
+      return !!destination && joiningTargetNames.includes(destination);
+    });
+    if (!sourceCardMoved) {
+      announce("Move at least one card from your existing team onto a field belonging to the accepting team before finishing.");
+      return;
     }
+    setPlaced(joiningBoards.You ?? []);
+    setAiPlayers((players) => players.map((player) => {
+      const field = joiningBoards[player.name];
+      if (!field) return player;
+      const cards = field.map((entry) => entry.card);
+      return { ...player, cards, field, points: cards.reduce((sum, card) => sum + card.points, 0) };
+    }));
+    const target = aiPlayers.find((player) => player.id === joiningTarget);
+    if (!target) return;
     mergeAlliance("You", target.name);
-    if (joiningPlaced.length) {
-      announce("Your selected cards are now saved on " + target.name + "'s grid and count toward the team's score. The alliance is complete.");
-    } else {
-      announce("You joined " + target.name + "'s team without moving any cards. Your field remains separate, and your turn is complete.");
-    }
+    announce("The alliance is complete. All member fields have been updated and team scores recalculated.");
     setJoiningTarget(null);
     setJoiningCardId(null);
+    setJoiningSelectedOwner(null);
     setJoiningPlaced([]);
     setJoiningSourceIds([]);
     setJoiningSourceOwners({});
-    // If this was the final asking seat, let React commit the new alliance and
-    // destination field before calculating the winning team and prize recipients.
+    setJoiningBoards({});
+    setJoiningTargetNames([]);
     if (askingCursor + 1 >= askingQueue.length) {
       setAskingCursor(askingCursor + 1);
       setResolveAskingAfterJoin(true);
