@@ -187,7 +187,7 @@ function CardFace({ card, small = false, onClick, selected = false, draggable = 
   const imageUrl = "https://commons.wikimedia.org/wiki/Special:FilePath/" +
     encodeURIComponent(commonsName + " (Rider-Waite Smith tarot deck).png") + "?width=500";
   return (
-    <button type="button" draggable={false} className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "") + (dragging ? " is-dragging" : "") + (draggable ? " is-draggable" : "")} onClick={onClick} onPointerDown={onPointerDown} onPointerEnter={onPointerEnter} ref={cardRef} aria-label={card.name}>
+    <button type="button" draggable={false} className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "") + (dragging ? " is-dragging" : "") + (draggable ? " is-draggable" : "")} onClick={onClick} onPointerDown={onPointerDown} ref={cardRef} aria-label={card.name}>
       <span className="tarot-card-inner">
         <img className="tarot-card-image" src={imageUrl} alt={card.name} loading="lazy" />
       </span>
