@@ -273,8 +273,10 @@ function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: 
   type SearchState = { field: PlacedCard[]; remaining: TarotCardData[]; score: number };
   const width = 7;
   const height = 5;
-  const beamWidth = 42;
-  const expansionLimit = 18000;
+  // Triple the previous search budget so promising arrangements are less likely
+  // to be discarded before their strongest connections are explored.
+  const beamWidth = 126;
+  const expansionLimit = 54000;
   let expansions = 0;
   let best: { score: number; cards: TarotCardData[]; field: PlacedCard[] } = { score: 0, cards: [], field: [] };
   const neighboursOf = (cell: number) => {
@@ -380,52 +382,85 @@ function arrangeAllianceFields(
 
   const host = names.includes(preferredHost) ? preferredHost : names[0];
   const selectedIds = new Set(potential.cards.map((card) => card.id));
-  const boards: Record<string, PlacedCard[]> = Object.fromEntries(names.map((name) => [name, []]));
-  boards[host] = potential.field.map((item) => ({ ...item }));
+  const boards: Record<string, PlacedCard[]> = Object.fromEntries(names.map((name) => [
+    name,
+    uniqueItems
+      .filter((item) => item.owner === name && !selectedIds.has(item.card.id))
+      .map(({ card, cell }) => ({ card, cell })),
+  ]));
 
+  // Keep every card outside the winning string on its original owner's board,
+  // at its original cell. Never scatter leftovers onto another member's grid.
+  const hostLeftovers = boards[host] ?? [];
+  const width = 7;
+  const height = 5;
   const neighboursOf = (cell: number) => {
-    const row = Math.floor(cell / 7);
-    const col = cell % 7;
+    const row = Math.floor(cell / width);
+    const col = cell % width;
     return [
-      ...(row > 0 ? [cell - 7] : []),
-      ...(row < 4 ? [cell + 7] : []),
+      ...(row > 0 ? [cell - width] : []),
+      ...(row < height - 1 ? [cell + width] : []),
       ...(col > 0 ? [cell - 1] : []),
-      ...(col < 6 ? [cell + 1] : []),
+      ...(col < width - 1 ? [cell + 1] : []),
     ];
   };
-  const leftovers = uniqueItems
-    .filter((item) => !selectedIds.has(item.card.id))
-    .sort((a, b) => b.card.points - a.card.points || a.card.name.localeCompare(b.card.name));
 
-  for (const item of leftovers) {
-    const ownerOrder = [item.owner, ...names.filter((name) => name !== item.owner)];
-    let placed = false;
-    for (const owner of ownerOrder) {
-      const field = boards[owner] ?? [];
-      const occupied = new Map(field.map((entry) => [entry.cell, entry.card]));
-      const candidateCells = Array.from(new Set([
-        item.cell,
-        ...Array.from({ length: 35 }, (_, cell) => cell),
-      ])).filter((cell) => !occupied.has(cell));
-      candidateCells.sort((a, b) => {
-        const aAdjacent = neighboursOf(a).filter((cell) => occupied.has(cell)).length;
-        const bAdjacent = neighboursOf(b).filter((cell) => occupied.has(cell)).length;
-        return a === item.cell ? -1 : b === item.cell ? 1 : aAdjacent - bAdjacent;
-      });
-      for (const cell of candidateCells) {
-        const adjacent = neighboursOf(cell)
-          .map((neighbor) => occupied.get(neighbor))
-          .filter((card): card is TarotCardData => !!card);
-        if (adjacent.some((card) => !canConnect(item.card, card))) continue;
-        if (!foolPlacementIsValid(item.card, adjacent, field)) continue;
-        boards[owner] = [...field, { card: item.card, cell }];
-        placed = true;
-        break;
+  // The optimizer returns a legal connected string. Translate and reflect that
+  // layout to fit around the host's preserved leftovers without creating an
+  // overlap or an unintended illegal edge contact.
+  const transforms = [
+    (x: number, y: number) => [x, y] as const,
+    (x: number, y: number) => [width - 1 - x, y] as const,
+    (x: number, y: number) => [x, height - 1 - y] as const,
+    (x: number, y: number) => [width - 1 - x, height - 1 - y] as const,
+  ];
+  const occupiedLeftovers = new Map(hostLeftovers.map((item) => [item.cell, item.card]));
+  let hostString: PlacedCard[] | null = null;
+
+  for (const transform of transforms) {
+    const transformed = potential.field.map((item) => {
+      const x = item.cell % width;
+      const y = Math.floor(item.cell / width);
+      const [tx, ty] = transform(x, y);
+      return { card: item.card, x: tx, y: ty };
+    });
+    const minX = Math.min(...transformed.map((item) => item.x));
+    const maxX = Math.max(...transformed.map((item) => item.x));
+    const minY = Math.min(...transformed.map((item) => item.y));
+    const maxY = Math.max(...transformed.map((item) => item.y));
+
+    for (let offsetY = -minY; offsetY <= height - 1 - maxY && !hostString; offsetY++) {
+      for (let offsetX = -minX; offsetX <= width - 1 - maxX && !hostString; offsetX++) {
+        const candidate = transformed.map((item) => ({
+          card: item.card,
+          cell: (item.y + offsetY) * width + item.x + offsetX,
+        }));
+        const combined = [...hostLeftovers, ...candidate];
+        const occupied = new Map<number, TarotCardData>();
+        let valid = true;
+        for (const item of combined) {
+          if (occupied.has(item.cell)) { valid = false; break; }
+          occupied.set(item.cell, item.card);
+        }
+        if (!valid) continue;
+
+        for (const item of combined) {
+          const adjacent = neighboursOf(item.cell)
+            .map((cell) => occupied.get(cell))
+            .filter((card): card is TarotCardData => !!card);
+          if (adjacent.some((card) => !canConnect(item.card, card))) { valid = false; break; }
+          if (item.card.id === "The Fool" && adjacent.length > 2) { valid = false; break; }
+        }
+        if (valid) hostString = candidate;
       }
-      if (placed) break;
     }
-    if (!placed) return null;
+    if (hostString) break;
   }
+
+  // A full board may leave no legal room for the new string. In that case,
+  // fail safely rather than overwriting cards or silently moving leftovers.
+  if (!hostString) return null;
+  boards[host] = [...hostLeftovers, ...hostString];
   return boards;
 }
 
