@@ -1178,7 +1178,7 @@ export default function TarotGamePage() {
       const mergeFields = (a: PlannedString, b: PlannedString): PlacedCard[] | null => {
         const key = [a.cards.map((card) => card.id).sort().join(","), b.cards.map((card) => card.id).sort().join(",")].sort().join("|");
         if (cache.has(key)) return cache.get(key)!;
-        const fitted = fitAllianceField(a.field, b.cards, 1200) ?? fitAllianceField(b.field, a.cards, 1200);
+        const fitted = fitAllianceField(a.field, b.cards) ?? fitAllianceField(b.field, a.cards);
         cache.set(key, fitted);
         return fitted;
       };
