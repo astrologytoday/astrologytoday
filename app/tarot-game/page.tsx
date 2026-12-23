@@ -1697,11 +1697,15 @@ export default function TarotGamePage() {
   }
 
   function chooseHangedTarget(name: string) {
+    // The Hanged Man can never target its holder. Validate against the
+    // winning team as well, so stale or invalid UI choices cannot exclude
+    // someone who is not eligible for this round's prize distribution.
+    if (name === "You" || !teamNames.includes(name)) return;
     setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man"));
     setHangedBy("You");
     setHangedAlert({ actor: "You", target: name, card: "The Hanged Man" });
     announce("You played The Hanged Man against " + name + ". Their share of this round's prize cards will go to the trash.");
-    resolvePrize(name);
+    resolvePrize(name, teamNames);
   }
 
   const opponentNames = ["North Star", "Moon Garden", "The Seeker", "Sun Keeper", "Wild Rose", "The Oracle", "Stargazer"];
@@ -1914,12 +1918,23 @@ export default function TarotGamePage() {
           {phase === "hanged" && <>
             <p className="panel-kicker">SPECIAL CARD</p><h2>Use Hanged Man?</h2>
             <p>Choose whether to prevent one member of the winning team from receiving prize cards this round.</p>
-            <div className="modal-actions"><button className="quiet-button" onClick={() => { setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man")); announce("You chose not to play The Hanged Man. All winning teammates remain eligible for prize cards."); resolvePrize(null); }}>No</button><button className="gold-button" onClick={() => setPhase("exclude")}>Yes</button></div>
+            <div className="modal-actions"><button className="quiet-button" onClick={() => { setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man")); announce("You chose not to play The Hanged Man. All winning teammates remain eligible for prize cards."); resolvePrize(null); }}>No</button><button className="gold-button" onClick={() => {
+              const eligibleTargets = teamNames.filter((name) => name !== "You");
+              if (eligibleTargets.length === 1) {
+                chooseHangedTarget(eligibleTargets[0]);
+              } else if (eligibleTargets.length > 1) {
+                setPhase("exclude");
+              } else {
+                setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man"));
+                announce("There are no other eligible winners to target with The Hanged Man.");
+                resolvePrize(null, teamNames);
+              }
+            }}>Yes</button></div>
           </>}
           {phase === "exclude" && <>
             <p className="panel-kicker">THE HANGED MAN</p><h2>Choose a player to exclude</h2>
             <p>The selected winning player will receive no prize cards. Their share goes to the trash.</p>
-            <div className="exclude-options">{teamNames.map((name) => <button key={name} className="ask-button" onClick={() => chooseHangedTarget(name)}>{name}</button>)}</div>
+            <div className="exclude-options">{teamNames.filter((name) => name !== "You").map((name) => <button key={name} className="ask-button" onClick={() => chooseHangedTarget(name)}>{name}</button>)}</div>
           </>}
         </section>
       </div>}
