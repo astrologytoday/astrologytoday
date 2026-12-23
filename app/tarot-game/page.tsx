@@ -967,12 +967,16 @@ export default function TarotGamePage() {
     const rivalGroups = Array.from(uniqueGroups.values()).filter((group) => !group.some((name) => excluded.has(name)));
     const groupScore = (group: string[]) => Math.max(0, ...group.map(scoreOf));
     const groupPrizeScore = (group: string[]) => group.reduce((sum, name) => sum + prizeScoreOf(name), 0);
+    const groupPrizeCardCount = (group: string[]) => group.reduce((sum, name) => sum + (prizePiles[name]?.length ?? 0), 0);
     const acceptingScore = groupScore(acceptingGroup);
     const joiningScore = groupScore(joiningGroup);
     const combinedScore = acceptingScore + joiningScore;
     const acceptingPrizeScore = groupPrizeScore(acceptingGroup);
     const joiningPrizeScore = groupPrizeScore(joiningGroup);
     const combinedPrizeScore = acceptingPrizeScore + joiningPrizeScore;
+    const acceptingPrizeCards = groupPrizeCardCount(acceptingGroup);
+    const joiningPrizeCards = groupPrizeCardCount(joiningGroup);
+    const combinedPrizeCards = acceptingPrizeCards + joiningPrizeCards;
 
     // Look ahead across every legally achievable rival coalition, not just the
     // strongest team as it exists at this instant. Each merge must fit the
@@ -1004,14 +1008,20 @@ export default function TarotGamePage() {
     const currentRivalBest = Math.max(0, ...rivalGroups.map(groupScore));
     const rivalBest = potentialScore(rivalStrings);
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
-
-    // Judge the result of accepting, not merely the accepting team's
-    // current rank. A team tied for first should accept when the alliance
-    // would turn that tie into a sole lead. Reject only when the best
-    // achievable rival coalition would still equal or beat the combined team.
     const currentHighestTeamScore = Math.max(0, ...Array.from(uniqueGroups.values()).map(groupScore));
-    // A team that is not currently leading should accept a legal alliance that increases its score. A tied leader should also accept if the new alliance breaks the tie. Do not require the combined team to immediately beat every rival's hypothetical future coalition.
-    const accepts = acceptingScore < currentHighestTeamScore || (acceptingScore === currentHighestTeamScore && combinedScore > currentHighestTeamScore);
+
+    // Include the proposed partner when checking whether the accepting team
+    // can already win alone against every other player/coalition.
+    const joiningStrings = joiningGroup
+      .map((name) => bestString(fields[name] ?? []).map((item) => item.card))
+      .filter((cards) => cards.length > 0);
+    const opponentsBeforeAlliance = potentialScore([...rivalStrings, ...joiningStrings]);
+    const alreadySafe = acceptingScore > opponentsBeforeAlliance;
+    const allianceCanWin = combinedScore > rivalBest;
+    // A team that is already mathematically unbeatable protects its prize
+    // share. Otherwise it accepts only a legal alliance that improves its
+    // score; a sole winning outcome is preferred when choosing whom to ask.
+    const accepts = !alreadySafe && combinedScore > acceptingScore;
     return {
       accepts,
       acceptingScore,
@@ -1022,9 +1032,14 @@ export default function TarotGamePage() {
       contributionRatio,
       currentHighestTeamScore,
       acceptingAlreadyLeads: acceptingScore >= currentHighestTeamScore,
+      alreadySafe,
+      allianceCanWin,
       acceptingPrizeScore,
       joiningPrizeScore,
       combinedPrizeScore,
+      acceptingPrizeCards,
+      joiningPrizeCards,
+      combinedPrizeCards,
       currentRivalPrizeBest: Math.max(0, ...rivalGroups.map(groupPrizeScore)),
     };
   }
@@ -1155,7 +1170,14 @@ export default function TarotGamePage() {
         currentFields,
         allNames,
       );
-      return targetDecision.accepts && !!attachAIStringToField(targetField, actorGroupCards);
+      const actorDecision = evaluateAllianceInvitation(
+        actorGroup,
+        groupForCandidate(candidate.name),
+        currentFields,
+        allNames,
+      );
+      return targetDecision.accepts && actorDecision.accepts &&
+        !!attachAIStringToField(targetField, actorGroupCards);
     }).sort((a, b) => {
       const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
         actorGroup,
@@ -1165,11 +1187,14 @@ export default function TarotGamePage() {
       );
       const aDecision = evaluateForActor(a.name);
       const bDecision = evaluateForActor(b.name);
-      const aMargin = aDecision.combinedScore - aDecision.rivalBest;
-      const bMargin = bDecision.combinedScore - bDecision.rivalBest;
-      const aPrizeMargin = aDecision.combinedPrizeScore - aDecision.currentRivalPrizeBest;
-      const bPrizeMargin = bDecision.combinedPrizeScore - bDecision.currentRivalPrizeBest;
-      return bMargin - aMargin || bPrizeMargin - aPrizeMargin || bDecision.contributionRatio - aDecision.contributionRatio;
+      const aWin = aDecision.allianceCanWin ? 1 : 0;
+      const bWin = bDecision.allianceCanWin ? 1 : 0;
+      // If either option can produce a sole winner, prefer that option.
+      // When both can win, favour the player with fewer existing prize cards.
+      return bWin - aWin ||
+        aDecision.joiningPrizeCards - bDecision.joiningPrizeCards ||
+        (bDecision.combinedScore - bDecision.rivalBest) - (aDecision.combinedScore - aDecision.rivalBest) ||
+        bDecision.contributionRatio - aDecision.contributionRatio;
     });
     const target = candidates[0];
     if (!target) {
