@@ -2487,7 +2487,7 @@ export default function TarotGamePage() {
           {phase === "hanged" && <>
             <p className="panel-kicker">SPECIAL CARD</p><h2>Use Hanged Man?</h2>
             <p>Choose whether to prevent one member of the winning team from receiving prize cards this round.</p>
-            <div className="modal-actions"><button className="quiet-button" onClick={() => { setHand((cards) => cards.filter((card) => card.name !== "The Hanged Man")); announce("You chose not to play The Hanged Man. All winning teammates remain eligible for prize cards."); resolvePrize(null); }}>No</button><button className="gold-button" onClick={() => {
+            <div className="modal-actions"><button className="quiet-button" onClick={() => { announce("You chose not to play The Hanged Man. The card remains in your hand, and all winning teammates remain eligible for prize cards."); resolvePrize(null); }}>No</button><button className="gold-button" onClick={() => {
               const eligibleTargets = teamNames.filter((name) => name !== "You");
               if (eligibleTargets.length === 1) {
                 chooseHangedTarget(eligibleTargets[0]);
