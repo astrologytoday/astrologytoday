@@ -437,9 +437,19 @@ function arrangeAllianceFields(
   const useBaseline = potential.score <= scoreOf(baseline.field);
   const selectedField = useBaseline ? baseline.field : potential.field;
   const selectedCards = useBaseline ? baseline.field.map((item) => item.card) : potential.cards;
-  const host = useBaseline
-    ? baseline.owner
-    : (names.includes(preferredHost) ? preferredHost : names[0]);
+  const strongestStringByOwner = new Map<string, number>();
+  seedEntries.forEach(({ owner, field }) => {
+    strongestStringByOwner.set(owner, Math.max(strongestStringByOwner.get(owner) ?? 0, scoreOf(field)));
+  });
+  const host = names.slice().sort((a, b) => {
+    const cardCountDifference = (originalFields[b] ?? []).length - (originalFields[a] ?? []).length;
+    if (cardCountDifference) return cardCountDifference;
+    const stringDifference = (strongestStringByOwner.get(b) ?? 0) - (strongestStringByOwner.get(a) ?? 0);
+    if (stringDifference) return stringDifference;
+    if (a === preferredHost) return -1;
+    if (b === preferredHost) return 1;
+    return names.indexOf(a) - names.indexOf(b);
+  })[0] ?? preferredHost;
   const selectedIds = new Set(selectedCards.map((card) => card.id));
   const boards: Record<string, PlacedCard[]> = Object.fromEntries(names.map((name) => [
     name,
@@ -479,7 +489,7 @@ function arrangeAllianceFields(
   };
 
   let hostString: PlacedCard[] | null = null;
-  if (useBaseline && isLegalCombined(selectedField)) {
+  if (useBaseline && host === baseline.owner && isLegalCombined(selectedField)) {
     // Keep the existing winning string exactly where it already works.
     hostString = selectedField.map((item) => ({ ...item }));
   } else {
@@ -848,6 +858,7 @@ export default function TarotGamePage() {
   const [roundResultsMinimized, setRoundResultsMinimized] = useState(false);
   const [hangedBy, setHangedBy] = useState<string | null>(null);
   const [gameEnding, setGameEnding] = useState(false);
+  const [allianceNotice, setAllianceNotice] = useState<{ members: string[]; score: number } | null>(null);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
@@ -1546,10 +1557,10 @@ export default function TarotGamePage() {
   }
 
   useEffect(() => {
-    if (phase !== "ai-asking") return;
+    if (phase !== "ai-asking" || allianceNotice) return;
     const timer = window.setTimeout(() => runAIAskingTurn(), 850);
     return () => window.clearTimeout(timer);
-  }, [phase, askingCursor]);
+  }, [phase, askingCursor, allianceNotice]);
 
   function runAIAskingTurn() {
     if (phase !== "ai-asking") return;
@@ -1762,6 +1773,10 @@ export default function TarotGamePage() {
           return { ...player, cards, field, points: cards.reduce((sum, card) => sum + card.points, 0) };
         }));
         mergeAlliance(actor.name, target.name);
+        const allianceScore = Math.max(0, ...memberNames.map((name) =>
+          bestString(connectedComponents(rearrangedFields[name] ?? [])).reduce((sum, item) => sum + item.card.points, 0)
+        ));
+        setAllianceNotice({ members: memberNames, score: allianceScore });
         announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. Both teams approved by majority: " + actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length + ", and " + targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length + ". Their cards were rearranged legally across the alliance fields.");
       }
     } else {
@@ -1793,6 +1808,10 @@ export default function TarotGamePage() {
           };
         }));
         mergeAlliance(actor.name, target.name);
+        const allianceScore = Math.max(0, ...forcedMemberNames.map((name) =>
+          bestString(connectedComponents(forcedFields[name] ?? [])).reduce((sum, item) => sum + item.card.points, 0)
+        ));
+        setAllianceNotice({ members: forcedMemberNames, score: allianceScore });
         setHangedAlert({ actor: actor.name, target: target.name, card: "The Last Judgement" });
         announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. " + target.name + " rejected, so " + actor.name + " used The Last Judgement to force the alliance. Their cards were legally rearranged across the alliance fields.");
       } else {
@@ -2212,9 +2231,15 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
+      {(allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
-          {phase === "gameover" && !prizePileViewer && !trashPileViewer && <>
+          {allianceNotice && <div className="alliance-formed-notice">
+            <p className="panel-kicker">ALLIANCE FORMED</p>
+            <h2>{allianceNotice.members.join(" + ")}</h2>
+            <p>The alliance has formed successfully. Their strongest legal connected string is worth {allianceNotice.score} points.</p>
+            <button className="gold-button" onClick={() => setAllianceNotice(null)}>Continue</button>
+          </div>}
+          {!allianceNotice && phase === "gameover" && !prizePileViewer && !trashPileViewer && <>
             <p className="panel-kicker">GAME COMPLETE</p>
             <div className="game-winner-announcement">
               <span className="game-winner-sparkle" aria-hidden="true">✦</span>
@@ -2223,9 +2248,16 @@ export default function TarotGamePage() {
             </div>
             {gameWinner?.startsWith("Tie:") && <p>{gameWinner.replace("Tie: ", "")}</p>}
             <div className="round-results-modal-list">
-              {["You", ...aiPlayers.map((player) => player.name)].map((name) => (
-                <div key={name}><span>{name}</span><strong>{(prizePiles[name] ?? []).length} cards · {(prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0)} points</strong></div>
-              ))}
+              {["You", ...aiPlayers.map((player) => player.name)]
+                .map((name) => ({
+                  name,
+                  cards: (prizePiles[name] ?? []).length,
+                  points: (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0),
+                }))
+                .sort((a, b) => b.points - a.points || b.cards - a.cards)
+                .map((entry, index) => (
+                  <div key={entry.name}><span>{index + 1}. {entry.name}</span><strong>{entry.cards} cards · {entry.points} points</strong></div>
+                ))}
             </div>
             <button className="gold-button" onClick={() => startRound(1)}>Start a new game</button>
           </>}
