@@ -815,6 +815,7 @@ export default function TarotGamePage() {
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
   const ambientNodesRef = useRef<OscillatorNode[]>([]);
+  const ambientTimerRef = useRef<number | null>(null);
 
   function getAudioContext() {
     if (typeof window === "undefined") return null;
@@ -856,6 +857,24 @@ export default function TarotGamePage() {
     });
   }
 
+  function playAmbientNote(frequency: number) {
+    const context = audioContextRef.current;
+    const master = masterGainRef.current;
+    if (!context || !master || soundMuted || masterVolume <= 0) return;
+    const oscillator = context.createOscillator();
+    const envelope = context.createGain();
+    const start = context.currentTime;
+    oscillator.type = "sine";
+    oscillator.frequency.value = frequency;
+    envelope.gain.setValueAtTime(0.0001, start);
+    envelope.gain.exponentialRampToValueAtTime(0.028, start + 0.12);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, start + 1.55);
+    oscillator.connect(envelope);
+    envelope.connect(master);
+    oscillator.start(start);
+    oscillator.stop(start + 1.6);
+  }
+
   function startAmbientSound() {
     const context = getAudioContext();
     const master = masterGainRef.current;
@@ -871,9 +890,17 @@ export default function TarotGamePage() {
       oscillator.start();
       ambientNodesRef.current.push(oscillator);
     });
+    const motif = [293.66, 349.23, 440, 523.25, 440, 349.23, 392, 493.88];
+    let noteIndex = 0;
+    playAmbientNote(motif[noteIndex++ % motif.length]);
+    ambientTimerRef.current = window.setInterval(() => {
+      playAmbientNote(motif[noteIndex++ % motif.length]);
+    }, 2100);
   }
 
   function stopAmbientSound() {
+    if (ambientTimerRef.current !== null) window.clearInterval(ambientTimerRef.current);
+    ambientTimerRef.current = null;
     ambientNodesRef.current.forEach((oscillator) => {
       try { oscillator.stop(); } catch { /* already stopped */ }
     });
