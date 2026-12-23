@@ -514,9 +514,9 @@
 
 /* Pointer-driven hand sorting: the card follows the pointer and neighbours make room. */
 .hand-cards { position:relative; }
-.hand-cards > .tarot-card { transition:transform .18s cubic-bezier(.2,.75,.25,1),opacity .12s ease,box-shadow .18s ease; touch-action:none; user-select:none; -webkit-user-select:none; }
+.hand-cards > .tarot-card { touch-action:none; user-select:none; -webkit-user-select:none; }
 .hand-cards .tarot-card.is-draggable { cursor:grab; }
-.hand-cards .tarot-card.is-dragging { opacity:.18; transform:scale(.96); }
+.hand-cards .tarot-card.is-dragging { opacity:.12; transform:none; }
 .hand-drag-ghost {
   position:fixed;
   z-index:2000;
