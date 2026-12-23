@@ -511,9 +511,13 @@ function arrangeAllianceFields(
   if (!hostString && !useBaseline) {
     const fallbackHost = baseline.owner;
     const baselineIds = new Set(baseline.field.map((item) => item.card.id));
-    const fallbackLeftovers = originalItems
-      .filter((item) => item.owner === fallbackHost && !baselineIds.has(item.card.id))
-      .map(({ card, cell }) => ({ card, cell }));
+    const fallbackBoards: Record<string, PlacedCard[]> = Object.fromEntries(names.map((name) => [
+      name,
+      originalItems
+        .filter((item) => item.owner === name && !baselineIds.has(item.card.id))
+        .map(({ card, cell }) => ({ card, cell })),
+    ]));
+    const fallbackLeftovers = fallbackBoards[fallbackHost] ?? [];
     const occupied = new Set(fallbackLeftovers.map((item) => item.cell));
     const fallback = baseline.field.map((item) => ({ ...item }));
     if (fallback.every((item) => !occupied.has(item.cell))) {
@@ -525,9 +529,8 @@ function arrangeAllianceFields(
           (item.card.id !== "The Fool" || adjacent.length <= 2);
       });
       if (valid) {
-        hostString = fallback;
-        boards[fallbackHost] = [...fallbackLeftovers, ...hostString];
-        return boards;
+        fallbackBoards[fallbackHost] = [...fallbackLeftovers, ...fallback];
+        return fallbackBoards;
       }
     }
   }
