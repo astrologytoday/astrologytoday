@@ -817,18 +817,10 @@ export default function TarotGamePage() {
 
   function finishJoining() {
     if (!joiningTarget) return;
-    if (joiningCardId) {
-      announce("Place or deselect the selected card before finishing the alliance.");
-      return;
-    }
-    const sourceCardMoved = joiningSourceIds.some((cardId) => {
-      const destination = Object.entries(joiningBoards).find(([, field]) => field.some((entry) => entry.card.id === cardId))?.[0];
-      return !!destination && joiningTargetNames.includes(destination);
-    });
-    if (!sourceCardMoved) {
-      announce("Move at least one card from your existing team onto a field belonging to the accepting team before finishing.");
-      return;
-    }
+    // Finishing confirms the alliance, not a required direction of card movement.
+    // Keep every card on whichever member's field it currently occupies.
+    setJoiningCardId(null);
+    setJoiningSelectedOwner(null);
     setPlaced(joiningBoards.You ?? []);
     setAiPlayers((players) => players.map((player) => {
       const field = joiningBoards[player.name];
