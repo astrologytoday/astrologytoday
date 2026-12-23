@@ -1015,13 +1015,17 @@ export default function TarotGamePage() {
   const userBestString = bestString(connectedComponents(placed));
   const score = userBestString.reduce((sum, item) => sum + item.card.points, 0);
   const activeAskingSeatId =
-    phase === "asking" || phase === "joining" || (phase === "ask-feedback" && askFeedback?.next?.type === "join")
-      ? "You"
-      : phase === "ai-invite"
-        ? aiPlayers.find((player) => player.name === pendingInvite?.from)?.id ?? null
-        : phase === "ai-asking" || phase === "ask-feedback" || phase === "ask-rejected"
-          ? askingQueue[askingCursor] ?? null
-          : null;
+    phase === "building"
+      ? firstAskingPlayer === "You"
+        ? "You"
+        : aiPlayers.find((player) => player.name === firstAskingPlayer)?.id ?? null
+      : phase === "asking" || phase === "joining" || (phase === "ask-feedback" && askFeedback?.next?.type === "join")
+        ? "You"
+        : phase === "ai-invite"
+          ? aiPlayers.find((player) => player.name === pendingInvite?.from)?.id ?? null
+          : phase === "ai-asking" || phase === "ask-feedback" || phase === "ask-rejected"
+            ? askingQueue[askingCursor] ?? null
+            : null;
 
   function announce(message: string) {
     setNotice(message);
@@ -1099,10 +1103,12 @@ export default function TarotGamePage() {
       setGameWinner(null);
     }
     const order = ["You", ...nextAI.map((player) => player.name)];
+    const firstIndex = nextRound === 1
+      ? Math.floor(Math.random() * order.length)
+      : (askingStartIndex ?? 0) % order.length;
+    setFirstAskingPlayer(order[firstIndex]);
     if (nextRound === 1) {
-      const firstIndex = Math.floor(Math.random() * order.length);
       setAskingStartIndex(firstIndex);
-      setFirstAskingPlayer(order[firstIndex]);
       setFirstAskingNoticeOpen(true);
       playGameSound("pop");
     }
@@ -1345,7 +1351,7 @@ export default function TarotGamePage() {
     // completeAsking already selected the sole highest-scoring alliance. Do not re-rank it against individual player scores.
 
     setTeamNames(team);
-    if (hand.some((card) => card.name === "The Hanged Man")) {
+    if (hand.some((card) => card.name === "The Hanged Man") && !(team.length === 1 && team[0] === "You")) {
       announce("You hold The Hanged Man. You may choose whether to play it before prize distribution.");
       setPhase("hanged");
       announce("A Hanged Man is in your hand. Decide whether to use it before prize cards are collected.");
@@ -2285,7 +2291,7 @@ export default function TarotGamePage() {
       {firstAskingNoticeOpen && <div className="game-modal-backdrop first-asking-backdrop">
         <section className="game-modal first-asking-modal" role="dialog" aria-modal="true" aria-labelledby="first-asking-title">
           <p className="panel-kicker">THE FIRST MOVE</p>
-          <h2 id="first-asking-title">{firstAskingPlayer} is the first to choose an alliance.</h2>
+          <h2 id="first-asking-title">{firstAskingPlayer === "You" ? "You’re" : firstAskingPlayer + " is"} the first to choose an alliance.</h2>
           <button className="gold-button" onClick={closeFirstAskingNotice}>Continue</button>
         </section>
       </div>}
