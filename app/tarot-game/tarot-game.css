@@ -532,3 +532,22 @@
 @media (max-width:1100px) { .hand-drag-ghost { width:86px; } }
 @media (max-width:760px) { .hand-drag-ghost { width:72px; } }
 @media (max-width:430px) { .hand-drag-ghost { width:66px; } }
+
+
+/* Opening initiative roll */
+.initiative-roll-backdrop { z-index: 120; }
+.initiative-roll-modal { width: min(620px, calc(100vw - 32px)); text-align: center; }
+.initiative-roll-modal > p:not(.panel-kicker) { max-width: 440px; margin: 0 auto 24px; }
+.initiative-player-bubbles { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 28px 0; }
+.initiative-player-bubble {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px;
+  border: 1px solid rgba(205, 177, 119, 0.32); border-radius: 999px; background: rgba(255, 255, 255, 0.045);
+  color: var(--text, #eee8dc); font-size: 0.92rem;
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+.initiative-player-bubble.is-highlighted {
+  border-color: rgba(221, 184, 112, 0.95); background: rgba(194, 151, 76, 0.2);
+  box-shadow: 0 0 0 3px rgba(194, 151, 76, 0.12), 0 0 26px rgba(194, 151, 76, 0.2); transform: translateY(-2px);
+}
+.initiative-player-bubble.is-winner { background: rgba(194, 151, 76, 0.28); box-shadow: 0 0 0 4px rgba(194, 151, 76, 0.16), 0 0 34px rgba(194, 151, 76, 0.28); }
+.initiative-roll-button { min-width: 180px; }
