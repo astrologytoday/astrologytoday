@@ -1440,33 +1440,24 @@ export default function TarotGamePage() {
         announce("The invitation was rejected by the requesting team (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required).");
       } else if (!targetApproved) {
         const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
-        const targetPlayer = aiPlayers.find((player) => targetTeam.includes(player.name));
-        const forcedMerge = hasJudgement && targetPlayer ? fitAllianceField(visibleAIField(targetPlayer), actor.cards) : null;
-        if (forcedMerge && targetPlayer) {
-          setAiPlayers((players) => players.map((player) =>
-            player.id === targetPlayer.id
-              ? { ...player, cards: forcedMerge.map((item) => item.card), field: forcedMerge, points: forcedMerge.reduce((sum, item) => sum + item.card.points, 0) }
-              : player.id === actor.id
-                ? { ...player, cards: [], field: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
-                : player
-          ));
-          mergeAlliance(actor.name, targetPlayer.name);
-          setHangedAlert({ actor: actor.name, target: targetPlayer.name, card: "The Last Judgement" });
-          announce("The requesting team approved, but the target team rejected (" + targetYes + "/" + targetTeam.length + "). " + actor.name + " used The Last Judgement to force the legal connection.");
+        const targetMember = targetTeam.find((name) => name !== actor.name);
+        if (hasJudgement && targetMember) {
+          setAiPlayers((players) => players.map((player) => player.id === actor.id
+            ? { ...player, hand: player.hand.filter((card) => card.id !== "Judgement") }
+            : player));
+          mergeAlliance(actor.name, targetMember);
+          setHangedAlert({ actor: actor.name, target: targetMember, card: "The Last Judgement" });
+          announce("The requesting team approved, but the target team rejected. " + actor.name + " used The Last Judgement to force the alliance. Cards remain on their existing boards.");
         } else {
           announce("The invitation was rejected by the target team (" + targetYes + "/" + targetTeam.length + " votes; " + targetRequired + " required).");
         }
       } else {
-        const targetPlayer = aiPlayers.find((player) => targetTeam.includes(player.name));
-        const mergedField = targetPlayer ? fitAllianceField(visibleAIField(targetPlayer), actor.cards) : null;
-        if (targetPlayer && mergedField) {
-          setAiPlayers((players) => players.map((player) => player.id === targetPlayer.id
-            ? { ...player, cards: mergedField.map((item) => item.card), field: mergedField, points: mergedField.reduce((sum, item) => sum + item.card.points, 0) }
-            : player.id === actor.id ? { ...player, cards: [], field: [], points: 0 } : player));
-          mergeAlliance(actor.name, targetPlayer.name);
-          announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and the target team voted " + targetYes + "/" + targetTeam.length + ".");
+        const targetMember = targetTeam.find((name) => name !== actor.name);
+        if (targetMember) {
+          mergeAlliance(actor.name, targetMember);
+          announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and the target team voted " + targetYes + "/" + targetTeam.length + ". All cards remain on their existing boards.");
         } else {
-          announce("Both teams approved in principle, but their strings could not be legally fitted together. The alliance was declined.");
+          announce("The alliance could not be completed because no opposing team member was found.");
         }
       }
       setPendingInvite(null);
@@ -1484,7 +1475,6 @@ export default function TarotGamePage() {
       return;
     }
     const canUseJudgement = actor.hand.some((card) => card.id === "Judgement") &&
-      stringsCanJoin(actor.cards, bestString(connectedComponents(placed)).map((item) => item.card)) &&
       actor.points + bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0) >
         Math.max(0, ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => player.points));
     if (canUseJudgement) {
