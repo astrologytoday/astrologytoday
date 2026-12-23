@@ -956,6 +956,11 @@ export default function TarotGamePage() {
     allNames: string[],
   ) {
     const scoreOf = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
+    const stringsOf = (group: string[]) => group.flatMap((name) =>
+      (fields[name] ?? [])
+        .filter((component) => component.length > 0)
+        .map((component) => component.map((item) => item.card)),
+    );
     const prizeScoreOf = (name: string) => (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0);
     const groupFor = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
     const uniqueGroups = new Map<string, string[]>();
@@ -965,27 +970,12 @@ export default function TarotGamePage() {
     });
     const excluded = new Set([...acceptingGroup, ...joiningGroup]);
     const rivalGroups = Array.from(uniqueGroups.values()).filter((group) => !group.some((name) => excluded.has(name)));
-    const groupScore = (group: string[]) => Math.max(0, ...group.map(scoreOf));
     const groupPrizeScore = (group: string[]) => group.reduce((sum, name) => sum + prizeScoreOf(name), 0);
     const groupPrizeCardCount = (group: string[]) => group.reduce((sum, name) => sum + (prizePiles[name]?.length ?? 0), 0);
-    const acceptingScore = groupScore(acceptingGroup);
-    const joiningScore = groupScore(joiningGroup);
-    const combinedScore = acceptingScore + joiningScore;
-    const acceptingPrizeScore = groupPrizeScore(acceptingGroup);
-    const joiningPrizeScore = groupPrizeScore(joiningGroup);
-    const combinedPrizeScore = acceptingPrizeScore + joiningPrizeScore;
-    const acceptingPrizeCards = groupPrizeCardCount(acceptingGroup);
-    const joiningPrizeCards = groupPrizeCardCount(joiningGroup);
-    const combinedPrizeCards = acceptingPrizeCards + joiningPrizeCards;
 
-    // Look ahead across every legally achievable rival coalition, not just the
-    // strongest team as it exists at this instant. Each merge must fit the
-    // actual card strings under the game's connection and grid rules.
-    const rivalStrings = rivalGroups
-      .map((group) => group
-        .map((name) => bestString(fields[name] ?? []).map((item) => item.card))
-        .sort((a, b) => b.reduce((sum, card) => sum + card.points, 0) - a.reduce((sum, card) => sum + card.points, 0))[0] ?? [])
-      .filter((cards) => cards.length > 0);
+    // Each disconnected component is a complete, indivisible string. Explore
+    // all strings belonging to each team and combine only pairs that can
+    // legally connect under the same rules used by the AI grid layout.
     const potentialMemo = new Map<string, number>();
     const potentialScore = (strings: TarotCardData[][]): number => {
       if (!strings.length) return 0;
@@ -1005,22 +995,28 @@ export default function TarotGamePage() {
       potentialMemo.set(key, best);
       return best;
     };
-    const currentRivalBest = Math.max(0, ...rivalGroups.map(groupScore));
+
+    const acceptingStrings = stringsOf(acceptingGroup);
+    const joiningStrings = stringsOf(joiningGroup);
+    const rivalStrings = rivalGroups.flatMap(stringsOf);
+    const acceptingScore = potentialScore(acceptingStrings);
+    const joiningScore = potentialScore(joiningStrings);
+    const combinedScore = potentialScore([...acceptingStrings, ...joiningStrings]);
+    const acceptingPrizeScore = groupPrizeScore(acceptingGroup);
+    const joiningPrizeScore = groupPrizeScore(joiningGroup);
+    const combinedPrizeScore = acceptingPrizeScore + joiningPrizeScore;
+    const acceptingPrizeCards = groupPrizeCardCount(acceptingGroup);
+    const joiningPrizeCards = groupPrizeCardCount(joiningGroup);
+    const combinedPrizeCards = acceptingPrizeCards + joiningPrizeCards;
+    const currentRivalBest = Math.max(0, ...rivalGroups.map((group) => potentialScore(stringsOf(group))));
     const rivalBest = potentialScore(rivalStrings);
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
-    const currentHighestTeamScore = Math.max(0, ...Array.from(uniqueGroups.values()).map(groupScore));
-
-    // Include the proposed partner when checking whether the accepting team
-    // can already win alone against every other player/coalition.
-    const joiningStrings = joiningGroup
-      .map((name) => bestString(fields[name] ?? []).map((item) => item.card))
-      .filter((cards) => cards.length > 0);
+    const currentHighestTeamScore = Math.max(0, ...Array.from(uniqueGroups.values()).map((group) => potentialScore(stringsOf(group))));
     const opponentsBeforeAlliance = potentialScore([...rivalStrings, ...joiningStrings]);
     const alreadySafe = acceptingScore > opponentsBeforeAlliance;
-    const allianceCanWin = combinedScore > rivalBest;
-    // A team that is already mathematically unbeatable protects its prize
-    // share. Otherwise it accepts only a legal alliance that improves its
-    // score; a sole winning outcome is preferred when choosing whom to ask.
+    // A tie is a meaningful improvement over losing, even though it does not
+    // award the prize cards. The invitation strategy can therefore pursue it.
+    const allianceCanWin = combinedScore >= rivalBest && combinedScore > 0;
     const accepts = !alreadySafe && combinedScore > acceptingScore;
     return {
       accepts,
@@ -1140,9 +1136,9 @@ export default function TarotGamePage() {
     const currentScore = (name: string) => bestString(currentFields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
     const teamPoints = (group: string[]) => Math.max(0, ...group.map(currentScore));
     const teamLabel = (group: string[]) => group.join(" + ") + " (" + teamPoints(group) + " pts)";
-    const actorGroupCards = actorGroup
-      .map((name) => bestString(currentFields[name] ?? []).map((item) => item.card))
-      .sort((a, b) => b.reduce((sum, card) => sum + card.points, 0) - a.reduce((sum, card) => sum + card.points, 0))[0] ?? [];
+    const actorGroupStrings = actorGroup.flatMap((name) =>
+      (currentFields[name] ?? []).filter((component) => component.length > 0).map((component) => component.map((item) => item.card)),
+    );
     const actorGroupHost = actorGroup.find((name) => (currentFields[name] ?? []).some((component) => component.length)) ?? actor.name;
     const actorGroupHostPlayer = aiPlayers.find((player) => player.name === actorGroupHost);
     const groupForCandidate = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
@@ -1177,7 +1173,7 @@ export default function TarotGamePage() {
         allNames,
       );
       return targetDecision.accepts && actorDecision.accepts &&
-        !!attachAIStringToField(targetField, actorGroupCards);
+        actorGroupStrings.some((cards) => !!attachAIStringToField(targetField, cards));
     }).sort((a, b) => {
       const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
         actorGroup,
