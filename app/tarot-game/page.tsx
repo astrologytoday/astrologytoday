@@ -1398,7 +1398,7 @@ export default function TarotGamePage() {
       // invitation from another team (including the human player). Only skip
       // asking when the proposing team is already mathematically safe.
       return !actorDecision.alreadySafe &&
-        actorGroupStrings.some((cards) => !!fitAllianceField(targetField, cards))
+        actorGroupStrings.some((cards) => !!fitAllianceField(targetField, cards, 6000))
         ? [{ ...candidate, projectedScore }]
         : [];
     }).sort((a, b) => {
