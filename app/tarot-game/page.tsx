@@ -1268,19 +1268,16 @@ export default function TarotGamePage() {
       const seedIds = new Set(seedGroups.flatMap((group) =>
         group.flatMap((name) => (currentFields[name] ?? []).flatMap((component) => component.map((item) => item.card.id))),
       ));
-      const cache = new Map<string, TarotCardData[] | null>();
+      const cache = new Map<string, PlacedCard[] | null>();
       const memo = new Map<string, number>();
       let explored = 0;
       const searchLimit = 1800;
-      const mergeFields = (a: PlannedString, b: PlannedString): TarotCardData[] | null => {
+      const mergeFields = (a: PlannedString, b: PlannedString): PlacedCard[] | null => {
         const key = [a.cards.map((card) => card.id).sort().join(","), b.cards.map((card) => card.id).sort().join(",")].sort().join("|");
         if (cache.has(key)) return cache.get(key)!;
-        const forward = fitAllianceField(a.field, b.cards);
-        const backward = forward ? null : fitAllianceField(b.field, a.cards);
-        const fitted = forward ?? backward;
-        const cards = fitted?.map((item) => item.card) ?? null;
-        cache.set(key, cards);
-        return cards;
+        const fitted = fitAllianceField(a.field, b.cards) ?? fitAllianceField(b.field, a.cards);
+        cache.set(key, fitted);
+        return fitted;
       };
       const search = (strings: PlannedString[], mergesLeft: number): number => {
         const key = mergesLeft + ":" + strings.map((item) => item.cards.map((card) => card.id).sort().join(",")).sort().join("|");
@@ -1295,10 +1292,9 @@ export default function TarotGamePage() {
         }
         for (let i = 0; i < strings.length; i++) {
           for (let j = i + 1; j < strings.length; j++) {
-            const mergedCards = mergeFields(strings[i], strings[j]);
-            if (!mergedCards) continue;
-            const mergedField = layoutAIString(mergedCards);
-            if (!mergedField.length || mergedField.length !== mergedCards.length) continue;
+            const mergedField = mergeFields(strings[i], strings[j]);
+            if (!mergedField) continue;
+            const mergedCards = mergedField.map((item) => item.card);
             const next = strings.filter((_, index) => index !== i && index !== j);
             next.push({ cards: mergedCards, field: mergedField });
             best = Math.max(best, search(next, mergesLeft - 1));
@@ -1337,8 +1333,12 @@ export default function TarotGamePage() {
         // An invitation only creates a real alliance if at least one complete
         // string can be attached. Keep every other disconnected string intact.
         if (merged && usedActor && usedTarget) {
+          const usedKeys = new Set([
+            usedActor.cards.map((card) => card.id).sort().join(","),
+            usedTarget.cards.map((card) => card.id).sort().join(","),
+          ]);
           seedInitial = [
-            ...seedInitial.filter((item) => item !== usedActor && item !== usedTarget),
+            ...seedInitial.filter((item) => !usedKeys.has(item.cards.map((card) => card.id).sort().join(","))),
             merged,
           ];
         } else {
