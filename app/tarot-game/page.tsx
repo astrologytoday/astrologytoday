@@ -1309,15 +1309,42 @@ export default function TarotGamePage() {
         memo.set(key, best);
         return best;
       };
-      const seedInitial = assumeCurrentMerge
-        ? seedGroups.flatMap((group) => group.flatMap((name) => (currentFields[name] ?? []).map((component) => ({
-            cards: component.map((item) => item.card),
-            field: component,
-          }))))
-        : actorGroup.flatMap((name) => (currentFields[name] ?? []).map((component) => ({
-            cards: component.map((item) => item.card),
-            field: component,
-          })));
+      const toPlannedStrings = (group: string[]) => group.flatMap((name) =>
+        (currentFields[name] ?? []).map((component) => ({
+          cards: component.map((item) => item.card),
+          field: component,
+        })),
+      );
+      let seedInitial = toPlannedStrings(assumeCurrentMerge ? seedGroups.flat() : actorGroup);
+      if (assumeCurrentMerge && seedGroups.length > 1) {
+        const actorStrings = toPlannedStrings(actorGroup);
+        const targetStrings = toPlannedStrings(seedGroups[1]);
+        let merged: PlannedString | null = null;
+        let usedActor: PlannedString | null = null;
+        let usedTarget: PlannedString | null = null;
+        for (const source of actorStrings) {
+          for (const target of targetStrings) {
+            const fitted = fitAllianceField(target.field, source.cards) ??
+              fitAllianceField(source.field, target.cards);
+            if (!fitted) continue;
+            merged = { cards: fitted.map((item) => item.card), field: fitted };
+            usedActor = source;
+            usedTarget = target;
+            break;
+          }
+          if (merged) break;
+        }
+        // An invitation only creates a real alliance if at least one complete
+        // string can be attached. Keep every other disconnected string intact.
+        if (merged && usedActor && usedTarget) {
+          seedInitial = [
+            ...seedInitial.filter((item) => item !== usedActor && item !== usedTarget),
+            merged,
+          ];
+        } else {
+          seedInitial = toPlannedStrings(actorGroup);
+        }
+      }
       const seedInitialIds = new Set(seedInitial.flatMap((item) => item.cards.map((card) => card.id)));
       const pool = [
         ...seedInitial,
