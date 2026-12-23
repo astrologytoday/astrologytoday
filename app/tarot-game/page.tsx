@@ -1111,7 +1111,6 @@ export default function TarotGamePage() {
     setSeconds(120);
     setLocked(false);
     setStarted(true);
-    playGameSound("flourish");
     setRound(nextRound);
     announce("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
   }
@@ -1945,6 +1944,7 @@ export default function TarotGamePage() {
 
   function respondToAIInvite(accept: boolean) {
     if (!pendingInvite) return;
+    if (!accept && !pendingInvite.requestTeam) playGameSound("reject");
     const actor = aiPlayers.find((player) => player.name === pendingInvite.from);
     if (!actor) return;
 
