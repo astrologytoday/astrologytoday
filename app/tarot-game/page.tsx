@@ -368,6 +368,92 @@ function visibleAIField(player: AIPlayer): PlacedCard[] {
   return player.field?.length ? player.field : layoutAIString(player.cards);
 }
 
+/**
+ * Rebuilds an alliance field from scratch. Neither team's original card order
+ * or geometry is preserved: any card may be placed next to any already-placed
+ * card, provided every physical edge contact is legal.
+ */
+function fitAllianceField(target: PlacedCard[], source: TarotCardData[]): PlacedCard[] | null {
+  const cards = [...target.map((item) => item.card), ...source];
+  if (!cards.length || cards.length > 35) return null;
+  const width = 7;
+  const neighborsOf = (cell: number) => {
+    const row = Math.floor(cell / width);
+    const col = cell % width;
+    return [
+      ...(row > 0 ? [cell - width] : []),
+      ...(row < 4 ? [cell + width] : []),
+      ...(col > 0 ? [cell - 1] : []),
+      ...(col < 6 ? [cell + 1] : []),
+    ];
+  };
+  const uniqueCards = Array.from(new Map(cards.map((card) => [card.id, card])).values());
+  if (uniqueCards.length !== cards.length) return null;
+
+  let explored = 0;
+  const searchLimit = 180000;
+  const starts = [...uniqueCards].sort((a, b) => b.points - a.points);
+  const startCells = [17, 16, 18, 10, 24, 8, 26];
+
+  for (const start of starts.slice(0, Math.min(starts.length, 8))) {
+    for (const startCell of startCells) {
+      const occupied = new Map<number, TarotCardData>([[startCell, start]]);
+      const remaining = uniqueCards.filter((card) => card.id !== start.id);
+
+      const search = (left: TarotCardData[]): Map<number, TarotCardData> | null => {
+        if (!left.length) return occupied;
+        if (++explored > searchLimit) return null;
+
+        const frontier = new Set<number>();
+        for (const cell of occupied.keys()) {
+          for (const next of neighborsOf(cell)) {
+            if (!occupied.has(next)) frontier.add(next);
+          }
+        }
+
+        const options: { card: TarotCardData; cell: number; adjacent: number; room: number }[] = [];
+        for (const card of left) {
+          for (const cell of frontier) {
+            const adjacentCells = neighborsOf(cell).filter((next) => occupied.has(next));
+            const adjacentCards = adjacentCells.map((next) => occupied.get(next)!);
+            if (!adjacentCards.every((neighbor) => canConnect(card, neighbor))) continue;
+            if (card.id === "The Fool" && adjacentCards.length > 2) continue;
+            const foolOverflow = adjacentCells.some((next) => {
+              if (occupied.get(next)?.id !== "The Fool") return false;
+              return neighborsOf(next).filter((neighbor) => occupied.has(neighbor)).length >= 2;
+            });
+            if (foolOverflow) continue;
+            const room = neighborsOf(cell).filter((next) => !occupied.has(next)).length;
+            options.push({ card, cell, adjacent: adjacentCells.length, room });
+          }
+        }
+        if (!options.length) return null;
+
+        // Prefer placements with one legal contact, preserving room for later
+        // cards. Backtracking explores alternatives when a branch gets stuck.
+        options.sort((a, b) => a.adjacent - b.adjacent || b.room - a.room || b.card.points - a.card.points);
+        const seen = new Set<string>();
+        for (const option of options) {
+          const key = option.card.id + "@" + option.cell;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          occupied.set(option.cell, option.card);
+          const result = search(left.filter((card) => card.id !== option.card.id));
+          if (result) return result;
+          occupied.delete(option.cell);
+          if (explored > searchLimit) return null;
+        }
+        return null;
+      };
+
+      const result = search(remaining);
+      if (result) return Array.from(result.entries()).map(([cell, card]) => ({ card, cell }));
+      if (explored > searchLimit) return null;
+    }
+  }
+  return null;
+}
+
 function mergeAIStrings(target: TarotCardData[], source: TarotCardData[]): TarotCardData[] | null {
   if (!target.length || !source.length || target.length + source.length > 35) return null;
   const orientations = (cards: TarotCardData[]) => [cards, [...cards].reverse()];
@@ -1219,7 +1305,7 @@ export default function TarotGamePage() {
       // invitation from another team (including the human player). Only skip
       // asking when the proposing team is already mathematically safe.
       return !actorDecision.alreadySafe &&
-        actorGroupStrings.some((cards) => !!attachAIStringToField(targetField, cards));
+        actorGroupStrings.some((cards) => !!fitAllianceField(targetField, cards));
     }).sort((a, b) => {
       const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
         actorGroup,
@@ -1288,7 +1374,7 @@ export default function TarotGamePage() {
     const accepts = !!targetPlayer && targetApproved && actorApproved;
     if (accepts) {
       const mergedField = targetPlayer
-        ? actorGroupStrings.map((cards) => attachAIStringToField(visibleAIField(targetPlayer), cards)).find((field) => !!field) ?? null
+        ? actorGroupStrings.map((cards) => fitAllianceField(visibleAIField(targetPlayer), cards)).find((field) => !!field) ?? null
         : null;
       const mergedCards = mergedField?.map((item) => item.card) ?? null;
       if (!targetPlayer || !mergedField || !mergedCards) {
@@ -1308,12 +1394,12 @@ export default function TarotGamePage() {
       // Judgement can override the target team's rejection, but it cannot
       // override the requesting team's own majority decision.
       const forcedMerge = hasJudgement && actorApproved && !targetApproved && targetPlayer
-        ? actorGroupStrings.map((cards) => mergeAIStrings(targetPlayer.cards, cards)).find((merged) => !!merged) ?? null
+        ? actorGroupStrings.map((cards) => fitAllianceField(visibleAIField(targetPlayer), cards)).find((merged) => !!merged) ?? null
         : null;
       if (forcedMerge && targetPlayer) {
         setAiPlayers((players) => players.map((player) =>
           player.id === targetPlayer.id
-            ? { ...player, cards: forcedMerge, field: layoutAIString(forcedMerge), points: forcedMerge.reduce((sum, card) => sum + card.points, 0) }
+            ? { ...player, cards: forcedMerge.map((item) => item.card), field: forcedMerge, points: forcedMerge.reduce((sum, item) => sum + item.card.points, 0) }
             : player.id === (actorGroupHostPlayer?.id ?? actor.id)
               ? { ...player, cards: [], field: [], points: 0, hand: player.hand.filter((card) => card.id !== "Judgement") }
               : player
@@ -1359,7 +1445,7 @@ export default function TarotGamePage() {
       } else if (!targetApproved) {
         const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
         const targetPlayer = aiPlayers.find((player) => targetTeam.includes(player.name));
-        const forcedMerge = hasJudgement && targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
+        const forcedMerge = hasJudgement && targetPlayer ? fitAllianceField(visibleAIField(targetPlayer), actor.cards) : null;
         if (forcedMerge && targetPlayer) {
           setAiPlayers((players) => players.map((player) =>
             player.id === targetPlayer.id
@@ -1376,10 +1462,10 @@ export default function TarotGamePage() {
         }
       } else {
         const targetPlayer = aiPlayers.find((player) => targetTeam.includes(player.name));
-        const mergedCards = targetPlayer ? mergeAIStrings(targetPlayer.cards, actor.cards) : null;
-        if (targetPlayer && mergedCards) {
+        const mergedField = targetPlayer ? fitAllianceField(visibleAIField(targetPlayer), actor.cards) : null;
+        if (targetPlayer && mergedField) {
           setAiPlayers((players) => players.map((player) => player.id === targetPlayer.id
-            ? { ...player, cards: mergedCards, field: layoutAIString(mergedCards), points: mergedCards.reduce((sum, card) => sum + card.points, 0) }
+            ? { ...player, cards: mergedField.map((item) => item.card), field: mergedField, points: mergedField.reduce((sum, item) => sum + item.card.points, 0) }
             : player.id === actor.id ? { ...player, cards: [], field: [], points: 0 } : player));
           mergeAlliance(actor.name, targetPlayer.name);
           announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and the target team voted " + targetYes + "/" + targetTeam.length + ".");
