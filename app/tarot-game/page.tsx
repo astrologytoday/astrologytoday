@@ -1314,7 +1314,8 @@ export default function TarotGamePage() {
       );
       return Array.from(new Map(cards.map((card) => [card.id, card])).values());
     };
-    const scoreOf = (group: string[]) => bestAlliancePotential(cardsOf(group)).score;
+    const seedFieldsOf = (group: string[]) => group.flatMap((name) => fields[name] ?? []);
+    const scoreOf = (group: string[]) => bestAlliancePotential(cardsOf(group), seedFieldsOf(group)).score;
     const prizeScoreOf = (name: string) => (prizePiles[name] ?? []).reduce((sum, card) => sum + card.points, 0);
     const groupFor = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
     const uniqueGroups = new Map<string, string[]>();
@@ -1336,9 +1337,12 @@ export default function TarotGamePage() {
     const acceptingCards = cardsOf(acceptingGroup);
     const joiningCards = cardsOf(joiningGroup);
     const rivalCards = rivalGroups.map(cardsOf);
-    const acceptingScore = bestAlliancePotential(acceptingCards).score;
-    const joiningScore = bestAlliancePotential(joiningCards).score;
-    const combinedScore = bestAlliancePotential([...acceptingCards, ...joiningCards]).score;
+    const acceptingScore = bestAlliancePotential(acceptingCards, seedFieldsOf(acceptingGroup)).score;
+    const joiningScore = bestAlliancePotential(joiningCards, seedFieldsOf(joiningGroup)).score;
+    const combinedScore = bestAlliancePotential(
+      [...acceptingCards, ...joiningCards],
+      [...seedFieldsOf(acceptingGroup), ...seedFieldsOf(joiningGroup)],
+    ).score;
 
     const acceptingPrizeScore = groupPrizeScore(acceptingGroup);
     const joiningPrizeScore = groupPrizeScore(joiningGroup);
@@ -1359,10 +1363,10 @@ export default function TarotGamePage() {
     for (let i = 0; i < outsideGroups.length; i++) {
       for (let j = i + 1; j < outsideGroups.length; j++) {
         if (remainingAskingCapacity(outsideGroups[i]) + remainingAskingCapacity(outsideGroups[j]) === 0) continue;
-        const pairScore = bestAlliancePotential([
-          ...cardsOf(outsideGroups[i]),
-          ...cardsOf(outsideGroups[j]),
-        ]).score;
+        const pairScore = bestAlliancePotential(
+          [...cardsOf(outsideGroups[i]), ...cardsOf(outsideGroups[j])],
+          [...seedFieldsOf(outsideGroups[i]), ...seedFieldsOf(outsideGroups[j])],
+        ).score;
         strongestOutsideThreat = Math.max(strongestOutsideThreat, pairScore);
       }
     }
@@ -1372,11 +1376,10 @@ export default function TarotGamePage() {
       for (let i = 0; i < outsideGroups.length; i++) {
         for (let j = i + 1; j < outsideGroups.length; j++) {
           for (let k = j + 1; k < outsideGroups.length; k++) {
-            const trioScore = bestAlliancePotential([
-              ...cardsOf(outsideGroups[i]),
-              ...cardsOf(outsideGroups[j]),
-              ...cardsOf(outsideGroups[k]),
-            ]).score;
+            const trioScore = bestAlliancePotential(
+              [...cardsOf(outsideGroups[i]), ...cardsOf(outsideGroups[j]), ...cardsOf(outsideGroups[k])],
+              [...seedFieldsOf(outsideGroups[i]), ...seedFieldsOf(outsideGroups[j]), ...seedFieldsOf(outsideGroups[k])],
+            ).score;
             strongestOutsideThreat = Math.max(strongestOutsideThreat, trioScore);
           }
         }
@@ -1397,19 +1400,20 @@ export default function TarotGamePage() {
       for (const group of futureGroups) {
         // A team whose own asking turn has passed can still be invited by a
         // different team with a remaining turn. Only the inviter needs a turn.
-        const projected = bestAlliancePotential([...acceptingCards, ...joiningCards, ...cardsOf(group)]).score;
+        const projected = bestAlliancePotential(
+          [...acceptingCards, ...joiningCards, ...cardsOf(group)],
+          [...seedFieldsOf(acceptingGroup), ...seedFieldsOf(joiningGroup), ...seedFieldsOf(group)],
+        ).score;
         futureOpportunityScore = Math.max(futureOpportunityScore, projected);
       }
     }
     if (futureExpansionCapacity >= 2) {
       for (let i = 0; i < futureGroups.length; i++) {
         for (let j = i + 1; j < futureGroups.length; j++) {
-          const projected = bestAlliancePotential([
-            ...acceptingCards,
-            ...joiningCards,
-            ...cardsOf(futureGroups[i]),
-            ...cardsOf(futureGroups[j]),
-          ]).score;
+          const projected = bestAlliancePotential(
+            [...acceptingCards, ...joiningCards, ...cardsOf(futureGroups[i]), ...cardsOf(futureGroups[j])],
+            [...seedFieldsOf(acceptingGroup), ...seedFieldsOf(joiningGroup), ...seedFieldsOf(futureGroups[i]), ...seedFieldsOf(futureGroups[j])],
+          ).score;
           futureOpportunityScore = Math.max(futureOpportunityScore, projected);
         }
       }
@@ -1418,13 +1422,10 @@ export default function TarotGamePage() {
       for (let i = 0; i < futureGroups.length; i++) {
         for (let j = i + 1; j < futureGroups.length; j++) {
           for (let k = j + 1; k < futureGroups.length; k++) {
-            const projected = bestAlliancePotential([
-              ...acceptingCards,
-              ...joiningCards,
-              ...cardsOf(futureGroups[i]),
-              ...cardsOf(futureGroups[j]),
-              ...cardsOf(futureGroups[k]),
-            ]).score;
+            const projected = bestAlliancePotential(
+              [...acceptingCards, ...joiningCards, ...cardsOf(futureGroups[i]), ...cardsOf(futureGroups[j]), ...cardsOf(futureGroups[k])],
+              [...seedFieldsOf(acceptingGroup), ...seedFieldsOf(joiningGroup), ...seedFieldsOf(futureGroups[i]), ...seedFieldsOf(futureGroups[j]), ...seedFieldsOf(futureGroups[k])],
+            ).score;
             futureOpportunityScore = Math.max(futureOpportunityScore, projected);
           }
         }
