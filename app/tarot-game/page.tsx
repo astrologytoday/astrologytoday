@@ -1241,7 +1241,9 @@ export default function TarotGamePage() {
     const actorApproved = actorVote.yesVotes >= actorVote.requiredVotes;
     const accepts = !!targetPlayer && targetApproved && actorApproved;
     if (accepts) {
-      const mergedField = targetPlayer ? attachAIStringToField(visibleAIField(targetPlayer), actorGroupCards) : null;
+      const mergedField = targetPlayer
+        ? actorGroupStrings.map((cards) => attachAIStringToField(visibleAIField(targetPlayer), cards)).find((field) => !!field) ?? null
+        : null;
       const mergedCards = mergedField?.map((item) => item.card) ?? null;
       if (!targetPlayer || !mergedField || !mergedCards) {
         announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join, but the strings could not be legally attached on the board. The invitation was declined.");
