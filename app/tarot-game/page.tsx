@@ -782,7 +782,7 @@ export default function TarotGamePage() {
     )) as Record<string, PlacedCard[]>;
     const destination = withoutSelected[owner] ?? [];
     if (destination.some((entry) => entry.cell === cell)) return;
-    const candidate = [...destination, { card: source.card, cell };
+    const candidate = [...destination, { card: source.card, cell }];
     setJoiningBoards({ ...withoutSelected, [owner]: candidate });
     setJoiningCardId(null);
     setJoiningSelectedOwner(null);
@@ -1527,8 +1527,6 @@ export default function TarotGamePage() {
     const targetHost = hostFor(targetTeam);
     const targetPlayer = aiPlayers.find((player) => player.name === targetHost?.name);
     if (!targetPlayer) return;
-    const sourceComponents = sourceHost ? fields[sourceHost.name] ?? [] : [];
-    const sourceCards = bestString(sourceComponents).map((item) => item.card);
     const requestEvaluation = requestTeam.length > 1
       ? evaluateAllianceInvitation(requestTeam, targetTeam, fields, allNames)
       : null;
