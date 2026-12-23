@@ -1,6 +1,6 @@
 "use client";
 
-import { type DragEvent, useEffect, useMemo, useState } from "react";
+import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import "./tarot-game.css";
 
 type CardKind = "PC" | "SC" | "EC" | "WC";
@@ -810,6 +810,84 @@ function connectedComponents(items: PlacedCard[]): PlacedCard[][] {
 }
 
 export default function TarotGamePage() {
+  const [masterVolume, setMasterVolume] = useState(0.38);
+  const [soundMuted, setSoundMuted] = useState(false);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const masterGainRef = useRef<GainNode | null>(null);
+  const ambientNodesRef = useRef<OscillatorNode[]>([]);
+
+  function getAudioContext() {
+    if (typeof window === "undefined") return null;
+    if (!audioContextRef.current) {
+      const AudioContextClass = window.AudioContext;
+      if (!AudioContextClass) return null;
+      const context = new AudioContextClass();
+      const master = context.createGain();
+      master.gain.value = soundMuted ? 0 : masterVolume;
+      master.connect(context.destination);
+      audioContextRef.current = context;
+      masterGainRef.current = master;
+    }
+    if (audioContextRef.current.state === "suspended") void audioContextRef.current.resume();
+    return audioContextRef.current;
+  }
+
+  function playGameSound(kind: "card" | "place" | "button" | "flourish") {
+    const context = getAudioContext();
+    const master = masterGainRef.current;
+    if (!context || !master || soundMuted || masterVolume <= 0) return;
+    const now = context.currentTime;
+    const notes = kind === "card" ? [587.33, 880] : kind === "place" ? [196, 392] : kind === "flourish" ? [392, 493.88, 587.33, 783.99] : [440, 659.25];
+    notes.forEach((frequency, index) => {
+      const oscillator = context.createOscillator();
+      const envelope = context.createGain();
+      oscillator.type = kind === "place" ? "triangle" : "sine";
+      oscillator.frequency.setValueAtTime(frequency, now);
+      const start = now + (kind === "flourish" ? index * 0.105 : index * 0.025);
+      const duration = kind === "place" ? 0.16 : kind === "flourish" ? 0.48 : 0.22;
+      const peak = kind === "place" ? 0.12 : kind === "flourish" ? 0.095 : 0.07;
+      envelope.gain.setValueAtTime(0.0001, start);
+      envelope.gain.exponentialRampToValueAtTime(peak, start + 0.018);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      oscillator.connect(envelope);
+      envelope.connect(master);
+      oscillator.start(start);
+      oscillator.stop(start + duration + 0.02);
+    });
+  }
+
+  function startAmbientSound() {
+    const context = getAudioContext();
+    const master = masterGainRef.current;
+    if (!context || !master || ambientNodesRef.current.length) return;
+    [110, 164.81, 220].forEach((frequency, index) => {
+      const oscillator = context.createOscillator();
+      const layer = context.createGain();
+      oscillator.type = index === 1 ? "sine" : "triangle";
+      oscillator.frequency.value = frequency;
+      layer.gain.value = index === 0 ? 0.035 : 0.018;
+      oscillator.connect(layer);
+      layer.connect(master);
+      oscillator.start();
+      ambientNodesRef.current.push(oscillator);
+    });
+  }
+
+  function stopAmbientSound() {
+    ambientNodesRef.current.forEach((oscillator) => {
+      try { oscillator.stop(); } catch { /* already stopped */ }
+    });
+    ambientNodesRef.current = [];
+  }
+
+  useEffect(() => {
+    if (masterGainRef.current) masterGainRef.current.gain.setTargetAtTime(soundMuted ? 0 : masterVolume, audioContextRef.current?.currentTime ?? 0, 0.04);
+  }, [masterVolume, soundMuted]);
+
+  useEffect(() => () => {
+    stopAmbientSound();
+    void audioContextRef.current?.close();
+  }, []);
   const [playerCount, setPlayerCount] = useState(4);
   const [deckCount, setDeckCount] = useState(1);
   const [started, setStarted] = useState(false);
@@ -1000,6 +1078,8 @@ export default function TarotGamePage() {
     setSeconds(120);
     setLocked(false);
     setStarted(true);
+    startAmbientSound();
+    playGameSound("flourish");
     setRound(nextRound);
     announce("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
   }
@@ -1025,6 +1105,7 @@ export default function TarotGamePage() {
       announce("Every touching edge must form a valid connection. Choose a different space.");
       return;
     }
+    playGameSound("place");
     setPlaced((items) => [...items, { card: selectedCard, cell }]);
     setHand((items) => items.filter((card) => card.id !== selectedCard.id));
     setSelected(null);
@@ -2113,11 +2194,11 @@ export default function TarotGamePage() {
   const opponentNames = ["North Star", "Moon Garden", "The Seeker", "Sun Keeper", "Wild Rose", "The Oracle", "Stargazer"];
 
   return (
-    <main className="tarot-game-shell">
+    <main className="tarot-game-shell" onClick={(event) => { const target = event.target; if (!(target instanceof HTMLElement)) return; if (target.closest(".tarot-card")) playGameSound("card"); else if (target.closest("button")) playGameSound("button"); }}>
       {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
       <header className="tarot-topbar">
         <a className="tarot-brand" href="/">ASTROLOGY TODAY <span>✦</span></a>
-        <div className="tarot-topbar-right"><span className="prototype-pill">PLAYABLE PROTOTYPE</span><span className="tarot-round-label">ROUND {round}</span></div>
+        <div className="tarot-topbar-right"><span className="prototype-pill">PLAYABLE PROTOTYPE</span><span className="tarot-round-label">ROUND {round}</span><div className="tarot-audio-controls" aria-label="Audio controls"><button type="button" className="audio-mute-button" onClick={() => { setSoundMuted((muted) => !muted); if (soundMuted) getAudioContext(); }} aria-label={soundMuted ? "Unmute game audio" : "Mute game audio"} title={soundMuted ? "Unmute audio" : "Mute audio"}>{soundMuted ? "♪̸" : "♫"}</button><label htmlFor="tarot-volume">VOL</label><input id="tarot-volume" aria-label="Master volume" type="range" min="0" max="1" step="0.01" value={masterVolume} onChange={(event) => { setMasterVolume(Number(event.target.value)); if (!soundMuted) getAudioContext(); }} /></div></div>
       </header>
 
       <section className="tarot-intro">
