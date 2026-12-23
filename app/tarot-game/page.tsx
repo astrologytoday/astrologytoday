@@ -1262,7 +1262,7 @@ export default function TarotGamePage() {
       // Judgement can override the target team's rejection, but it cannot
       // override the requesting team's own majority decision.
       const forcedMerge = hasJudgement && actorApproved && !targetApproved && targetPlayer
-        ? mergeAIStrings(targetPlayer.cards, actorGroupCards)
+        ? actorGroupStrings.map((cards) => mergeAIStrings(targetPlayer.cards, cards)).find((merged) => !!merged) ?? null
         : null;
       if (forcedMerge && targetPlayer) {
         setAiPlayers((players) => players.map((player) =>
