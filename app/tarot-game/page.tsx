@@ -817,7 +817,7 @@ export default function TarotGamePage() {
   const [deck, setDeck] = useState<TarotCardData[]>([]);
   const [placed, setPlaced] = useState<PlacedCard[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [seconds, setSeconds] = useState(90);
+  const [seconds, setSeconds] = useState(120);
   const [locked, setLocked] = useState(false);
   const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
   const [activityLog, setActivityLog] = useState<string[]>([]);
@@ -996,7 +996,7 @@ export default function TarotGamePage() {
     setPrizePileViewer(null);
     setPlaced([]);
     setSelected(null);
-    setSeconds(90);
+    setSeconds(120);
     setLocked(false);
     setStarted(true);
     setRound(nextRound);
@@ -2154,7 +2154,7 @@ export default function TarotGamePage() {
           <div className="tarot-panel tarot-rules-panel">
             <div className="panel-kicker">ROUND TIMER</div>
             <div className={"timer-readout" + (seconds <= 10 ? " timer-warning" : "")}>{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</div>
-            <div className="timer-track"><span style={{ width: (seconds / 90) * 100 + "%" }} /></div>
+            <div className="timer-track"><span style={{ width: (seconds / 120) * 100 + "%" }} /></div>
             <p>{phase === "gameover" ? "Game complete" : locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
             {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
