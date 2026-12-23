@@ -130,8 +130,33 @@ function majorSignAllowsConnection(major: TarotCardData, other: TarotCardData): 
 function canConnect(a: TarotCardData, b: TarotCardData): boolean {
   if (a.id === "The Fool" || b.id === "The Fool") return true;
   if (a.kind === "WC" || b.kind === "WC") return false;
-  if (a.kind === "EC" && b.kind === "SC") return a.element === b.element;
-  if (b.kind === "EC" && a.kind === "SC") return a.element === b.element;
+  const restrictedMajorElements: Record<string, string> = {
+    "The Emperor": "Fire",
+    "The Hierophant": "Earth",
+    "The Lovers": "Air",
+    "The Chariot": "Water",
+    "Strength": "Fire",
+    "The Hermit": "Earth",
+    "Justice": "Air",
+    "Death": "Water",
+    "Temperance": "Fire",
+    "The Devil": "Earth",
+    "The Star": "Air",
+    "The Moon": "Water",
+  };
+  const isRestrictedAceOrPage = (major: TarotCardData, elementCard: TarotCardData) =>
+    major.major === true &&
+    elementCard.kind === "EC" &&
+    /^(Ace|Page) of /.test(elementCard.name) &&
+    restrictedMajorElements[major.name] === elementCard.element;
+  if (a.kind === "EC" && b.kind === "SC") {
+    if (isRestrictedAceOrPage(b, a)) return false;
+    return a.element === b.element;
+  }
+  if (b.kind === "EC" && a.kind === "SC") {
+    if (isRestrictedAceOrPage(a, b)) return false;
+    return a.element === b.element;
+  }
   if (a.kind === "PC" && b.kind === "SC") return b.planet === a.planet || signRuler(b.sign) === a.planet;
   if (b.kind === "PC" && a.kind === "SC") return a.planet === b.planet || signRuler(a.sign) === b.planet;
   if (a.kind === "SC" && b.kind === "SC") {
@@ -163,7 +188,7 @@ function CardFace({ card, small = false, onClick, selected = false }: { card: Ta
   );
 }
 
-type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number };
+type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number; originalOwner?: string };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number; field?: PlacedCard[] };
 type GamePhase = "building" | "asking" | "ai-asking" | "ai-invite" | "joining" | "judgement" | "hanged" | "exclude" | "ask-rejected" | "ask-feedback" | "results" | "gameover";
 
@@ -508,6 +533,7 @@ export default function TarotGamePage() {
   const [joiningCardId, setJoiningCardId] = useState<string | null>(null);
   const [joiningPlaced, setJoiningPlaced] = useState<PlacedCard[]>([]);
   const [joiningSourceIds, setJoiningSourceIds] = useState<string[]>([]);
+  const [joiningSourceOwners, setJoiningSourceOwners] = useState<Record<string, string>>({});
   const [askingQueue, setAskingQueue] = useState<string[]>([]);
   const [askingCursor, setAskingCursor] = useState(0);
   const [resolveAskingAfterJoin, setResolveAskingAfterJoin] = useState(false);
@@ -648,6 +674,7 @@ export default function TarotGamePage() {
     setJoiningCardId(null);
     setJoiningPlaced([]);
     setJoiningSourceIds([]);
+    setJoiningSourceOwners({});
     setAskingQueue([]);
     setAskingCursor(0);
     setUserAskedThisTurn(false);
@@ -703,7 +730,12 @@ export default function TarotGamePage() {
   function beginJoining(playerId: string) {
     const target = aiPlayers.find((player) => player.id === playerId);
     if (!target) return;
-    const source = placed;
+    const currentTeam = alliances.find((group) => group.includes("You")) ?? ["You"];
+    const sourceFields: Record<string, PlacedCard[]> = { You: placed };
+    aiPlayers.forEach((member) => {
+      if (currentTeam.includes(member.name)) sourceFields[member.name] = visibleAIField(member);
+    });
+    const source = Object.values(sourceFields).flat();
     const targetField = visibleAIField(target);
     const hasLegalPlacement = canAnyCardAttachToField(source, targetField);
     if (!hasLegalPlacement) {
@@ -713,32 +745,40 @@ export default function TarotGamePage() {
       setJoiningCardId(null);
       setJoiningPlaced([]);
       setJoiningSourceIds([]);
+      setJoiningSourceOwners({});
       return;
     }
     setJoiningTarget(playerId);
     setJoiningCardId(null);
     setJoiningPlaced([]);
     setJoiningSourceIds(source.map((entry) => entry.card.id));
+    setJoiningSourceOwners(Object.fromEntries(Object.entries(sourceFields).flatMap(([owner, items]) => items.map((entry) => [entry.card.id, owner]))));
     setPhase("joining");
     announce(target.name + " accepts. Select a card from your field, then place any card that legally connects beside their grid. You may join with one card or continue adding others.");
   }
-  function selectCardForJoin(cell: number) {
+  function selectCardForJoin(cell: number, owner = "You") {
     if (phase !== "joining") return;
-    const item = placed.find((entry) => entry.cell === cell);
+    const sourceItems = owner === "You"
+      ? placed
+      : visibleAIField(aiPlayers.find((player) => player.name === owner) ?? { id: "", name: owner, hand: [], cards: [], points: 0 });
+    const item = sourceItems.find((entry) => entry.cell === cell);
     if (!item) return;
-    if (!joiningSourceIds.includes(item.card.id)) {
-      announce("You can offer any card on your field that has a legal connection.");
+    if (!joiningSourceIds.includes(item.card.id) || joiningSourceOwners[item.card.id] !== owner) {
+      announce("You can only move cards from a field belonging to your current team.");
       return;
     }
     setJoiningCardId((current) => current === item.card.id ? null : item.card.id);
-    announce(item.card.id === joiningCardId ? "Card deselected." : item.card.name + " selected. Choose an empty space beside a compatible card on the accepting player's grid.");
+    announce(item.card.id === joiningCardId ? "Card deselected." : item.card.name + " selected from " + owner + "'s field. Choose an empty space beside a compatible card on the accepting player's grid.");
   }
 
   function placeJoinAt(cell: number) {
     if (phase !== "joining" || !joiningTarget || !joiningCardId) return;
     const target = aiPlayers.find((player) => player.id === joiningTarget);
-    const item = placed.find((entry) => entry.card.id === joiningCardId);
-    if (!target || !item) return;
+    const sourceOwner = joiningSourceOwners[joiningCardId];
+    const sourcePlayer = sourceOwner && sourceOwner !== "You" ? aiPlayers.find((player) => player.name === sourceOwner) : null;
+    const sourceField = sourceOwner === "You" ? placed : sourcePlayer ? visibleAIField(sourcePlayer) : [];
+    const item = sourceField.find((entry) => entry.card.id === joiningCardId);
+    if (!target || !item || !sourceOwner) return;
     const occupied = new Map<number, TarotCardData>();
     (visibleAIField(target)).forEach(({ card, cell }) => occupied.set(cell, card));
     joiningPlaced.forEach((entry) => occupied.set(entry.cell, entry.card));
@@ -754,8 +794,14 @@ export default function TarotGamePage() {
       announce("That placement creates an invalid edge connection. Choose another space.");
       return;
     }
-    setJoiningPlaced((items) => [...items, { card: item.card, cell, originalCell: item.cell }]);
-    setPlaced((items) => items.filter((entry) => entry.card.id !== item.card.id));
+    setJoiningPlaced((items) => [...items, { card: item.card, cell, originalCell: item.cell, originalOwner: sourceOwner }]);
+    if (sourceOwner === "You") {
+      setPlaced((items) => items.filter((entry) => entry.card.id !== item.card.id));
+    } else {
+      setAiPlayers((players) => players.map((player) => player.name === sourceOwner
+        ? { ...player, cards: player.cards.filter((card) => card.id !== item.card.id), field: visibleAIField(player).filter((entry) => entry.card.id !== item.card.id) }
+        : player));
+    }
     setJoiningCardId(null);
     announce("Card joined successfully. You can add another card or finish joining.");
   }
@@ -766,7 +812,15 @@ export default function TarotGamePage() {
     if (!item) return;
     const restoreCell = item.originalCell;
     setJoiningPlaced((items) => items.filter((entry) => entry.cell !== cell));
-    if (restoreCell !== undefined) setPlaced((items) => [...items, { card: item.card, cell: restoreCell }]);
+    if (restoreCell !== undefined) {
+      if (!item.originalOwner || item.originalOwner === "You") {
+        setPlaced((items) => [...items, { card: item.card, cell: restoreCell }]);
+      } else {
+        setAiPlayers((players) => players.map((player) => player.name === item.originalOwner
+          ? { ...player, cards: [...player.cards, item.card], field: [...visibleAIField(player), { card: item.card, cell: restoreCell }] }
+          : player));
+      }
+    }
     announce(item.card.name + " returned to your grid at its original position.");
   }
 
@@ -801,6 +855,7 @@ export default function TarotGamePage() {
     setJoiningCardId(null);
     setJoiningPlaced([]);
     setJoiningSourceIds([]);
+    setJoiningSourceOwners({});
     // If this was the final asking seat, let React commit the new alliance and
     // destination field before calculating the winning team and prize recipients.
     if (askingCursor + 1 >= askingQueue.length) {
@@ -1668,7 +1723,7 @@ export default function TarotGamePage() {
                 <div className="placement-grid">
                   {Array.from({ length: 35 }, (_, cell) => {
                     const card = placedByCell.get(cell);
-                    return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (selectedCard && !card && !locked ? " can-place" : "")} onClick={() => card ? (phase === "joining" ? selectCardForJoin(cell) : removePlaced(cell)) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? (phase === "joining" ? "Select " + card.name + " to join" : "Remove " + card.name) : "Place selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") card ? (phase === "joining" ? selectCardForJoin(cell) : removePlaced(cell)) : placeAt(cell); }}>
+                    return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (selectedCard && !card && !locked ? " can-place" : "")} onClick={() => card ? (phase === "joining" ? selectCardForJoin(cell, "You") : removePlaced(cell)) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? (phase === "joining" ? "Select " + card.name + " to join" : "Remove " + card.name) : "Place selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") card ? (phase === "joining" ? selectCardForJoin(cell, "You") : removePlaced(cell)) : placeAt(cell); }}>
                       {card && <CardFace card={card} small selected={joiningCardId === card.id} />}
                       {!card && selectedCard && !locked && <span className="cell-plus">+</span>}
                     </div>;
@@ -1679,6 +1734,7 @@ export default function TarotGamePage() {
               </div>
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
+                const isJoinSource = phase === "joining" && joiningSourceOwners && Object.values(joiningSourceOwners).includes(player.name);
                 const aiField = visibleAIField(player);
                 const aiBoard = new Map<number, TarotCardData>();
                 aiField.forEach(({ card, cell }) => aiBoard.set(cell, card));
@@ -1689,7 +1745,7 @@ export default function TarotGamePage() {
                     <div className="placement-grid ai-placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
                         const card = aiBoard.get(cell);
-                        return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (isJoinTarget && !card && phase === "joining" ? " can-place" : "")} onClick={() => { if (isJoinTarget && !card) placeJoinAt(cell); else if (isJoinTarget && card && joiningPlaced.some((item) => item.cell === cell)) undoJoinedCard(cell); }} role="button" tabIndex={0} aria-label={card ? card.name : "Join card here"} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && isJoinTarget && !card) placeJoinAt(cell); else if ((event.key === "Enter" || event.key === " ") && isJoinTarget && card && joiningPlaced.some((item) => item.cell === cell)) undoJoinedCard(cell); }}>
+                        return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + ((isJoinTarget && !card && phase === "joining") ? " can-place" : "")} onClick={() => { if (isJoinTarget && !card) placeJoinAt(cell); else if (isJoinTarget && card && joiningPlaced.some((item) => item.cell === cell)) undoJoinedCard(cell); else if (isJoinSource && card && !isJoinTarget) selectCardForJoin(cell, player.name); }} role="button" tabIndex={0} aria-label={card ? (isJoinSource && !isJoinTarget ? "Select " + card.name + " from " + player.name + "'s team field" : card.name) : "Join card here"} onKeyDown={(event) => { if ((event.key === "Enter" || event.key === " ") && isJoinTarget && !card) placeJoinAt(cell); else if ((event.key === "Enter" || event.key === " ") && isJoinTarget && card && joiningPlaced.some((item) => item.cell === cell)) undoJoinedCard(cell); else if ((event.key === "Enter" || event.key === " ") && isJoinSource && card && !isJoinTarget) selectCardForJoin(cell, player.name); }}>
                           {card && <CardFace card={card} small />}
                           {!card && isJoinTarget && phase === "joining" && joiningCardId && <span className="cell-plus">+</span>}
                         </div>;
@@ -1701,7 +1757,7 @@ export default function TarotGamePage() {
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Ask to join"}</button>}
                       {phase === "ai-asking" && askingQueue[askingCursor] === player.id && <small>Taking asking turn…</small>}
                       {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining}>Finish joining</button>}
-                      {phase === "joining" && !isJoinTarget && <small>Waiting while you join {aiPlayers.find((p) => p.id === joiningTarget)?.name}'s grid</small>}
+                      {phase === "joining" && !isJoinTarget && <small>{isJoinSource ? "Select any card here to move it to the accepting team's grid." : "Waiting while you join " + (aiPlayers.find((p) => p.id === joiningTarget)?.name ?? "the accepting player's") + " grid"}</small>}
                       {phase === "results" && <small>Prize cards this round: {roundPrizeCards[player.name]?.length ?? 0} · Pile total: {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</small>}
                       {phase !== "asking" && phase !== "ai-asking" && phase !== "ai-invite" && phase !== "joining" && phase !== "results" && <small>{teamNames.includes(player.name) ? "Joined your team" : "Waiting for a challenge"}</small>}
                     </div>
