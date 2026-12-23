@@ -63,7 +63,7 @@ const sisterSigns: Record<string, string> = {
   Sagittarius: "Gemini", Capricorn: "Cancer", Aquarius: "Leo", Pisces: "Virgo",
 };
 
-function buildDeck(): TarotCardData[] {
+function buildSingleDeck(): TarotCardData[] {
   const cards: TarotCardData[] = [];
   planetCards.forEach(([name, planet, glyph]) => cards.push({ id: name, name, kind: "PC", points: 8, planet, glyph }));
   majors.forEach(([name, sign]) => cards.push({ id: name, name, kind: "SC", points: 8, sign, planet: signRuler(sign), element: signElement(sign), modality: signModality(sign), major: true, glyph: signGlyph(sign) }));
@@ -88,12 +88,19 @@ function buildDeck(): TarotCardData[] {
   return cards;
 }
 
-const FULL_DECK = buildDeck();
+function buildDeck(deckCount = 1): TarotCardData[] {
+  return Array.from({ length: deckCount }, (_, deckIndex) =>
+    buildSingleDeck().map((card) => ({
+      ...card,
+      id: deckIndex === 0 ? card.id : `${card.id} [Deck ${deckIndex + 1}]`,
+    }))
+  ).flat();
+}
 
 function hasPlayableCards(cards: TarotCardData[]): boolean {
   // The Fool can still be played. Judgement and The Hanged Man are special-effect cards,
   // so neither one keeps an exhausted-deck game alive.
-  return cards.some((card) => card.id !== "The Hanged Man" && card.id !== "Judgement");
+  return cards.some((card) => card.name !== "The Hanged Man" && card.name !== "Judgement");
 }
 
 function shuffle<T,>(items: T[]): T[] {
@@ -128,7 +135,7 @@ function majorSignAllowsConnection(major: TarotCardData, other: TarotCardData): 
 }
 
 function canConnect(a: TarotCardData, b: TarotCardData): boolean {
-  if (a.id === "The Fool" || b.id === "The Fool") return true;
+  if (a.name === "The Fool" || b.name === "The Fool") return true;
   if (a.kind === "WC" || b.kind === "WC") return false;
   const restrictedMajorElements: Record<string, string> = {
     "The Emperor": "Fire",
@@ -219,7 +226,7 @@ function buildAIString(hand: TarotCardData[]): TarotCardData[] {
 
     const last = path[path.length - 1];
     const nextCards = remaining
-      .filter((card) => (canConnect(last, card) && !path.some((item) => item.id === "The Fool") && card.id !== "The Fool") || (card.id === "The Fool" && path.length === 1 && last.id !== "The Fool" && canConnect(last, card)) || (last.id === "The Fool" && path.length === 1 && canConnect(last, card)))
+      .filter((card) => (canConnect(last, card) && !path.some((item) => item.name === "The Fool") && card.id !== "The Fool") || (card.name === "The Fool" && path.length === 1 && last.name !== "The Fool" && canConnect(last, card)) || (last.name === "The Fool" && path.length === 1 && canConnect(last, card)))
       .sort((a, b) => b.points - a.points);
 
     for (const next of nextCards) {
@@ -321,7 +328,7 @@ function bestAlliancePotential(
     const seedIsLegal = seedState.field.every((item) => {
       const adjacent = neighboursOf(item.cell).map((cell) => occupied.get(cell)).filter((card): card is TarotCardData => !!card);
       return adjacent.every((card) => canConnect(item.card, card)) &&
-        (item.card.id !== "The Fool" || adjacent.length <= 2);
+        (item.card.name !== "The Fool" || adjacent.length <= 2);
     });
     if (!seedIsLegal) continue;
     if (seedState.score > best.score ||
@@ -361,8 +368,8 @@ function bestAlliancePotential(
           if (!adjacent.length || adjacent.length > 4 || adjacent.some((neighbor) => !canConnect(card, neighbor))) continue;
           if (card.id === "The Fool" && adjacent.length > 2) continue;
           const foolAlreadyFull = adjacent.some((neighbor) => {
-            if (neighbor.id !== "The Fool") return false;
-            const foolItem = state.field.find((item) => item.card.id === "The Fool");
+            if (neighbor.name !== "The Fool") return false;
+            const foolItem = state.field.find((item) => item.card.name === "The Fool");
             return !!foolItem && neighboursOf(foolItem.cell)
               .filter((neighborCell) => occupied.has(neighborCell)).length >= 2;
           });
@@ -419,7 +426,7 @@ function arrangeAllianceFields(
   );
   const scoreOf = (field: PlacedCard[]) => field.reduce((sum, item) => sum + item.card.points, 0);
   const baseline = seedEntries
-    .filter(({ field }) => field.some((item) => item.card.id !== "The Hanged Man" && item.card.id !== "Judgement"))
+    .filter(({ field }) => field.some((item) => item.card.name !== "The Hanged Man" && item.card.name !== "Judgement"))
     .sort((a, b) => scoreOf(b.field) - scoreOf(a.field) || b.field.length - a.field.length)[0];
   if (!baseline) return null;
 
@@ -704,7 +711,7 @@ function attachAIStringToField(target: PlacedCard[], source: TarotCardData[]): P
         if (adjacentCards.some((neighbor) => !canConnect(card, neighbor))) continue;
         if (card.id === "The Fool" && adjacentCards.length > 2) continue;
         const existingFoolWouldOverflow = adjacentCells.some((neighbor) => {
-          if (occupied.get(neighbor)?.id !== "The Fool") return false;
+          if (occupied.get(neighbor)?.name !== "The Fool") return false;
           return neighborsOf(neighbor).filter((next) => occupied.has(next)).length >= 2;
         });
         if (existingFoolWouldOverflow) continue;
@@ -726,7 +733,7 @@ function foolPlacementIsValid(card: TarotCardData, adjacent: TarotCardData[], fi
   // The Fool is a bridge: it may touch two cards, but never three or more.
   if (card.id === "The Fool" && adjacent.length > 2) return false;
   for (const neighbour of adjacent) {
-    if (neighbour.id !== "The Fool") continue;
+    if (neighbour.name !== "The Fool") continue;
     const placedNeighbour = field.find((item) => item.card.id === neighbour.id);
     if (!placedNeighbour) continue;
     const col = placedNeighbour.cell % 7;
@@ -794,6 +801,7 @@ function connectedComponents(items: PlacedCard[]): PlacedCard[][] {
 
 export default function TarotGamePage() {
   const [playerCount, setPlayerCount] = useState(4);
+  const [deckCount, setDeckCount] = useState(1);
   const [started, setStarted] = useState(false);
   const [hand, setHand] = useState<TarotCardData[]>([]);
   const [deck, setDeck] = useState<TarotCardData[]>([]);
@@ -916,7 +924,7 @@ export default function TarotGamePage() {
   function startRound(nextRound = 1) {
     setRoundResultsMinimized(false);
     if (nextRound === 1) setActivityLog([]);
-    let remainingDeck = nextRound === 1 ? shuffle(FULL_DECK) : deck.slice();
+    let remainingDeck = nextRound === 1 ? shuffle(buildDeck(deckCount)) : deck.slice();
     let nextHand = nextRound === 1 ? [] : hand.slice();
     let nextAI: AIPlayer[] = nextRound === 1
       ? opponentNames.slice(0, playerCount - 1).map((name, index) => ({ id: "ai-" + index, name, hand: [], cards: [], points: 0, field: [] }))
@@ -985,7 +993,7 @@ export default function TarotGamePage() {
   }
   function placeAt(cell: number) {
     if (!selectedCard || locked || placedByCell.has(cell)) return;
-    if (selectedCard.id === "The Hanged Man" || selectedCard.id === "Judgement") {
+    if (selectedCard.name === "The Hanged Man" || selectedCard.name === "Judgement") {
       announce(selectedCard.name + " cannot be played onto the field. Keep it in your hand for its special end-of-round effect.");
       return;
     }
@@ -1163,13 +1171,13 @@ export default function TarotGamePage() {
     // completeAsking already selected the sole highest-scoring alliance. Do not re-rank it against individual player scores.
 
     setTeamNames(team);
-    if (hand.some((card) => card.id === "The Hanged Man")) {
+    if (hand.some((card) => card.name === "The Hanged Man")) {
       announce("You hold The Hanged Man. You may choose whether to play it before prize distribution.");
       setPhase("hanged");
       announce("A Hanged Man is in your hand. Decide whether to use it before prize cards are collected.");
       return;
     }
-    const hangedHolder = aiPlayers.find((player) => player.hand.some((card) => card.id === "The Hanged Man"));
+    const hangedHolder = aiPlayers.find((player) => player.hand.some((card) => card.name === "The Hanged Man"));
     if (hangedHolder) {
       // The Hanged Man can be used by any player, not only someone on the
       // winning team. The AI estimates each winner's share of the prize-point
@@ -1189,7 +1197,7 @@ export default function TarotGamePage() {
         const points = (name: string) => bestString(fields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
         const excluded = possibleTargets.slice().sort((a, b) => points(b) - points(a))[0];
         setAiPlayers((players) => players.map((player) => player.id === hangedHolder.id
-          ? { ...player, hand: player.hand.filter((card) => card.id !== "The Hanged Man") }
+          ? { ...player, hand: player.hand.filter((card) => card.name !== "The Hanged Man") }
           : player));
         setHangedBy(hangedHolder.name);
         const reason = endgamePriority
@@ -1757,7 +1765,7 @@ export default function TarotGamePage() {
         announce(teamLabel(actorGroup) + " asked " + teamLabel(targetGroup) + " to join. Both teams approved by majority: " + actorGroup.join(" + ") + " voted " + actorVote.yesVotes + "/" + actorGroup.length + ", and " + targetGroup.join(" + ") + " voted " + targetVote.yesVotes + "/" + targetGroup.length + ". Their cards were rearranged legally across the alliance fields.");
       }
     } else {
-      const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
+      const hasJudgement = actor.hand.some((card) => card.name === "Judgement");
       // Judgement is a response to rejection, not a reward reserved for the
       // currently strongest alliance. If the rejected strings can legally join,
       // the holder should normally spend the card and force that connection.
@@ -1781,7 +1789,7 @@ export default function TarotGamePage() {
             cards,
             field,
             points: cards.reduce((sum, card) => sum + card.points, 0),
-            hand: player.id === actor.id ? player.hand.filter((card) => card.id !== "Judgement") : player.hand,
+            hand: player.id === actor.id ? player.hand.filter((card) => card.name !== "Judgement") : player.hand,
           };
         }));
         mergeAlliance(actor.name, target.name);
@@ -1823,7 +1831,7 @@ export default function TarotGamePage() {
       if (!requestApproved) {
         announce("The invitation was rejected by the requesting team (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required).");
       } else if (!targetApproved) {
-        const hasJudgement = actor.hand.some((card) => card.id === "Judgement");
+        const hasJudgement = actor.hand.some((card) => card.name === "Judgement");
         const forcedMembers = Array.from(new Set([...requestTeam, ...targetTeam]));
         const forced = hasJudgement && automaticallyArrangeHumanAlliance(forcedMembers);
         if (forced) {
@@ -1857,7 +1865,7 @@ export default function TarotGamePage() {
       announce("You accepted " + actor.name + "'s invitation. Move cards between member boards using the normal legal connection rules. The alliance score is its highest connected string on any one member's board.");
       return;
     }
-    const canUseJudgement = actor.hand.some((card) => card.id === "Judgement") &&
+    const canUseJudgement = actor.hand.some((card) => card.name === "Judgement") &&
       actor.points + bestString(connectedComponents(placed)).reduce((sum, item) => sum + item.card.points, 0) >
         Math.max(0, ...aiPlayers.filter((player) => player.id !== actor.id).map((player) => player.points));
     if (canUseJudgement) {
@@ -1966,16 +1974,14 @@ export default function TarotGamePage() {
     }
     // A human-forced alliance must use the same manual placement flow as an
     // accepted invitation. Do not auto-merge or silently advance the turn.
-    setHand((cards) => cards.filter((card) => card.id !== "Judgement"));
+    setHand((cards) => cards.filter((card) => card.name !== "Judgement"));
     beginJoining(target.id);
     announce("The Last Judgement overrides the rejection. Choose and place your cards on " + target.name + "'s grid to complete the alliance.");
   }
 
   function resolvePrize(excluded: string | null, winningTeamOverride?: string[]) {
-    // A winning field can be hosted by one AI player while containing cards
-    // contributed by every member of that player's alliance. Always expand
-    // the supplied winner names back to their full alliance before awarding
-    // prizes, including when an AI plays The Hanged Man.
+    // The highest-scoring string determines the winning team only. Once a team
+    // wins, every eligible card on every player's board enters the prize pool.
     const requestedWinners = winningTeamOverride ?? teamNames;
     const resolvedTeam = Array.from(new Set(requestedWinners.flatMap((name) =>
       alliances.find((group) => group.includes(name)) ?? [name]
@@ -1983,14 +1989,9 @@ export default function TarotGamePage() {
     const fields = getFieldComponents();
     const prizeCards: TarotCardData[] = [];
     const discardedCards: TarotCardData[] = [];
-    const winningComponents = resolvedTeam.flatMap((name) => fields[name] ?? []);
-    const selectedString = bestString(winningComponents);
-    const selectedIds = new Set(selectedString.map((item) => item.card.id));
-    Object.entries(fields).forEach(([owner, components]) => {
-      components.flat().forEach((item) => {
-        if (resolvedTeam.includes(owner) && selectedIds.has(item.card.id) && item.card.kind !== "WC") prizeCards.push(item.card);
-        else discardedCards.push(item.card);
-      });
+    Object.values(fields).flat(2).forEach((item) => {
+      if (item.card.kind !== "WC") prizeCards.push(item.card);
+      else discardedCards.push(item.card);
     });
     const order = ["You", ...aiPlayers.map((player) => player.name)];
     const clockwise = [...order.slice(dealerIndex), ...order.slice(0, dealerIndex)];
@@ -2045,7 +2046,7 @@ export default function TarotGamePage() {
     setPhase("results");
     announce(!resolvedTeam.length
       ? "No single winning team. All active field cards were sent to the trash pile."
-      : "The winning team received the selected string from each field. Extra strings and wild cards went to the trash. Prize cards were dealt evenly and randomly, starting with the dealer or next winning player.");
+      : "The winning team received all eligible cards from every player's board, including unconnected cards and additional strings. Played wild cards went to the trash. Prize cards were dealt evenly and randomly among the winning team.");
   }
   function finishGame() {
     const playableCardsRemain = hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand));
@@ -2077,7 +2078,7 @@ export default function TarotGamePage() {
     // winning team as well, so stale or invalid UI choices cannot exclude
     // someone who is not eligible for this round's prize distribution.
     if (name === "You" || !teamNames.includes(name)) return;
-    setHand((cards) => cards.filter((card) => card.id !== "The Hanged Man"));
+    setHand((cards) => cards.filter((card) => card.name !== "The Hanged Man"));
     setHangedBy("You");
     setHangedAlert({ actor: "You", target: name, card: "The Hanged Man" });
     announce("You played The Hanged Man against " + name + ". Their share of this round's prize cards will go to the trash.");
@@ -2109,8 +2110,12 @@ export default function TarotGamePage() {
             <select id="player-count" value={playerCount} onChange={(event) => setPlayerCount(Number(event.target.value))} disabled={started && !locked}>
               {[3, 4, 5, 6, 7, 8].map((count) => <option key={count} value={count}>{count} players</option>)}
             </select>
+            <label className="setup-label" htmlFor="deck-count">Number of decks</label>
+            <select id="deck-count" value={deckCount} onChange={(event) => setDeckCount(Number(event.target.value))} disabled={started && !locked}>
+              {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} {count === 1 ? "deck" : "decks"}</option>)}
+            </select>
             <button className="gold-button" onClick={() => startRound(1)}> {started ? "Restart practice round" : "Start practice round"} </button>
-            <p className="setup-note">Local practice mode · {playerCount} seats · 78-card deck</p>
+            <p className="setup-note">Local practice mode · {playerCount} seats · {deckCount * 78}-card deck</p>
           </div>
 
           <div className="tarot-panel tarot-score-panel">
@@ -2200,7 +2205,7 @@ export default function TarotGamePage() {
               <strong>Round prize distribution</strong>
               {winningTeam.length > 0 && <p>Winning player/team: {winningTeam.join(" + ")}</p>}
               <div>{Object.entries(roundPrizeCards).map(([name, cards]) => <span key={name}>{name}: {cards.length} cards · {roundAward[name] ?? 0} points</span>)}</div>
-              <p>{trashPile.length} cards currently in the trash pile. Only each field’s highest-scoring connected string was eligible for prizes.</p>
+              <p>{trashPile.length} cards currently in the trash pile. The winning team received all eligible cards from every player’s board, including unconnected cards and additional strings.</p>
               {excludedPlayer && <p>{excludedPlayer} received no prize cards. Their share went to the trash.</p>}
             </div>}
           </section>
