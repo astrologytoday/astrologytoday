@@ -1249,6 +1249,86 @@ export default function TarotGamePage() {
       const group = groupForCandidate(name);
       return [group.slice().sort().join("|"), group] as [string, string[]];
     })).values()).filter((group) => !group.some((name) => actorGroup.includes(name)));
+
+    // Look ahead through the asking turns that remain after this invitation.
+    // Each future turn can create at most one additional alliance. The search
+    // keeps complete connected strings intact and uses the real board fitter,
+    // rather than assuming that pairwise-compatible cards will fit together.
+    type PlannedString = { cards: TarotCardData[]; field: PlacedCard[] };
+    const futureTurnBudget = Math.max(0, askingQueue.length - askingCursor - 1);
+    const projectBestSeedScore = (seedGroups: string[][], assumeCurrentMerge: boolean) => {
+      const initial: PlannedString[] = allNames.flatMap((name) =>
+        (currentFields[name] ?? []).map((component) => ({
+          cards: component.map((item) => item.card),
+          field: component,
+        })),
+      );
+      // The seed is defined by its actual member names, not card ownership,
+      // so collect its cards directly from those members' current fields.
+      const seedIds = new Set(seedGroups.flatMap((group) =>
+        group.flatMap((name) => (currentFields[name] ?? []).flatMap((component) => component.map((item) => item.card.id))),
+      ));
+      const cache = new Map<string, TarotCardData[] | null>();
+      const memo = new Map<string, number>();
+      let explored = 0;
+      const searchLimit = 1800;
+      const mergeFields = (a: PlannedString, b: PlannedString): TarotCardData[] | null => {
+        const key = [a.cards.map((card) => card.id).sort().join(","), b.cards.map((card) => card.id).sort().join(",")].sort().join("|");
+        if (cache.has(key)) return cache.get(key)!;
+        const forward = fitAllianceField(a.field, b.cards);
+        const backward = forward ? null : fitAllianceField(b.field, a.cards);
+        const fitted = forward ?? backward;
+        const cards = fitted?.map((item) => item.card) ?? null;
+        cache.set(key, cards);
+        return cards;
+      };
+      const search = (strings: PlannedString[], mergesLeft: number): number => {
+        const key = mergesLeft + ":" + strings.map((item) => item.cards.map((card) => card.id).sort().join(",")).sort().join("|");
+        const cached = memo.get(key);
+        if (cached !== undefined) return cached;
+        let best = Math.max(0, ...strings
+          .filter((item) => item.cards.some((card) => seedIds.has(card.id)))
+          .map((item) => item.cards.reduce((sum, card) => sum + card.points, 0)));
+        if (mergesLeft <= 0 || explored++ >= searchLimit) {
+          memo.set(key, best);
+          return best;
+        }
+        for (let i = 0; i < strings.length; i++) {
+          for (let j = i + 1; j < strings.length; j++) {
+            const mergedCards = mergeFields(strings[i], strings[j]);
+            if (!mergedCards) continue;
+            const mergedField = layoutAIString(mergedCards);
+            if (!mergedField.length || mergedField.length !== mergedCards.length) continue;
+            const next = strings.filter((_, index) => index !== i && index !== j);
+            next.push({ cards: mergedCards, field: mergedField });
+            best = Math.max(best, search(next, mergesLeft - 1));
+            if (explored >= searchLimit) break;
+          }
+          if (explored >= searchLimit) break;
+        }
+        memo.set(key, best);
+        return best;
+      };
+      const seedInitial = assumeCurrentMerge
+        ? seedGroups.flatMap((group) => group.flatMap((name) => (currentFields[name] ?? []).map((component) => ({
+            cards: component.map((item) => item.card),
+            field: component,
+          }))))
+        : actorGroup.flatMap((name) => (currentFields[name] ?? []).map((component) => ({
+            cards: component.map((item) => item.card),
+            field: component,
+          })));
+      const seedInitialIds = new Set(seedInitial.flatMap((item) => item.cards.map((card) => card.id)));
+      const pool = [
+        ...seedInitial,
+        ...initial.filter((item) => !item.cards.some((card) => seedInitialIds.has(card.id))),
+      ];
+      // The current invitation has already consumed its turn. If the target
+      // team approves, its strings become part of the seed coalition; otherwise
+      // the actor's current team remains the seed and may still recruit later.
+      return search(pool, futureTurnBudget);
+    };
+
     const candidates = candidateGroups.map((group) => {
       const host = group.find((name) => (currentFields[name] ?? []).some((component) => component.length)) ?? group[0];
       return {
@@ -1262,17 +1342,22 @@ export default function TarotGamePage() {
       // Check both the strategic outcome and real board attachment.
       const targetPlayer = aiPlayers.find((player) => player.name === candidate.name);
       const targetField = candidate.name === "You" ? placed : targetPlayer ? visibleAIField(targetPlayer) : [];
+      const targetGroup = groupForCandidate(candidate.name);
       const targetDecision = evaluateAllianceInvitation(
-        groupForCandidate(candidate.name),
+        targetGroup,
         actorGroup,
         currentFields,
         allNames,
       );
       const actorDecision = evaluateAllianceInvitation(
         actorGroup,
-        groupForCandidate(candidate.name),
+        targetGroup,
         currentFields,
         allNames,
+      );
+      const projectedScore = projectBestSeedScore(
+        targetDecision.accepts ? [actorGroup, targetGroup] : [actorGroup],
+        targetDecision.accepts,
       );
       // The proposing team decides whether it wants to ask. Do not
       // pre-reject the invitation on behalf of the target; its own vote
@@ -1282,8 +1367,10 @@ export default function TarotGamePage() {
       // invitation from another team (including the human player). Only skip
       // asking when the proposing team is already mathematically safe.
       return !actorDecision.alreadySafe &&
-        actorGroupStrings.some((cards) => !!fitAllianceField(targetField, cards));
-    }).sort((a, b) => {
+        actorGroupStrings.some((cards) => !!fitAllianceField(targetField, cards))
+        ? { ...candidate, projectedScore }
+        : null;
+    }).filter((candidate): candidate is NonNullable<typeof candidate> => candidate !== null).sort((a, b) => {
       const evaluateForActor = (candidateName: string) => evaluateAllianceInvitation(
         actorGroup,
         groupForCandidate(candidateName),
@@ -1296,7 +1383,11 @@ export default function TarotGamePage() {
       const bWin = bDecision.allianceCanWin ? 1 : 0;
       // If either option can produce a sole winner, prefer that option.
       // When both can win, favour the player with fewer existing prize cards.
-      return bWin - aWin ||
+      // Prefer the invitation that leaves the actor with the strongest
+      // legally achievable coalition after the remaining asking turns.
+      // This rewards building a rival team early when later players can still join.
+      return b.projectedScore - a.projectedScore ||
+        bWin - aWin ||
         (aWin && bWin ? aDecision.joiningPrizeCards - bDecision.joiningPrizeCards : 0) ||
         (bDecision.combinedScore - bDecision.rivalBest) - (aDecision.combinedScore - aDecision.rivalBest) ||
         bDecision.contributionRatio - aDecision.contributionRatio;
