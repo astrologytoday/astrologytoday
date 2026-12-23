@@ -510,3 +510,25 @@
   .tarot-audio-controls { gap:5px; padding:4px 7px; }
   .tarot-audio-controls input[type="range"] { width:52px; }
 }
+
+
+/* Pointer-driven hand sorting: the card follows the pointer and neighbours make room. */
+.hand-cards { position:relative; }
+.hand-cards > .tarot-card { transition:transform .18s cubic-bezier(.2,.75,.25,1),opacity .12s ease,box-shadow .18s ease; touch-action:none; user-select:none; -webkit-user-select:none; }
+.hand-cards .tarot-card.is-draggable { cursor:grab; }
+.hand-cards .tarot-card.is-dragging { opacity:.18; transform:scale(.96); }
+.hand-drag-ghost {
+  position:fixed;
+  z-index:2000;
+  width:104px;
+  aspect-ratio:7 / 12;
+  pointer-events:none;
+  transform:translate(-50%,-50%) rotate(-2deg) scale(1.055);
+  filter:drop-shadow(0 16px 18px rgba(20,14,8,.42));
+  opacity:.98;
+}
+.hand-drag-ghost .tarot-card { width:100%; height:100%; cursor:grabbing; }
+.hand-drag-ghost .tarot-card:hover { transform:none; }
+@media (max-width:1100px) { .hand-drag-ghost { width:86px; } }
+@media (max-width:760px) { .hand-drag-ghost { width:72px; } }
+@media (max-width:430px) { .hand-drag-ghost { width:66px; } }
