@@ -1430,11 +1430,6 @@ export default function TarotGamePage() {
     const currentScore = (name: string) => bestString(currentFields[name] ?? []).reduce((sum, item) => sum + item.card.points, 0);
     const teamPoints = (group: string[]) => Math.max(0, ...group.map(currentScore));
     const teamLabel = (group: string[]) => group.join(" + ") + " (" + teamPoints(group) + " pts)";
-    const actorGroupStrings = actorGroup.flatMap((name) =>
-      (currentFields[name] ?? []).filter((component) => component.length > 0).map((component) => component.map((item) => item.card)),
-    );
-    const actorGroupHost = actorGroup.find((name) => (currentFields[name] ?? []).some((component) => component.length)) ?? actor.name;
-    const actorGroupHostPlayer = aiPlayers.find((player) => player.name === actorGroupHost);
     const groupForCandidate = (name: string) => alliances.find((group) => group.includes(name)) ?? [name];
     const allNames = ["You", ...aiPlayers.map((player) => player.name)];
     const candidateGroups = Array.from(new Map(allNames.map((name) => {
@@ -1446,17 +1441,11 @@ export default function TarotGamePage() {
     // Each future turn can create at most one additional alliance. The search
     // keeps complete connected strings intact and uses the real board fitter,
     // rather than assuming that pairwise-compatible cards will fit together.
-    type PlannedString = { cards: TarotCardData[]; field: PlacedCard[] };
     const futureTurnBudget = Math.max(0, askingQueue.length - askingCursor - 1);
     const cardsForNames = (names: string[]) => Array.from(new Map(
       names.flatMap((name) => (currentFields[name] ?? []).flatMap((component) => component.map((item) => item.card)))
         .map((card) => [card.id, card]),
     ).values());
-    const remainingTurnsFor = (group: string[]) => group.filter((name) => {
-      const seatId = name === "You" ? "You" : aiPlayers.find((player) => player.name === name)?.id;
-      const queueIndex = seatId ? askingQueue.indexOf(seatId) : -1;
-      return queueIndex > askingCursor;
-    }).length;
     const projectBestSeedScore = (seedGroups: string[][], assumeCurrentMerge: boolean) => {
       const seedNames = assumeCurrentMerge ? seedGroups.flat() : actorGroup;
       const seedCards = cardsForNames(seedNames);
@@ -1514,7 +1503,6 @@ export default function TarotGamePage() {
       // A leading or tied team can still be a valuable target if accepting
       // would put the combined alliance ahead of rival teams, while allowing
       // the evaluator to consider complete rearrangements across both fields.
-      const targetPlayer = aiPlayers.find((player) => player.name === candidate.name);
       const targetGroup = groupForCandidate(candidate.name);
       const targetDecision = evaluateAllianceInvitation(
         targetGroup,
@@ -1712,13 +1700,16 @@ export default function TarotGamePage() {
           announce("The invitation was rejected by the target team (" + targetYes + "/" + targetTeam.length + " votes; " + targetRequired + " required).");
         }
       } else {
-        const targetMember = targetTeam.find((name) => name !== actor.name);
-        if (targetMember) {
-          mergeAlliance(actor.name, targetMember);
-          announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and the target team voted " + targetYes + "/" + targetTeam.length + ". All cards remain on their existing boards.");
-        } else {
-          announce("The alliance could not be completed because no opposing team member was found.");
+        const otherTeam = pendingInvite.humanTeam === "request" ? targetTeam : requestTeam;
+        const otherMember = otherTeam.find((name) => name !== "You");
+        const otherPlayer = otherMember ? aiPlayers.find((player) => player.name === otherMember) : null;
+        if (otherPlayer) {
+          setPendingInvite(null);
+          beginJoining(otherPlayer.id);
+          announce("Both teams approved the alliance. The requesting team voted " + requestYes + "/" + requestTeam.length + ", and the target team voted " + targetYes + "/" + targetTeam.length + ". You can now rearrange individual cards across every alliance member's field before completing the alliance.");
+          return;
         }
+        announce("The alliance could not be completed because no opposing team member was found.");
       }
       setPendingInvite(null);
       setPhase("ai-asking");
