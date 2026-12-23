@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import "./tarot-game.css";
 
 type CardKind = "PC" | "SC" | "EC" | "WC";
@@ -175,7 +175,7 @@ function canConnect(a: TarotCardData, b: TarotCardData): boolean {
   return false;
 }
 
-function CardFace({ card, small = false, onClick, selected = false, draggable = false, dragging = false, onPointerDown, cardRef }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean; draggable?: boolean; dragging?: boolean; onPointerDown?: (event: React.PointerEvent<HTMLButtonElement>) => void; cardRef?: (node: HTMLButtonElement | null) => void }) {
+function CardFace({ card, small = false, onClick, selected = false, draggable = false, dragging = false, onPointerDown, cardRef }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean; draggable?: boolean; dragging?: boolean; onPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void; cardRef?: (node: HTMLButtonElement | null) => void }) {
   const rankWords: Record<string, string> = { "2": "Two", "3": "Three", "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Nine", "10": "Ten" };
   const artworkName = card.name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => rankWords[rank] + " of ");
   // Wikimedia catalogs these two Ace scans under "One of ..." rather than "Ace of ...".
