@@ -175,7 +175,7 @@ function canConnect(a: TarotCardData, b: TarotCardData): boolean {
   return false;
 }
 
-function CardFace({ card, small = false, onClick, selected = false, draggable = false, dragging = false, onDragStart, onDragOver, onDrop, onDragEnd }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean; draggable?: boolean; dragging?: boolean; onDragStart?: (event: DragEvent<HTMLButtonElement>) => void; onDragOver?: (event: DragEvent<HTMLButtonElement>) => void; onDrop?: (event: DragEvent<HTMLButtonElement>) => void; onDragEnd?: () => void }) {
+function CardFace({ card, small = false, onClick, selected = false, draggable = false, dragging = false, onPointerDown, onPointerEnter }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean; draggable?: boolean; dragging?: boolean; onPointerDown?: (event: React.PointerEvent<HTMLButtonElement>) => void; onPointerEnter?: () => void }) {
   const rankWords: Record<string, string> = { "2": "Two", "3": "Three", "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Nine", "10": "Ten" };
   const artworkName = card.name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => rankWords[rank] + " of ");
   // Wikimedia catalogs these two Ace scans under "One of ..." rather than "Ace of ...".
@@ -187,7 +187,7 @@ function CardFace({ card, small = false, onClick, selected = false, draggable = 
   const imageUrl = "https://commons.wikimedia.org/wiki/Special:FilePath/" +
     encodeURIComponent(commonsName + " (Rider-Waite Smith tarot deck).png") + "?width=500";
   return (
-    <button type="button" draggable={draggable} className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "") + (dragging ? " is-dragging" : "") + (draggable ? " is-draggable" : "")} onClick={onClick} onDragStart={onDragStart} onDragOver={onDragOver} onDrop={onDrop} onDragEnd={onDragEnd} aria-label={card.name}>
+    <button type="button" draggable={draggable} className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "") + (dragging ? " is-dragging" : "") + (draggable ? " is-draggable" : "")} onClick={onClick} onPointerDown={onPointerDown} onPointerEnter={onPointerEnter} aria-label={card.name}>
       <span className="tarot-card-inner">
         <img className="tarot-card-image" src={imageUrl} alt={card.name} loading="lazy" />
       </span>
@@ -810,12 +810,10 @@ function connectedComponents(items: PlacedCard[]): PlacedCard[][] {
 }
 
 export default function TarotGamePage() {
-  const [masterVolume, setMasterVolume] = useState(0.38);
+  const [masterVolume, setMasterVolume] = useState(0.32);
   const [soundMuted, setSoundMuted] = useState(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
-  const ambientNodesRef = useRef<OscillatorNode[]>([]);
-  const ambientTimerRef = useRef<number | null>(null);
 
   function getAudioContext() {
     if (typeof window === "undefined") return null;
@@ -833,96 +831,79 @@ export default function TarotGamePage() {
     return audioContextRef.current;
   }
 
-  function playGameSound(kind: "card" | "place" | "button" | "flourish") {
+  function playGameSound(kind: "card" | "place" | "button" | "alliance" | "reject" | "flourish") {
     const context = getAudioContext();
     const master = masterGainRef.current;
     if (!context || !master || soundMuted || masterVolume <= 0) return;
     const now = context.currentTime;
-    const notes = kind === "card" ? [587.33, 880] : kind === "place" ? [196, 392] : kind === "flourish" ? [392, 493.88, 587.33, 783.99] : [440, 659.25];
-    notes.forEach((frequency, index) => {
+    if (kind === "card") {
+      const length = Math.floor(context.sampleRate * 0.16);
+      const buffer = context.createBuffer(1, length, context.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      const source = context.createBufferSource();
+      const filter = context.createBiquadFilter();
+      const envelope = context.createGain();
+      source.buffer = buffer;
+      filter.type = "lowpass";
+      filter.frequency.value = 1450;
+      envelope.gain.setValueAtTime(0.0001, now);
+      envelope.gain.linearRampToValueAtTime(0.075, now + 0.025);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      source.connect(filter); filter.connect(envelope); envelope.connect(master);
+      source.start(now); source.stop(now + 0.17);
+      return;
+    }
+    const playTone = (frequency: number, start: number, duration: number, volume: number, type: OscillatorType = "sine", endFrequency?: number) => {
       const oscillator = context.createOscillator();
       const envelope = context.createGain();
-      oscillator.type = kind === "place" ? "triangle" : "sine";
-      oscillator.frequency.setValueAtTime(frequency, now);
-      const start = now + (kind === "flourish" ? index * 0.105 : index * 0.025);
-      const duration = kind === "place" ? 0.16 : kind === "flourish" ? 0.48 : 0.22;
-      const peak = kind === "place" ? 0.12 : kind === "flourish" ? 0.095 : 0.07;
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, start);
+      if (endFrequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, start + duration);
       envelope.gain.setValueAtTime(0.0001, start);
-      envelope.gain.exponentialRampToValueAtTime(peak, start + 0.018);
+      envelope.gain.linearRampToValueAtTime(volume, start + Math.min(0.025, duration * 0.2));
       envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-      oscillator.connect(envelope);
-      envelope.connect(master);
-      oscillator.start(start);
-      oscillator.stop(start + duration + 0.02);
-    });
-  }
-
-  function playAmbientNote(frequency: number) {
-    const context = audioContextRef.current;
-    const master = masterGainRef.current;
-    if (!context || !master || soundMuted || masterVolume <= 0) return;
-    const oscillator = context.createOscillator();
-    const envelope = context.createGain();
-    const start = context.currentTime;
-    oscillator.type = "sine";
-    oscillator.frequency.value = frequency;
-    envelope.gain.setValueAtTime(0.0001, start);
-    envelope.gain.exponentialRampToValueAtTime(0.028, start + 0.12);
-    envelope.gain.exponentialRampToValueAtTime(0.0001, start + 1.55);
-    oscillator.connect(envelope);
-    envelope.connect(master);
-    oscillator.start(start);
-    oscillator.stop(start + 1.6);
-  }
-
-  function startAmbientSound() {
-    const context = getAudioContext();
-    const master = masterGainRef.current;
-    if (!context || !master || ambientNodesRef.current.length) return;
-    [110, 164.81, 220].forEach((frequency, index) => {
-      const oscillator = context.createOscillator();
-      const layer = context.createGain();
-      oscillator.type = index === 1 ? "sine" : "triangle";
-      oscillator.frequency.value = frequency;
-      layer.gain.value = index === 0 ? 0.035 : 0.018;
-      oscillator.connect(layer);
-      layer.connect(master);
-      oscillator.start();
-      ambientNodesRef.current.push(oscillator);
-    });
-    const motif = [293.66, 349.23, 440, 523.25, 440, 349.23, 392, 493.88];
-    let noteIndex = 0;
-    playAmbientNote(motif[noteIndex++ % motif.length]);
-    ambientTimerRef.current = window.setInterval(() => {
-      playAmbientNote(motif[noteIndex++ % motif.length]);
-    }, 2100);
-  }
-
-  function stopAmbientSound() {
-    if (ambientTimerRef.current !== null) window.clearInterval(ambientTimerRef.current);
-    ambientTimerRef.current = null;
-    ambientNodesRef.current.forEach((oscillator) => {
-      try { oscillator.stop(); } catch { /* already stopped */ }
-    });
-    ambientNodesRef.current = [];
+      oscillator.connect(envelope); envelope.connect(master);
+      oscillator.start(start); oscillator.stop(start + duration + 0.02);
+    };
+    if (kind === "place") {
+      playTone(145, now, 0.13, 0.13, "triangle", 82);
+      playTone(440, now + 0.012, 0.075, 0.025);
+    } else if (kind === "alliance") {
+      [[392,0],[493.88,0.075],[587.33,0.15],[783.99,0.24]].forEach(([f,t]) => playTone(f, now+t, 0.62, 0.055));
+      playTone(196, now, 0.48, 0.045, "triangle");
+    } else if (kind === "reject") {
+      playTone(174.61, now, 0.28, 0.075, "triangle", 130.81);
+    } else if (kind === "flourish") {
+      [[293.66,0],[369.99,0.12],[440,0.24],[587.33,0.38],[739.99,0.52]].forEach(([f,t]) => playTone(f, now+t, 0.42, 0.047));
+    } else if (kind === "button") {
+      playTone(523.25, now, 0.085, 0.025);
+    }
   }
 
   useEffect(() => {
     if (masterGainRef.current) masterGainRef.current.gain.setTargetAtTime(soundMuted ? 0 : masterVolume, audioContextRef.current?.currentTime ?? 0, 0.04);
   }, [masterVolume, soundMuted]);
 
-  useEffect(() => () => {
-    stopAmbientSound();
-    void audioContextRef.current?.close();
-  }, []);
+  useEffect(() => () => { void audioContextRef.current?.close(); }, []);
   const [playerCount, setPlayerCount] = useState(4);
   const [deckCount, setDeckCount] = useState(1);
   const [started, setStarted] = useState(false);
   const [hand, setHand] = useState<TarotCardData[]>([]);
   const [draggedHandCardId, setDraggedHandCardId] = useState<string | null>(null);
+  const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null);
   const [deck, setDeck] = useState<TarotCardData[]>([]);
   const [placed, setPlaced] = useState<PlacedCard[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
+  useEffect(() => {
+    if (!draggedHandCardId) return;
+    const move = (event: PointerEvent) => setDragPointer({ x: event.clientX, y: event.clientY });
+    const finish = () => { setDraggedHandCardId(null); setDragPointer(null); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+    return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", finish); window.removeEventListener("pointercancel", finish); };
+  }, [draggedHandCardId]);
   const [seconds, setSeconds] = useState(120);
   const [locked, setLocked] = useState(false);
   const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
@@ -1105,7 +1086,6 @@ export default function TarotGamePage() {
     setSeconds(120);
     setLocked(false);
     setStarted(true);
-    startAmbientSound();
     playGameSound("flourish");
     setRound(nextRound);
     announce("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
@@ -1384,6 +1364,7 @@ export default function TarotGamePage() {
   }
 
   function mergeAlliance(first: string, second: string) {
+    playGameSound("alliance");
     setAlliances((current) => {
       const matching = current.filter((group) => group.includes(first) || group.includes(second));
       const merged = Array.from(new Set([first, second, ...matching.flat()]));
@@ -1962,6 +1943,7 @@ export default function TarotGamePage() {
       const targetApproved = targetEvaluation.accepts && targetYes >= targetRequired;
 
       if (!requestApproved) {
+        playGameSound("reject");
         announce("The invitation was rejected by the requesting team (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required).");
       } else if (!targetApproved) {
         const hasJudgement = actor.hand.some((card) => card.name === "Judgement");
@@ -2064,6 +2046,7 @@ export default function TarotGamePage() {
     const targetRequired = Math.floor(targetTeam.length / 2) + 1;
     const targetApproved = targetYes >= targetRequired;
     if (!targetApproved) {
+      playGameSound("reject");
       setRejectedBy(targetTeam.join(" + "));
       setJudgementTarget(hand.some((card) => card.name === "Judgement") ? targetPlayer.id : null);
       setPhase("ask-rejected");
@@ -2177,6 +2160,7 @@ export default function TarotGamePage() {
       hand: finalRound ? [] : excluded === player.name ? player.hand.filter((card) => card.name !== "The Hanged Man") : player.hand,
     })));
     setPhase("results");
+    playGameSound("flourish");
     announce(!resolvedTeam.length
       ? "No single winning team. All active field cards were sent to the trash pile."
       : "The winning team received all eligible cards from every player's board, including unconnected cards and additional strings. Played wild cards went to the trash. Prize cards were dealt evenly and randomly among the winning team.");
@@ -2221,7 +2205,7 @@ export default function TarotGamePage() {
   const opponentNames = ["North Star", "Moon Garden", "The Seeker", "Sun Keeper", "Wild Rose", "The Oracle", "Stargazer"];
 
   return (
-    <main className="tarot-game-shell" onClick={(event) => { const target = event.target; if (!(target instanceof HTMLElement)) return; if (target.closest(".tarot-card")) playGameSound("card"); else if (target.closest("button")) playGameSound("button"); }}>
+    <main className="tarot-game-shell" onClick={(event) => { const target = event.target; if (target instanceof HTMLElement && target.closest("button") && !target.closest(".tarot-card")) playGameSound("button"); }}>
       {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
       <header className="tarot-topbar">
         <a className="tarot-brand" href="/">ASTROLOGY TODAY <span>✦</span></a>
@@ -2331,7 +2315,7 @@ export default function TarotGamePage() {
 
           <section className="hand-panel">
             <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{phase === "joining" ? "Select any card on an alliance field, then move it to an empty space on another alliance field" : locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
-            {hand.length ? <div className="hand-cards">{hand.map((card, index) => <CardFace key={card.id} card={card} draggable={!locked && phase === "building"} dragging={draggedHandCardId === card.id} onDragStart={(event) => { if (locked || phase !== "building") { event.preventDefault(); return; } setDraggedHandCardId(card.id); event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", card.id); }} onDragOver={(event) => { if (draggedHandCardId && draggedHandCardId !== card.id) { event.preventDefault(); event.dataTransfer.dropEffect = "move"; } }} onDrop={(event) => { event.preventDefault(); const sourceId = draggedHandCardId || event.dataTransfer.getData("text/plain"); if (!sourceId || sourceId === card.id || locked || phase !== "building") return; setHand((cards) => { const from = cards.findIndex((item) => item.id === sourceId); const to = cards.findIndex((item) => item.id === card.id); if (from < 0 || to < 0) return cards; const reordered = [...cards]; const [moving] = reordered.splice(from, 1); reordered.splice(to, 0, moving); return reordered; }); setDraggedHandCardId(null); }} onDragEnd={() => setDraggedHandCardId(null)} onClick={() => { if (!locked && !draggedHandCardId) { setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
+            {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} draggable={false} dragging={draggedHandCardId === card.id} onPointerDown={(event) => { if (locked || phase !== "building" || event.button !== 0) return; event.preventDefault(); setDraggedHandCardId(card.id); setDragPointer({ x: event.clientX, y: event.clientY }); playGameSound("card"); }} onPointerEnter={() => { if (!draggedHandCardId || draggedHandCardId === card.id || locked || phase !== "building") return; setHand((cards) => { const from = cards.findIndex((item) => item.id === draggedHandCardId); const to = cards.findIndex((item) => item.id === card.id); if (from < 0 || to < 0) return cards; const reordered = [...cards]; const [moving] = reordered.splice(from, 1); reordered.splice(to, 0, moving); return reordered; }); }} onClick={() => { if (!locked && !draggedHandCardId) { playGameSound("card"); setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } }} selected={selected === card.id} />)}{draggedHandCardId && dragPointer && hand.some((card) => card.id === draggedHandCardId) && <div className="hand-drag-ghost" style={{ left: dragPointer.x, top: dragPointer.y }}><CardFace card={hand.find((card) => card.id === draggedHandCardId)!} /></div>}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
             {activityLog.length > 0 && <section className="game-activity" aria-live="polite" aria-label="Round activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
             {phase === "results" && <div className="round-results">
