@@ -940,7 +940,12 @@ export default function TarotGamePage() {
   const [hangedBy, setHangedBy] = useState<string | null>(null);
   const [gameEnding, setGameEnding] = useState(false);
   const [allianceNotice, setAllianceNotice] = useState<{ members: string[]; score: number } | null>(null);
-  const [aiSkipNotice, setAiSkipNotice] = useState<{ player: string } | null>(null);
+  const [rollOpen, setRollOpen] = useState(false);
+  const [rollRunning, setRollRunning] = useState(false);
+  const [rollResult, setRollResult] = useState(false);
+  const [rollHighlight, setRollHighlight] = useState(0);
+  const [rollTarget, setRollTarget] = useState<number | null>(null);
+  const [rollStep, setRollStep] = useState(0);
 
   useEffect(() => {
     if (!draggedHandCardId) return;
@@ -1055,10 +1060,10 @@ export default function TarotGamePage() {
   }, [resolveAskingAfterJoin, alliances, aiPlayers, placed, joiningTarget, joiningPlaced]);
 
   useEffect(() => {
-    if (!started || locked || seconds <= 0) return;
+    if (!started || locked || rollOpen || seconds <= 0) return;
     const timer = window.setInterval(() => setSeconds((value) => Math.max(0, value - 1)), 1000);
     return () => window.clearInterval(timer);
-  }, [started, locked, seconds]);
+  }, [started, locked, rollOpen, seconds]);
 
   useEffect(() => {
     if (seconds === 0 && started) {
@@ -1145,9 +1150,53 @@ export default function TarotGamePage() {
     setSeconds(120);
     setLocked(false);
     setStarted(true);
+    if (nextRound === 1) {
+      setRollOpen(true);
+      setRollRunning(false);
+      setRollResult(false);
+      setRollHighlight(0);
+      setRollTarget(null);
+      setRollStep(0);
+    }
     setRound(nextRound);
     announce("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
   }
+  function startInitiativeRoll() {
+    if (rollRunning || rollResult) return;
+    const names = ["You", ...aiPlayers.map((player) => player.name)];
+    setRollTarget(Math.floor(Math.random() * names.length));
+    setRollStep(0);
+    setRollHighlight((current) => (current + 1) % names.length);
+    setRollRunning(true);
+  }
+
+  useEffect(() => {
+    if (!rollRunning || rollTarget === null) return;
+    const names = ["You", ...aiPlayers.map((player) => player.name)];
+    const timer = window.setTimeout(() => {
+      const nextStep = rollStep + 1;
+      if (nextStep >= 25) {
+        setRollHighlight(rollTarget);
+        setRollRunning(false);
+        setRollResult(true);
+        setAskingStartIndex(rollTarget);
+        announce((names[rollTarget] ?? "You") + " will have the first turn to ask to join an alliance.");
+        playGameSound("flourish");
+      } else {
+        setRollHighlight((current) => (current + 1) % names.length);
+        setRollStep(nextStep);
+      }
+    }, 55 + Math.pow(rollStep, 1.65) * 2.1);
+    return () => window.clearTimeout(timer);
+  }, [rollRunning, rollStep, rollTarget, aiPlayers]);
+
+  function continueAfterInitiativeRoll() {
+    setRollOpen(false);
+    setRollResult(false);
+    setRollTarget(null);
+    announce("The building phase has begun. You have two minutes to build your strings.");
+  }
+
   function placeAt(cell: number) {
     if (!selectedCard || locked || placedByCell.has(cell)) return;
     if (selectedCard.name === "The Hanged Man" || selectedCard.name === "Judgement") {
@@ -1705,10 +1754,10 @@ export default function TarotGamePage() {
   }
 
   useEffect(() => {
-    if (phase !== "ai-asking" || allianceNotice || aiSkipNotice) return;
+    if (phase !== "ai-asking" || allianceNotice) return;
     const timer = window.setTimeout(() => runAIAskingTurn(), 850);
     return () => window.clearTimeout(timer);
-  }, [phase, askingCursor, allianceNotice, aiSkipNotice]);
+  }, [phase, askingCursor, allianceNotice]);
 
   function runAIAskingTurn() {
     if (phase !== "ai-asking") return;
@@ -1864,8 +1913,8 @@ export default function TarotGamePage() {
     });
     const target = candidates[0];
     if (!target) {
-      announce(actor.name + " decided not to form an alliance because no mutually beneficial legal option was available.");
-      setAiSkipNotice({ player: actor.name });
+      announce(actor.name + " chose not to form an alliance because no mutually beneficial legal option was available.");
+      setAskingCursor((value) => value + 1);
       return;
     }
     if (target.name === "You") {
@@ -2266,6 +2315,21 @@ export default function TarotGamePage() {
 
   return (
     <main className="tarot-game-shell" onClick={(event) => { const target = event.target; if (!(target instanceof HTMLElement)) return; if (target.closest(".tarot-card") && !target.closest(".hand-cards")) playGameSound("card"); else if (target.closest("button") && !target.closest(".tarot-card")) playGameSound("button"); }}>
+      {rollOpen && <div className="game-modal-backdrop initiative-roll-backdrop">
+        <section className="game-modal initiative-roll-modal" role="dialog" aria-modal="true" aria-labelledby="initiative-roll-title">
+          <p className="panel-kicker">THE FIRST MOVE</p>
+          <h2 id="initiative-roll-title">{rollResult ? "The order is set" : "Roll to see who goes first"}</h2>
+          <p>{rollResult
+            ? (["You", ...aiPlayers.map((player) => player.name)][rollHighlight] ?? "You") + " is going first in the alliance sequence."
+            : "Every player has an equal chance to take the first asking turn."}</p>
+          <div className="initiative-player-bubbles">
+            {["You", ...aiPlayers.map((player) => player.name)].map((name, index) => <span key={name} className={"initiative-player-bubble" + (rollHighlight === index ? " is-highlighted" : "") + (rollResult && rollHighlight === index ? " is-winner" : "")}>{name}</span>)}
+          </div>
+          {!rollResult
+            ? <button className="gold-button initiative-roll-button" onClick={startInitiativeRoll} disabled={rollRunning}>{rollRunning ? "Rolling…" : "Roll"}</button>
+            : <button className="gold-button initiative-roll-button" onClick={continueAfterInitiativeRoll}>Begin game</button>}
+        </section>
+      </div>}
       {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
       <header className="tarot-topbar">
         <a className="tarot-brand" href="/">ASTROLOGY TODAY <span>✦</span></a>
@@ -2389,14 +2453,8 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(aiSkipNotice || allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
+      {(allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
-          {aiSkipNotice && <div className="alliance-formed-notice">
-            <p className="panel-kicker">NO ALLIANCE PROPOSED</p>
-            <h2>{aiSkipNotice.player} chose to stand alone</h2>
-            <p>{aiSkipNotice.player} decided not to pursue an alliance because no mutually beneficial legal option was available.</p>
-            <button className="gold-button" onClick={() => { setAiSkipNotice(null); setAskingCursor((value) => value + 1); }}>Continue</button>
-          </div>}
           {allianceNotice && <div className="alliance-formed-notice">
             <p className="panel-kicker">ALLIANCE FORMED</p>
             <h2>{allianceNotice.members.join(" + ")}</h2>
