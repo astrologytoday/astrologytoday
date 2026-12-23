@@ -1003,6 +1003,7 @@ export default function TarotGamePage() {
   const [hangedBy, setHangedBy] = useState<string | null>(null);
   const [gameEnding, setGameEnding] = useState(false);
   const [allianceNotice, setAllianceNotice] = useState<{ members: string[]; score: number } | null>(null);
+  const [aiSkipNotice, setAiSkipNotice] = useState<{ player: string } | null>(null);
 
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
@@ -1703,10 +1704,10 @@ export default function TarotGamePage() {
   }
 
   useEffect(() => {
-    if (phase !== "ai-asking" || allianceNotice) return;
+    if (phase !== "ai-asking" || allianceNotice || aiSkipNotice) return;
     const timer = window.setTimeout(() => runAIAskingTurn(), 850);
     return () => window.clearTimeout(timer);
-  }, [phase, askingCursor, allianceNotice]);
+  }, [phase, askingCursor, allianceNotice, aiSkipNotice]);
 
   function runAIAskingTurn() {
     if (phase !== "ai-asking") return;
@@ -1862,8 +1863,8 @@ export default function TarotGamePage() {
     });
     const target = candidates[0];
     if (!target) {
-      announce(actor.name + " had no mutually beneficial legal alliance to propose.");
-      setAskingCursor((value) => value + 1);
+      announce(actor.name + " decided not to form an alliance because no mutually beneficial legal option was available.");
+      setAiSkipNotice({ player: actor.name });
       return;
     }
     if (target.name === "You") {
@@ -2387,8 +2388,14 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {(allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
+      {(aiSkipNotice || allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
+          {aiSkipNotice && <div className="alliance-formed-notice">
+            <p className="panel-kicker">NO ALLIANCE PROPOSED</p>
+            <h2>{aiSkipNotice.player} chose to stand alone</h2>
+            <p>{aiSkipNotice.player} decided not to pursue an alliance because no mutually beneficial legal option was available.</p>
+            <button className="gold-button" onClick={() => { setAiSkipNotice(null); setAskingCursor((value) => value + 1); }}>Continue</button>
+          </div>}
           {allianceNotice && <div className="alliance-formed-notice">
             <p className="panel-kicker">ALLIANCE FORMED</p>
             <h2>{allianceNotice.members.join(" + ")}</h2>
