@@ -252,6 +252,8 @@ function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolea
   return first.some((a) => second.some((b) => canConnect(a, b)));
 }
 
+const alliancePotentialCache = new Map<string, { score: number; cards: TarotCardData[]; field: PlacedCard[] }>();
+
 /**
  * Finds the strongest legal connected arrangement from an unrestricted pool
  * of alliance cards. Cards may be reordered and placed in any legal grid cell,
@@ -261,8 +263,12 @@ function stringsCanJoin(first: TarotCardData[], second: TarotCardData[]): boolea
 function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: TarotCardData[]; field: PlacedCard[] } {
   const unique = Array.from(new Map(cards
     .filter((card) => card.id !== "The Hanged Man" && card.id !== "Judgement")
-    .map((card) => [card.id, card])).values());
+    .map((card) => [card.id, card])).values())
+    .sort((a, b) => a.id.localeCompare(b.id));
   if (!unique.length) return { score: 0, cards: [], field: [] };
+  const cacheKey = unique.map((card) => card.id).join("|");
+  const cached = alliancePotentialCache.get(cacheKey);
+  if (cached) return cached;
 
   type SearchState = { field: PlacedCard[]; remaining: TarotCardData[]; score: number };
   const width = 7;
@@ -346,6 +352,11 @@ function bestAlliancePotential(cards: TarotCardData[]): { score: number; cards: 
       })
       .slice(0, beamWidth);
   }
+  if (alliancePotentialCache.size >= 512) {
+    const oldestKey = alliancePotentialCache.keys().next().value;
+    if (oldestKey) alliancePotentialCache.delete(oldestKey);
+  }
+  alliancePotentialCache.set(cacheKey, best);
   return best;
 }
 
@@ -1161,12 +1172,25 @@ export default function TarotGamePage() {
     const joiningRemainingTurns = remainingAskingCapacity(joiningGroup);
     let futureOpportunityScore = combinedScore;
     let futureExpansionCapacity = 0;
-    for (const group of rivalGroups) {
+    const futureGroups = rivalGroups.filter((group) => remainingAskingCapacity(group) > 0);
+    for (const group of futureGroups) {
       const capacity = remainingAskingCapacity(group);
-      if (!capacity) continue;
       futureExpansionCapacity += capacity;
       const projected = bestAlliancePotential([...acceptingCards, ...joiningCards, ...cardsOf(group)]).score;
       futureOpportunityScore = Math.max(futureOpportunityScore, projected);
+    }
+    if (futureExpansionCapacity >= 2) {
+      for (let i = 0; i < futureGroups.length; i++) {
+        for (let j = i + 1; j < futureGroups.length; j++) {
+          const projected = bestAlliancePotential([
+            ...acceptingCards,
+            ...joiningCards,
+            ...cardsOf(futureGroups[i]),
+            ...cardsOf(futureGroups[j]),
+          ]).score;
+          futureOpportunityScore = Math.max(futureOpportunityScore, projected);
+        }
+      }
     }
 
     const contributionRatio = combinedScore > 0 ? joiningScore / combinedScore : 0;
