@@ -510,7 +510,10 @@ function arrangeAllianceFields(
   // to the original best string on its existing board rather than lowering score.
   if (!hostString && !useBaseline) {
     const fallbackHost = baseline.owner;
-    const fallbackLeftovers = boards[fallbackHost] ?? [];
+    const baselineIds = new Set(baseline.field.map((item) => item.card.id));
+    const fallbackLeftovers = originalItems
+      .filter((item) => item.owner === fallbackHost && !baselineIds.has(item.card.id))
+      .map(({ card, cell }) => ({ card, cell }));
     const occupied = new Set(fallbackLeftovers.map((item) => item.cell));
     const fallback = baseline.field.map((item) => ({ ...item }));
     if (fallback.every((item) => !occupied.has(item.cell))) {
@@ -523,9 +526,8 @@ function arrangeAllianceFields(
       });
       if (valid) {
         hostString = fallback;
-        boards[host] = [];
-        boards[fallbackHost] = fallbackLeftovers;
-        return { ...boards, [fallbackHost]: [...fallbackLeftovers, ...hostString] };
+        boards[fallbackHost] = [...fallbackLeftovers, ...hostString];
+        return boards;
       }
     }
   }
