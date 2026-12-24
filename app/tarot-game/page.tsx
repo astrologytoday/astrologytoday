@@ -2538,8 +2538,8 @@ export default function TarotGamePage() {
                 aiField.forEach(({ card, cell }) => aiBoard.set(cell, card));
                 return (
                   <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "")} key={player.id} style={(showAllOpponentBoards || phase !== "building") ? {
-                    gridColumn: `${(previewSeatOrder.indexOf(player.id) % (showAllOpponentBoards ? (playerCount <= 4 ? 2 : 4) : playerCount <= 4 ? 2 : 4)) + 1}`,
-                    gridRow: Math.floor(previewSeatOrder.indexOf(player.id) / (showAllOpponentBoards ? (playerCount <= 4 ? 2 : 4) : playerCount <= 4 ? 2 : 4)) + 1,
+                    gridColumn: `${(previewSeatOrder.indexOf(player.id) % (playerCount <= 4 ? 2 : 4)) + 1} / span 1`,
+                    gridRow: `${Math.floor(previewSeatOrder.indexOf(player.id) / (playerCount <= 4 ? 2 : 4)) + 1} / span 1`,
                   } : undefined}>
                     <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{bestString(connectedComponents(aiField)).reduce((sum, item) => sum + item.card.points, 0)} pts</span></div>
                     <div className="placement-grid ai-placement-grid">
@@ -2553,7 +2553,7 @@ export default function TarotGamePage() {
                     </div>
                     
                     <div className="ai-decision">
-                      {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Make an alliance"}</button>}
+                      {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Join alliance"}</button>}
                       {phase === "ai-asking" && askingQueue[askingCursor] === player.id && <small>Taking asking turn…</small>}
                       {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining}>Finish joining</button>}
                       
@@ -2565,8 +2565,8 @@ export default function TarotGamePage() {
               })}
               </div>
               <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")} style={(showAllOpponentBoards || phase !== "building") ? {
-                gridColumn: `${(previewSeatOrder.indexOf("You") % (showAllOpponentBoards ? (playerCount <= 4 ? 2 : 4) : playerCount <= 4 ? 2 : 4)) + 1}`,
-                gridRow: Math.floor(previewSeatOrder.indexOf("You") / (showAllOpponentBoards ? (playerCount <= 4 ? 2 : 4) : playerCount <= 4 ? 2 : 4)) + 1,
+                gridColumn: `${(previewSeatOrder.indexOf("You") % (playerCount <= 4 ? 2 : 4)) + 1} / span 1`,
+                gridRow: `${Math.floor(previewSeatOrder.indexOf("You") / (playerCount <= 4 ? 2 : 4)) + 1} / span 1`,
               } : undefined}>
                 <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
                 <div className="placement-grid">
