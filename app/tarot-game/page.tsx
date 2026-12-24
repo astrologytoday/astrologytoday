@@ -2376,18 +2376,30 @@ export default function TarotGamePage() {
 
         <div className="tarot-main-column">
           <section className="table-surface">
-            <div className="table-heading"><div><span className="panel-kicker">THE TABLE</span><h2>Playing fields</h2></div><span className="table-status">{started ? (locked ? "ROUND LOCKED" : "BUILDING PHASE") : "WAITING TO START"}</span></div>
+            <div className="table-heading"><div><span className="panel-kicker">THE TABLE</span></div><span className="table-status">{started ? (locked ? "ROUND LOCKED" : "BUILDING PHASE") : "WAITING TO START"}</span></div>
             <div className={"player-zones" + (showAllOpponentBoards ? " has-expanded-opponent" : "")}>
-              {showAllOpponentBoards && <button className="return-own-board" onClick={() => setShowAllOpponentBoards(false)}>← Return to your board</button>}
-              <div className="opponent-previews">
-              {aiPlayers.filter((_, index) => showAllOpponentBoards || index < 4).map((player, index) => {
+              <div className="opponent-board-bubble-wrap">
+                <button type="button" className="opponent-board-bubble" onClick={() => setShowAllOpponentBoards(true)} aria-label="Expand all computer player boards">
+                  {aiPlayers.slice(0,4).map((player) => {
+                    const field = phase === "joining" ? (joiningBoards[player.name] ?? visibleAIField(player)) : visibleAIField(player);
+                    const board = new Map<number, TarotCardData>();
+                    field.forEach(({card,cell}) => board.set(cell,card));
+                    return <span className="bubble-mini-board" key={player.id}>{Array.from({length:35},(_,cell)=><i key={cell} className={board.has(cell)?"filled":""} />)}</span>;
+                  })}
+                  <span className="bubble-count">{aiPlayers.length} BOARDS</span>
+                </button>
+              </div>
+              {showAllOpponentBoards && <div className="all-opponent-boards">
+                <button className="return-own-board" onClick={() => setShowAllOpponentBoards(false)}>← Return to your board</button>
+                <div className="opponent-previews">
+              {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
                 const isJoinMember = phase === "joining" && Object.prototype.hasOwnProperty.call(joiningBoards, player.name);
                 const aiField = phase === "joining" ? (joiningBoards[player.name] ?? visibleAIField(player)) : visibleAIField(player);
                 const aiBoard = new Map<number, TarotCardData>();
                 aiField.forEach(({ card, cell }) => aiBoard.set(cell, card));
                 return (
-                  <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "") + (showAllOpponentBoards ? " is-expanded" : "")} key={player.id} onClick={(event) => { if ((event.target as HTMLElement).closest("button, .placement-cell, .prize-pile-summary")) return; setShowAllOpponentBoards(true); }} role="button" tabIndex={0} aria-label={"Show all player boards"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setShowAllOpponentBoards(true); }}>
+                  <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "")} key={player.id}>
                     <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{bestString(connectedComponents(aiField)).reduce((sum, item) => sum + item.card.points, 0)} pts</span></div>
                     <div className="placement-grid ai-placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
@@ -2411,9 +2423,10 @@ export default function TarotGamePage() {
                   </div>
                 );
               })}
-              </div>
 
-              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "") + (showAllOpponentBoards ? " own-board-hidden" : "")}>
+                </div>
+              </div>}
+              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "") + (showAllOpponentBoards ? " own-board-hidden" : "")}>              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")}>
                 <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
                 <div className="placement-grid">
                   {Array.from({ length: 35 }, (_, cell) => {
@@ -2428,8 +2441,6 @@ export default function TarotGamePage() {
                 <small className="zone-help">{phase === "joining" ? "Select any card, then choose an empty space on any alliance member’s field to move it." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
                 <div className="prize-pile-summary prize-pile-clickable" role="button" tabIndex={0} onClick={() => setPrizePileViewer("You")} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setPrizePileViewer("You"); }}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles.You ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
               </div>
-
-
             </div>
             <div className="table-footer"><span>✦ Each card has four connection edges</span><span>Cards cannot be rotated</span><span>Maximum four neighbours per card</span></div>
           </section>
