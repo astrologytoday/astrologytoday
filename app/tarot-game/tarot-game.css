@@ -749,3 +749,8 @@
 .building-phase-layout.has-expanded-opponent .opponent-zone .ai-decision { display:block!important; }
 .building-phase-layout.has-expanded-opponent .opponent-zone .prize-pile-summary { display:flex!important; }
 .building-phase-layout .game-notice { display:none; }
+
+.preview-boards-mini .preview-mini-board { display:flex; flex-direction:column; gap:3px; padding:5px; border:1px solid rgba(170,137,83,.35); border-radius:7px; background:rgba(255,255,255,.55); }
+.preview-mini-board b { font-size:.5rem; line-height:1.1; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.preview-mini-board i { display:grid; grid-template-columns:repeat(4,1fr); gap:2px; }
+.preview-mini-board em { display:grid; place-items:center; min-width:0; aspect-ratio:1.1; border:1px solid rgba(170,137,83,.2); border-radius:2px; background:rgba(196,173,130,.12); color:#a47c3d; font-size:.4rem; font-style:normal; }
