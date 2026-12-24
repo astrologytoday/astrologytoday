@@ -689,3 +689,56 @@
   .player-zones .opponent-previews { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .player-zones.has-expanded-opponent .opponent-previews { grid-template-columns:1fr; }
 }
+
+
+/* Tarocchi mockup layout refinements */
+.tarot-moon-logo { border:0; border-radius:0; width:58px; height:58px; overflow:hidden; }
+.tarot-moon-logo img { width:100%; height:100%; object-fit:contain; display:block; }
+.sidebar-mute { display:flex!important; flex-direction:row!important; align-items:center!important; justify-content:flex-start!important; gap:9px!important; width:max-content!important; max-width:100%; white-space:nowrap; border:0!important; background:transparent!important; color:inherit; cursor:pointer; }
+.sidebar-mute input { appearance:none; -webkit-appearance:none; width:18px; height:18px; flex:0 0 18px; margin:0; border:1.5px solid currentColor; border-radius:50%; background:transparent; cursor:pointer; }
+.sidebar-mute input:checked { background:radial-gradient(circle,currentColor 0 4px,transparent 4.5px); }
+.sidebar-mute span { display:inline; white-space:nowrap; }
+.building-phase-layout { grid-template-columns:minmax(0,1fr)!important; justify-items:center; }
+.building-phase-layout .your-zone { grid-column:1!important; grid-row:1!important; width:min(100%,760px); margin-inline:auto; }
+.building-phase-layout .opponent-previews { display:none!important; }
+.building-phase-layout .your-zone .zone-help { display:none; }
+.table-decks { position:absolute; left:14px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:16px; z-index:3; }
+.table-surface { position:relative; padding-left:116px; }
+.table-deck-button { display:flex; flex-direction:column; align-items:center; gap:5px; width:88px; padding:7px; border:1px solid rgba(193,157,101,.35); border-radius:12px; background:rgba(247,239,222,.88); color:#705637; cursor:pointer; transition:transform .2s ease,box-shadow .2s ease; }
+.table-deck-button:hover { transform:translateY(-5px); box-shadow:0 9px 18px rgba(42,30,16,.2); }
+.table-deck-button img { width:62px; height:86px; object-fit:cover; border-radius:5px; box-shadow:0 3px 8px rgba(0,0,0,.22); }
+.table-deck-button span { font-size:.55rem; font-weight:700; letter-spacing:.08em; }
+.table-deck-button small { font-size:.62rem; }
+.hand-cards { grid-template-columns:repeat(9,minmax(0,1fr)); }
+.hand-activity-layout { display:grid; grid-template-columns:minmax(0,1fr) 230px; grid-template-rows:auto auto; align-items:start; }
+.hand-panel { grid-column:1/-1; grid-row:2; }
+.hand-activity-layout .game-activity { grid-column:2; grid-row:1; margin:0; }
+.preview-boards-bubble { grid-column:2; grid-row:1; align-self:end; margin-top:280px; display:flex; flex-direction:column; align-items:center; gap:7px; width:100%; padding:14px; border:1px solid rgba(194,159,105,.45); border-radius:18px; background:linear-gradient(145deg,#f8f0df,#e8dcc3); color:#6c5332; cursor:pointer; transition:transform .2s ease,box-shadow .2s ease; }
+.preview-boards-bubble:hover { transform:translateY(-4px); box-shadow:0 9px 20px rgba(42,30,16,.16); }
+.preview-boards-mini { display:grid; grid-template-columns:repeat(2,1fr); gap:5px; width:100%; }
+.preview-boards-mini span { display:grid; place-items:center; aspect-ratio:1.8; border:1px solid rgba(170,137,83,.35); border-radius:7px; background:rgba(255,255,255,.55); font-family:Georgia,serif; font-size:1rem; }
+.preview-boards-bubble strong { font-size:.65rem; letter-spacing:.1em; }
+.preview-boards-bubble small { font-size:.6rem; opacity:.7; }
+.alliance-phase-layout { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+.alliance-phase-layout .opponent-previews { display:contents!important; }
+.alliance-phase-layout .your-zone { grid-column:1!important; grid-row:1!important; width:100%; }
+.alliance-phase-layout .opponent-zone { display:block!important; grid-column:auto!important; grid-row:auto!important; padding:12px!important; }
+.alliance-phase-layout .opponent-zone .zone-head strong { font-size:.8rem!important; }
+.alliance-phase-layout .opponent-zone .placement-grid { gap:4px!important; padding:7px!important; }
+.alliance-phase-layout .opponent-zone .placement-cell { aspect-ratio:.69; border-radius:4px!important; }
+.alliance-phase-layout .opponent-zone .ai-decision { display:block!important; }
+.alliance-phase-layout .opponent-zone .prize-pile-summary { display:flex!important; }
+.alliance-phase-layout .see-all-opponents { display:none!important; }
+@media(max-width:900px) {
+ .table-surface { padding-left:0; padding-top:104px; }
+ .table-decks { top:10px; left:50%; transform:translateX(-50%); flex-direction:row; }
+ .hand-activity-layout { grid-template-columns:1fr; }
+ .hand-panel,.hand-activity-layout .game-activity,.preview-boards-bubble { grid-column:1; }
+ .hand-panel { grid-row:3; }
+ .hand-activity-layout .game-activity { grid-row:1; }
+ .preview-boards-bubble { grid-row:2; margin-top:0; }
+}
+@media(max-width:680px) {
+ .hand-cards { grid-template-columns:repeat(4,minmax(0,1fr)); }
+ .alliance-phase-layout { grid-template-columns:1fr!important; }
+}
