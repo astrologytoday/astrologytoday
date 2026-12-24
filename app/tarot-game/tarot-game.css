@@ -722,7 +722,7 @@
 .alliance-phase-layout { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
 .alliance-phase-layout .opponent-previews { display:contents!important; }
 .alliance-phase-layout .your-zone { grid-column:auto; grid-row:auto; width:100%; }
-.alliance-phase-layout .opponent-zone { display:block!important; grid-column:auto!important; grid-row:auto!important; padding:12px!important; }
+.alliance-phase-layout .opponent-zone { display:block!important; grid-column:auto; grid-row:auto; padding:12px!important; }
 .alliance-phase-layout .opponent-zone .zone-head strong { font-size:.8rem!important; }
 .alliance-phase-layout .opponent-zone .placement-grid { gap:4px!important; padding:7px!important; }
 .alliance-phase-layout .opponent-zone .placement-cell { aspect-ratio:.69; border-radius:4px!important; }
