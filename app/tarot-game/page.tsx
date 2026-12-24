@@ -810,8 +810,8 @@ function connectedComponents(items: PlacedCard[]): PlacedCard[][] {
 }
 
 export default function TarotGamePage() {
-  const [masterVolume, setMasterVolume] = useState(1);
-  const [musicVolume, setMusicVolume] = useState(0.38);
+  const [masterVolume, setMasterVolume] = useState(1.5);
+  const [musicVolume, setMusicVolume] = useState(0.25);
   const [soundMuted, setSoundMuted] = useState(false);
   const [showAllOpponentBoards, setShowAllOpponentBoards] = useState(false);
   const musicRef = useRef<HTMLAudioElement | null>(null);
@@ -2369,7 +2369,7 @@ export default function TarotGamePage() {
             <label className="setup-label" htmlFor="tarot-music-volume">Music Volume</label>
             <input id="tarot-music-volume" className="sidebar-volume" aria-label="Music volume" type="range" min="0" max="1" step="0.01" value={musicVolume} onChange={(event) => setMusicVolume(Number(event.target.value))} />
             <label className="setup-label" htmlFor="tarot-sfx-volume">Sound Effect Volume</label>
-            <input id="tarot-sfx-volume" className="sidebar-volume" aria-label="Sound effect volume" type="range" min="0" max="1" step="0.01" value={masterVolume} onChange={(event) => { setMasterVolume(Number(event.target.value)); if (!soundMuted) getAudioContext(); }} />
+            <input id="tarot-sfx-volume" className="sidebar-volume" aria-label="Sound effect volume" type="range" min="0" max="2" step="0.01" value={masterVolume} onChange={(event) => { setMasterVolume(Number(event.target.value)); if (!soundMuted) getAudioContext(); }} />
             <button type="button" className="audio-mute-button sidebar-mute" onClick={() => setSoundMuted((muted) => !muted)}>{soundMuted ? "Unmute audio" : "Mute audio"}</button>
           </div>
         </aside>
@@ -2378,20 +2378,8 @@ export default function TarotGamePage() {
           <section className="table-surface">
             <div className="table-heading"><div><span className="panel-kicker">THE TABLE</span></div><span className="table-status">{started ? (locked ? "ROUND LOCKED" : "BUILDING PHASE") : "WAITING TO START"}</span></div>
             <div className={"player-zones" + (showAllOpponentBoards ? " has-expanded-opponent" : "")}>
-              <div className="opponent-board-bubble-wrap">
-                <button type="button" className="opponent-board-bubble" onClick={() => setShowAllOpponentBoards(true)} aria-label="Expand all computer player boards">
-                  {aiPlayers.slice(0,4).map((player) => {
-                    const field = phase === "joining" ? (joiningBoards[player.name] ?? visibleAIField(player)) : visibleAIField(player);
-                    const board = new Map<number, TarotCardData>();
-                    field.forEach(({card,cell}) => board.set(cell,card));
-                    return <span className="bubble-mini-board" key={player.id}>{Array.from({length:35},(_,cell)=><i key={cell} className={board.has(cell)?"filled":""} />)}</span>;
-                  })}
-                  <span className="bubble-count">{aiPlayers.length} BOARDS</span>
-                </button>
-              </div>
-              {showAllOpponentBoards && <div className="all-opponent-boards">
-                <button className="return-own-board" onClick={() => setShowAllOpponentBoards(false)}>← Return to your board</button>
-                <div className="opponent-previews">
+              <div className="opponent-previews">
+              {aiPlayers.slice(0, showAllOpponentBoards ? aiPlayers.length : 4).map((player, index) => {
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
                 const isJoinMember = phase === "joining" && Object.prototype.hasOwnProperty.call(joiningBoards, player.name);
@@ -2423,9 +2411,8 @@ export default function TarotGamePage() {
                   </div>
                 );
               })}
-
-                </div>
-              </div>}
+                {!showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(true)}>See all opponents</button>}
+              </div>
               <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")}>
                 <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
                 <div className="placement-grid">
