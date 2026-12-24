@@ -2445,7 +2445,7 @@ export default function TarotGamePage() {
               {excludedPlayer && <p>{excludedPlayer} received no prize cards. Their share went to the trash.</p>}
             </div>}
           </section>
-          <section className="game-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section><button type="button" className="preview-boards-bubble" onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{aiPlayers.slice(0,4).map((player) => <span key={player.id}>{player.name.slice(0,1)}</span>)}</span><strong>PREVIEW BOARDS</strong><small>View all players</small></button>
+          <section className="game-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section><button type="button" className="preview-boards-bubble" onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{["You", ...aiPlayers.slice(0,3).map((player) => player.name)].map((name) => <span key={name}>{name === "You" ? "Y" : name.slice(0,1)}</span>)}</span><strong>PREVIEW BOARDS</strong><small>View all players</small></button>
           </div>
         </div>
       </section>
