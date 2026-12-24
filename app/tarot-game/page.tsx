@@ -2391,7 +2391,7 @@ export default function TarotGamePage() {
                 const aiBoard = new Map<number, TarotCardData>();
                 aiField.forEach(({ card, cell }) => aiBoard.set(cell, card));
                 return (
-                  <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "")} key={player.id}>
+                  <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "")} key={player.id} style={showAllOpponentBoards ? { order: previewSeatOrder.indexOf(player.id) } : undefined}>
                     <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{bestString(connectedComponents(aiField)).reduce((sum, item) => sum + item.card.points, 0)} pts</span></div>
                     <div className="placement-grid ai-placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
@@ -2415,7 +2415,7 @@ export default function TarotGamePage() {
                 );
               })}
               </div>
-              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")}>
+              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")} style={showAllOpponentBoards ? { order: previewSeatOrder.indexOf("You") } : undefined}>
                 <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
                 <div className="placement-grid">
                   {Array.from({ length: 35 }, (_, cell) => {
@@ -2432,7 +2432,7 @@ export default function TarotGamePage() {
               {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
             </div>
             {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button><button type="button" className="table-deck-button prize-deck" onClick={() => setPrizePileViewer("You")} aria-label={"Open prize pile, " + (prizePiles.You?.length ?? 0) + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>PRIZE PILE</span><small>{prizePiles.You?.length ?? 0} cards</small></button></div>}
-          {phase === "building" && !showAllOpponentBoards && <><section className="game-activity building-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section><button type="button" className="preview-boards-bubble" onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{[{ id: "You", name: "You", field: placed }, ...aiPlayers.slice(0,3).map((player) => ({ id: player.id, name: player.name, field: visibleAIField(player) }))].map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button></>}
+          {phase === "building" && !showAllOpponentBoards && <><section className="game-activity building-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section><button type="button" className="preview-boards-bubble" onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button></>}
           </section>
 
           <div className="hand-activity-layout">
