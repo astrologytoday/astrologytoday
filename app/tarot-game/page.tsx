@@ -1094,6 +1094,7 @@ export default function TarotGamePage() {
       }
       setLocked(true);
       setSelected(null);
+      announce("Game board placements are complete.");
       beginAskingOrder();
       announce("Time is up. Alliance invitations will proceed from the highlighted player, moving clockwise to the left.");
     }
