@@ -810,7 +810,7 @@ function connectedComponents(items: PlacedCard[]): PlacedCard[][] {
 }
 
 export default function TarotGamePage() {
-  const [masterVolume, setMasterVolume] = useState(1.5);
+  const [masterVolume, setMasterVolume] = useState(2);
   const [musicVolume, setMusicVolume] = useState(0.25);
   const [soundMuted, setSoundMuted] = useState(false);
   const [showAllOpponentBoards, setShowAllOpponentBoards] = useState(false);
@@ -985,20 +985,43 @@ export default function TarotGamePage() {
           const rowLeft = Math.min(...cardRects.map(({ rect }) => rect.left));
           const rowRight = Math.max(...cardRects.map(({ rect }) => rect.right));
           if (pointerY < rowTop - 12 || pointerY > rowBottom + 12 || pointerX < rowLeft - 12 || pointerX > rowRight + 12) return cards;
-          let target = -1;
-          let nearestDistance = Number.POSITIVE_INFINITY;
-          cardRects.forEach(({ index, rect }) => {
-            if (index === from) return;
-            const distance = Math.abs(pointerX - (rect.left + rect.width / 2));
-            if (distance < nearestDistance) {
-              nearestDistance = distance;
-              target = index;
-            }
-          });
-          if (target < 0 || target === from) return cards;
+          // Resolve the destination row first, then the horizontal insertion
+          // slot within that row. Using X alone made second-row drops jump
+          // into the first row, and excluding the final slot made end drops flaky.
+          const rowCenters = Array.from(new Set(cardRects.map(({ rect }) => Math.round(rect.top))))
+            .map((top) => ({
+              top,
+              center: cardRects.filter(({ rect }) => Math.round(rect.top) === top)
+                .reduce((sum, item, _, list) => sum + item.rect.top / list.length + item.rect.height / (2 * list.length), 0),
+            }));
+          const nearestRow = rowCenters.reduce((best, row) =>
+            Math.abs(pointerY - row.center) < Math.abs(pointerY - best.center) ? row : best
+          );
+          const rowCards = cardRects
+            .filter(({ rect }) => Math.abs(rect.top - nearestRow.top) < 4)
+            .sort((a, b) => a.rect.left - b.rect.left);
+          if (!rowCards.length) return cards;
+          let insertionIndex: number;
+          const firstCenter = rowCards[0].rect.left + rowCards[0].rect.width / 2;
+          const last = rowCards[rowCards.length - 1];
+          const lastCenter = last.rect.left + last.rect.width / 2;
+          if (pointerX < firstCenter) insertionIndex = rowCards[0].index;
+          else if (pointerX > lastCenter) insertionIndex = last.index + 1;
+          else {
+            const nearest = rowCards.reduce((best, item) =>
+              Math.abs(pointerX - (item.rect.left + item.rect.width / 2)) <
+              Math.abs(pointerX - (best.rect.left + best.rect.width / 2)) ? item : best
+            );
+            insertionIndex = pointerX > nearest.rect.left + nearest.rect.width / 2
+              ? nearest.index + 1
+              : nearest.index;
+          }
           const reordered = [...cards];
           const [moving] = reordered.splice(from, 1);
-          reordered.splice(target, 0, moving);
+          if (insertionIndex > from) insertionIndex--;
+          insertionIndex = Math.max(0, Math.min(reordered.length, insertionIndex));
+          if (insertionIndex === from) return cards;
+          reordered.splice(insertionIndex, 0, moving);
           return reordered;
         });
       }
