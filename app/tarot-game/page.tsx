@@ -2426,6 +2426,7 @@ export default function TarotGamePage() {
               </div>
             </div>
             {phase === "building" && <div className="table-decks"><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button><button type="button" className="table-deck-button prize-deck" onClick={() => setPrizePileViewer("You")} aria-label={"Open prize pile, " + (prizePiles.You?.length ?? 0) + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>PRIZE PILE</span><small>{prizePiles.You?.length ?? 0} cards</small></button></div>}
+          {phase === "building" && <><section className="game-activity building-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section><button type="button" className="preview-boards-bubble" onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{[{ id: "You", name: "You", field: placed }, ...aiPlayers.slice(0,3).map((player) => ({ id: player.id, name: player.name, field: visibleAIField(player) }))].map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button></>}
           </section>
 
           <div className="hand-activity-layout">
@@ -2442,7 +2443,6 @@ export default function TarotGamePage() {
               {excludedPlayer && <p>{excludedPlayer} received no prize cards. Their share went to the trash.</p>}
             </div>}
           </section>
-          {phase === "building" && <><section className="game-activity building-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section><button type="button" className="preview-boards-bubble" onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{[{ id: "You", name: "You", field: placed }, ...aiPlayers.slice(0,3).map((player) => ({ id: player.id, name: player.name, field: visibleAIField(player) }))].map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button></>}
           {phase !== "building" && <section className="game-activity alliance-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
           </div>
         </div>
