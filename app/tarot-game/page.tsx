@@ -891,6 +891,11 @@ export default function TarotGamePage() {
     if (masterGainRef.current) masterGainRef.current.gain.setTargetAtTime(soundMuted ? 0 : masterVolume, audioContextRef.current?.currentTime ?? 0, 0.04);
   }, [masterVolume, soundMuted]);
 
+
+  useEffect(() => () => { void audioContextRef.current?.close(); }, []);
+  const [playerCount, setPlayerCount] = useState(4);
+  const [deckCount, setDeckCount] = useState(1);
+  const [started, setStarted] = useState(false);
   useEffect(() => {
     const audio = musicRef.current;
     if (!audio) return;
@@ -898,11 +903,6 @@ export default function TarotGamePage() {
     if (started && !soundMuted && musicVolume > 0) void audio.play().catch(() => undefined);
     else audio.pause();
   }, [started, musicVolume, soundMuted]);
-
-  useEffect(() => () => { void audioContextRef.current?.close(); }, []);
-  const [playerCount, setPlayerCount] = useState(4);
-  const [deckCount, setDeckCount] = useState(1);
-  const [started, setStarted] = useState(false);
   const [hand, setHand] = useState<TarotCardData[]>([]);
   const [draggedHandCardId, setDraggedHandCardId] = useState<string | null>(null);
   const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null);
@@ -1180,7 +1180,7 @@ export default function TarotGamePage() {
   }
   function closeFirstAskingNotice() {
     setFirstAskingNoticeOpen(false);
-    announce((firstAskingPlayer ?? "The selected player") + " will begin the alliance-asking sequence.");
+    announce("You will begin the alliance-asking sequence. Players start placing cards.");
   }
 
   function placeAt(cell: number) {
