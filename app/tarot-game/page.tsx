@@ -1084,7 +1084,7 @@ export default function TarotGamePage() {
     };
   }, [draggedHandCardId, phase]);
 
-  const sortedHand = useMemo(() => sortHand(hand), [hand]);
+  const sortedHand = hand;
   const selectedCard = useMemo(() => hand.find((card) => card.id === selected), [hand, selected]);
   const placedByCell = useMemo(() => new Map(placed.map((item) => [item.cell, item.card])), [placed]);
   const userBestString = bestString(connectedComponents(placed));
@@ -1203,6 +1203,7 @@ export default function TarotGamePage() {
       setFirstAskingNoticeOpen(true);
       playGameSound("pop");
     }
+    const existingHandCount = nextHand.length;
     const handMap: Record<string, TarotCardData[]> = { You: nextHand };
     nextAI.forEach((player) => { handMap[player.name] = player.hand.slice(); });
     for (let pass = 0; pass < (nextRound === 1 ? 9 : 7); pass++) {
@@ -1213,7 +1214,8 @@ export default function TarotGamePage() {
       }
       if (!remainingDeck.length) break;
     }
-    nextHand = handMap.You;
+    const dealtHand = handMap.You.slice(existingHandCount);
+    nextHand = [...handMap.You.slice(0, existingHandCount), ...sortHand(dealtHand)];
     nextAI = nextAI.map((player) => {
       const aiHand = handMap[player.name];
       const cards = buildAIString(aiHand);
