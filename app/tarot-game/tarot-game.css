@@ -1052,3 +1052,53 @@
   .table-deck-button { width:100px!important; min-height:150px; }
   .table-deck-button img { width:88px!important; height:122px!important; }
 }
+
+.tarot-main-column:has(.building-phase-layout.has-expanded-opponent) .hand-activity-layout,
+.tarot-main-column:has(.building-phase-layout.has-expanded-opponent) .hand-panel,
+.tarot-main-column:has(.building-phase-layout.has-expanded-opponent) .game-activity,
+.tarot-main-column:has(.building-phase-layout.has-expanded-opponent) .preview-boards-bubble { display:none!important; }
+.building-phase-layout.has-expanded-opponent .see-all-opponents { order:100!important; }
+
+/* The alliance view has a full-width canvas for its three-column board grid. */
+.table-surface:has(.alliance-phase-layout) {
+  padding:28px!important;
+  min-height:0;
+}
+.alliance-phase-layout {
+  width:100%!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:22px!important;
+}
+.alliance-phase-layout .your-zone,
+.alliance-phase-layout .opponent-zone {
+  width:100%!important;
+  max-width:none!important;
+  min-width:0!important;
+  padding:16px!important;
+}
+.alliance-phase-layout .your-zone .placement-grid,
+.alliance-phase-layout .opponent-zone .placement-grid {
+  width:100%!important;
+  grid-template-columns:repeat(7,minmax(0,1fr))!important;
+  gap:5px!important;
+  padding:8px!important;
+}
+.alliance-phase-layout .your-zone .placement-cell,
+.alliance-phase-layout .opponent-zone .placement-cell {
+  min-height:62px!important;
+  aspect-ratio:.82!important;
+}
+.alliance-phase-layout .your-zone .zone-head,
+.alliance-phase-layout .opponent-zone .zone-head { min-height:40px; }
+.alliance-activity { margin-top:18px!important; }
+@media(max-width:1100px) {
+  .table-surface:has(.alliance-phase-layout) { padding:18px!important; }
+  .alliance-phase-layout { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+  .alliance-phase-layout .your-zone .placement-cell,
+  .alliance-phase-layout .opponent-zone .placement-cell { min-height:54px!important; }
+}
+@media(max-width:760px) {
+  .alliance-phase-layout { grid-template-columns:1fr!important; }
+  .alliance-phase-layout .your-zone .placement-cell,
+  .alliance-phase-layout .opponent-zone .placement-cell { min-height:48px!important; }
+}
