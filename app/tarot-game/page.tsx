@@ -1185,7 +1185,7 @@ export default function TarotGamePage() {
   }
   function closeFirstAskingNotice() {
     setFirstAskingNoticeOpen(false);
-    announce("You will begin the alliance-asking sequence. Players start placing cards.");
+    announce(firstAskingPlayer === "You" ? "You have the first asking turn. The alliance-asking sequence will begin." : (firstAskingPlayer ?? "The first player") + " has the first asking turn. The alliance-asking sequence will begin.");
   }
 
   function placeAt(cell: number) {
@@ -2317,7 +2317,7 @@ export default function TarotGamePage() {
       {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
       <audio ref={musicRef} src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/Tarocchi%20Music.mp3" loop preload="auto" />
       <header className="tarot-topbar">
-        <a className="tarot-moon-logo" href="https://www.astrologytoday.ca" aria-label="Astrology Today home" title="Astrology Today"><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/astrologytoday-emblem.png" alt="Astrology Today" /></a>
+        <div className="tarot-moon-logo" aria-hidden="true">☾</div>
         <h1 className="tarot-header-title">TAROCCHI</h1>
         <div className="tarot-round-label">ROUND {round}</div>
       </header>
@@ -2375,7 +2375,7 @@ export default function TarotGamePage() {
 
         <div className="tarot-main-column">
           <section className="table-surface">
-            <div className="table-heading"><div><span className="panel-kicker">THE TABLE</span></div><span className="table-status">{started ? (locked ? "ROUND LOCKED" : "BUILDING PHASE") : "WAITING TO START"}</span></div>
+            
             <div className={"player-zones" + (showAllOpponentBoards ? " has-expanded-opponent" : "") + (phase !== "building" ? " alliance-phase-layout" : " building-phase-layout")}>
               <div className="opponent-previews">
               {aiPlayers.slice(0, showAllOpponentBoards ? aiPlayers.length : 4).map((player, index) => {
@@ -2397,7 +2397,6 @@ export default function TarotGamePage() {
                       })}
                     </div>
                     
-                    <div className="prize-pile-summary prize-pile-clickable" role="button" tabIndex={0} onClick={() => setPrizePileViewer(player.name)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setPrizePileViewer(player.name); }}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles[player.name]?.length ?? 0} cards · {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles[player.name] ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
                     <div className="ai-decision">
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Ask to join"}</button>}
                       {phase === "ai-asking" && askingQueue[askingCursor] === player.id && <small>Taking asking turn…</small>}
@@ -2409,8 +2408,7 @@ export default function TarotGamePage() {
                   </div>
                 );
               })}
-                {!showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(true)}>See all opponents</button>}
-                {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Minimize opponents</button>}
+                {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
               </div>
               <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")}>
                 <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
@@ -2425,17 +2423,16 @@ export default function TarotGamePage() {
                   })}
                 </div>
                 <small className="zone-help">{phase === "joining" ? "Select any card, then choose an empty space on any alliance member’s field to move it." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
-                <div className="prize-pile-summary prize-pile-clickable" role="button" tabIndex={0} onClick={() => setPrizePileViewer("You")} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setPrizePileViewer("You"); }}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles.You ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
               </div>
             </div>
-            <div className="table-decks"><button type="button" className="table-deck-button" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button><button type="button" className="table-deck-button" onClick={() => setPrizePileViewer("You")} aria-label={"Open prize pile, " + (prizePiles.You?.length ?? 0) + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>PRIZE PILE</span><small>{prizePiles.You?.length ?? 0} cards</small></button></div>
+            {phase === "building" && <div className="table-decks"><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button><button type="button" className="table-deck-button prize-deck" onClick={() => setPrizePileViewer("You")} aria-label={"Open prize pile, " + (prizePiles.You?.length ?? 0) + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>PRIZE PILE</span><small>{prizePiles.You?.length ?? 0} cards</small></button></div>}
           </section>
 
           <div className="hand-activity-layout">
           <section className="hand-panel">
             <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND ({hand.length})</span></div></div>
             {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} draggable={true} dragging={draggedHandCardId === card.id} cardRef={(node) => { if (node) handCardNodesRef.current.set(card.id, node); else handCardNodesRef.current.delete(card.id); }} onPointerDown={(event) => { if (locked || phase !== "building" || event.button !== 0) return; event.preventDefault(); dragMovedRef.current = false; dragStartRef.current = { x: event.clientX, y: event.clientY }; setDraggedHandCardId(card.id); setDragPointer({ x: event.clientX, y: event.clientY }); }} onClick={() => { if (!locked && !dragMovedRef.current) { playGameSound("card"); setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } dragMovedRef.current = false; }} selected={selected === card.id} />)}{draggedHandCardId && dragPointer && hand.some((card) => card.id === draggedHandCardId) && <div className="hand-drag-ghost" style={{ left: dragPointer.x, top: dragPointer.y }}><CardFace card={hand.find((card) => card.id === draggedHandCardId)!} /></div>}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
-            <p className="game-notice" role="status">{notice}</p>
+            {phase !== "building" && phase !== "asking" && <p className="game-notice" role="status">{notice}</p>}
 
             {phase === "results" && <div className="round-results">
               <strong>Round prize distribution</strong>
@@ -2445,7 +2442,8 @@ export default function TarotGamePage() {
               {excludedPlayer && <p>{excludedPlayer} received no prize cards. Their share went to the trash.</p>}
             </div>}
           </section>
-          <section className="game-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section><button type="button" className="preview-boards-bubble" onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{[{ id: "You", name: "You", field: placed }, ...aiPlayers.slice(0,3).map((player) => ({ id: player.id, name: player.name, field: visibleAIField(player) }))].map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong><small>View all players</small></button>
+          {phase === "building" && <><section className="game-activity building-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section><button type="button" className="preview-boards-bubble" onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{[{ id: "You", name: "You", field: placed }, ...aiPlayers.slice(0,3).map((player) => ({ id: player.id, name: player.name, field: visibleAIField(player) }))].map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button></>}
+          {phase !== "building" && <section className="game-activity alliance-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
           </div>
         </div>
       </section>
