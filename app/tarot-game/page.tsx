@@ -88,6 +88,33 @@ function buildSingleDeck(): TarotCardData[] {
   return cards;
 }
 
+function sortHand(cards: TarotCardData[]): TarotCardData[] {
+  const suitOrder: Record<string, number> = { Wands: 0, Cups: 1, Swords: 2, Pentacles: 3 };
+  const rankOrder = (card: TarotCardData) => {
+    const match = card.name.match(/^(\\d+) of /);
+    if (match) return Number(match[1]);
+    if (card.name.startsWith("Knight of ")) return 11;
+    if (card.name.startsWith("Queen of ")) return 12;
+    if (card.name.startsWith("King of ")) return 13;
+    return 99;
+  };
+  const groupOrder = (card: TarotCardData) => {
+    if (card.suit && !card.name.startsWith("Ace of ") && !card.name.startsWith("Page of ")) return 0;
+    if (card.kind === "PC" || card.major) return 1;
+    if (card.kind === "WC") return 2;
+    if (card.name.startsWith("Ace of ")) return 3;
+    if (card.name.startsWith("Page of ")) return 4;
+    return 5;
+  };
+  return [...cards].sort((a, b) =>
+    groupOrder(a) - groupOrder(b) ||
+    (groupOrder(a) === 0 ? (suitOrder[a.suit ?? ""] ?? 9) - (suitOrder[b.suit ?? ""] ?? 9) || rankOrder(a) - rankOrder(b) : 0) ||
+    (groupOrder(a) >= 3 ? (suitOrder[a.suit ?? ""] ?? 9) - (suitOrder[b.suit ?? ""] ?? 9) : 0) ||
+    a.name.localeCompare(b.name) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
 function buildDeck(deckCount = 1): TarotCardData[] {
   return Array.from({ length: deckCount }, (_, deckIndex) =>
     buildSingleDeck().map((card) => ({
@@ -815,6 +842,7 @@ export default function TarotGamePage() {
   const [soundMuted, setSoundMuted] = useState(false);
   const [showAllOpponentBoards, setShowAllOpponentBoards] = useState(false);
   const [showRules, setShowRules] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
@@ -835,7 +863,7 @@ export default function TarotGamePage() {
     return audioContextRef.current;
   }
 
-  function playGameSound(kind: "card" | "place" | "button" | "alliance" | "reject" | "flourish" | "pop") {
+  function playGameSound(kind: "card" | "place" | "button" | "click" | "alliance" | "reject" | "flourish" | "win" | "pop") {
     const context = getAudioContext();
     const master = masterGainRef.current;
     if (!context || !master || soundMuted || masterVolume <= 0) return;
@@ -882,6 +910,13 @@ export default function TarotGamePage() {
       [[293.66,0],[369.99,0.12],[440,0.24],[587.33,0.38],[739.99,0.52]].forEach(([f,t]) => playTone(f, now+t, 0.42, 0.053));
     } else if (kind === "button") {
       playTone(523.25, now, 0.085, 0.029);
+    } else if (kind === "click") {
+      playTone(1180, now, 0.035, 0.045, "square", 720);
+      playTone(245, now + 0.006, 0.045, 0.026, "triangle", 125);
+    } else if (kind === "win") {
+      [[523.25,0],[659.25,0.14],[783.99,0.28],[1046.5,0.48],[783.99,0.72],[1046.5,0.92],[1318.51,1.16]].forEach(([f,t]) => playTone(f, now+t, 0.58, 0.065));
+      playTone(261.63, now, 1.45, 0.035, "triangle");
+      playTone(392, now+0.28, 1.2, 0.025, "sine");
     } else if (kind === "pop") {
       playTone(180, now, 0.11, 0.135, "triangle", 95);
       playTone(620, now + 0.008, 0.045, 0.04, "sine", 310);
@@ -901,10 +936,16 @@ export default function TarotGamePage() {
     const audio = musicRef.current;
     if (!audio) return;
     audio.volume = soundMuted ? 0 : musicVolume;
-    if (started && !soundMuted && musicVolume > 0) void audio.play().catch(() => undefined);
+    if ((started || phase === "gameover") && !soundMuted && musicVolume > 0) void audio.play().catch(() => undefined);
     else audio.pause();
-  }, [started, musicVolume, soundMuted]);
+  }, [started, phase, musicVolume, soundMuted]);
   const [hand, setHand] = useState<TarotCardData[]>([]);
+  useEffect(() => {
+    setHand((current) => {
+      const sorted = sortHand(current);
+      return current.every((card, index) => card.id === sorted[index]?.id) ? current : sorted;
+    });
+  }, [hand]);
   const [draggedHandCardId, setDraggedHandCardId] = useState<string | null>(null);
   const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null);
   const dragMovedRef = useRef(false);
@@ -914,8 +955,8 @@ export default function TarotGamePage() {
   const [placed, setPlaced] = useState<PlacedCard[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
-  const [roundTimerMinutes, setRoundTimerMinutes] = useState(2);
-  const [seconds, setSeconds] = useState(120);
+  const [roundTimerMinutes, setRoundTimerMinutes] = useState(3);
+  const [seconds, setSeconds] = useState(180);
   const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
   const [activityLog, setActivityLog] = useState<string[]>([]);
   const [round, setRound] = useState(1);
@@ -1055,12 +1096,9 @@ export default function TarotGamePage() {
     const firstSeat = firstAskingPlayer === "You" ? "You" : aiPlayers.find((player) => player.name === firstAskingPlayer)?.id ?? seats[0];
     const start = Math.max(0, seats.indexOf(firstSeat));
     const clockwiseSeatOrder = seats.map((_, index) => seats[(start - index + seats.length) % seats.length]);
-    // Once asking begins, use the actual queue as the source of truth. This
-    // prevents the board grid from drifting from the order used by the game.
-    const queuedSeats = askingQueue.filter((seat) => seats.includes(seat));
-    return queuedSeats.length
-      ? [...queuedSeats, ...clockwiseSeatOrder.filter((seat) => !queuedSeats.includes(seat))]
-      : clockwiseSeatOrder;
+    // Keep the visual seat order fixed for the entire game. The asking queue
+    // controls only the active-player highlight, never the board positions.
+    return clockwiseSeatOrder;
   })();
   const activeAskingSeatId =
     phase === "building"
@@ -1231,14 +1269,6 @@ export default function TarotGamePage() {
     setMusicVolume(0.25);
     setSoundMuted(false);
     setShowAllOpponentBoards(false);
-    setShowLayoutDebugger(false);
-    setActivityTop(50);
-    setActivityRight(52);
-    setActivityWidth(258);
-    setActivityHeight(407);
-    setPreviewRight(8);
-    setPreviewBottom(8);
-    setPreviewWidth(112);
     setPlayerCount(4);
     setDeckCount(1);
     setStarted(false);
@@ -1249,8 +1279,9 @@ export default function TarotGamePage() {
     setPlaced([]);
     setSelected(null);
     setLocked(false);
-    setRoundTimerMinutes(2);
-    setSeconds(120);
+    setRoundTimerMinutes(3);
+    setSeconds(180);
+    setShowResetConfirm(false);
     setNotice("Choose a player count, then start a practice round.");
     setActivityLog([]);
     setRound(1);
@@ -2400,6 +2431,7 @@ export default function TarotGamePage() {
     setGameWinner(leaders.length === 1 ? leaders[0].name : "Tie: " + leaders.map((entry) => entry.name).join(", "));
     setPhase("gameover");
     setStarted(false);
+    playGameSound("win");
     announce("The game has ended because only one player remained with cards, or no playable cards remained. Final scores are based on each player's own Prize Card Pile.");
   }
 
@@ -2418,7 +2450,7 @@ export default function TarotGamePage() {
   const opponentNames = ["North Star", "Moon Garden", "The Seeker", "Sun Keeper", "Wild Rose", "The Oracle", "Stargazer"];
 
   return (
-    <main className="tarot-game-shell" onClick={(event) => { const target = event.target; if (!(target instanceof HTMLElement)) return; if (target.closest(".tarot-card") && !target.closest(".hand-cards")) playGameSound("card"); else if (target.closest("button") && !target.closest(".tarot-card")) playGameSound("button"); }}>
+    <main className="tarot-game-shell" onClick={(event) => { const target = event.target; if (!(target instanceof HTMLElement)) return; if (target.closest(".tarot-card") && !target.closest(".hand-cards")) playGameSound("card"); else if (target.closest("button") && !target.closest(".tarot-card")) playGameSound(target.closest(".game-modal") ? "click" : "button"); }}>
       {firstAskingNoticeOpen && <div className="game-modal-backdrop first-asking-backdrop">
         <section className="game-modal first-asking-modal" role="dialog" aria-modal="true" aria-labelledby="first-asking-title">
           <p className="panel-kicker">THE FIRST MOVE</p>
@@ -2457,7 +2489,7 @@ export default function TarotGamePage() {
             <div className="panel-kicker">TURN ORDER / PRIZE PILE</div>
             {previewSeatOrder.map((seatId) => {
               const name = seatId === "You" ? "You" : aiPlayers.find((player) => player.id === seatId)?.name ?? seatId;
-              return <div className="score-line" key={seatId}><span>{name}</span><strong>{prizePiles[name]?.length ?? 0} cards</strong></div>;
+              return <div className={"score-line" + (activeAskingSeatId === seatId ? " is-asking" : "")} key={seatId}><span>{name}</span><strong>{prizePiles[name]?.length ?? 0} cards</strong></div>;
             })}
           </div>
 
@@ -2481,7 +2513,7 @@ export default function TarotGamePage() {
             <label className="setup-label" htmlFor="tarot-sfx-volume">Sound Effect Volume</label>
             <input id="tarot-sfx-volume" className="sidebar-volume" aria-label="Sound effect volume" type="range" min="0" max="2" step="0.01" value={masterVolume} onChange={(event) => { setMasterVolume(Number(event.target.value)); if (!soundMuted) getAudioContext(); }} />
             <label className="sidebar-mute"><input type="checkbox" checked={soundMuted} onChange={() => setSoundMuted((muted) => !muted)} /><span>{soundMuted ? "Unmute audio" : "Mute audio"}</span></label>
-            <button className="quiet-button reset-game-button" onClick={resetGame}>RESET GAME</button>
+            <button className="quiet-button reset-game-button" onClick={() => setShowResetConfirm(true)}>RESET GAME</button>
           </div>
         </aside>
 
@@ -2571,6 +2603,7 @@ export default function TarotGamePage() {
       </section>
 
       {showRules && <div className="game-modal-backdrop rules-backdrop"><section className="game-modal rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-rules-title"><p className="panel-kicker">TAROCCHI</p><h2 id="tarot-rules-title">CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div><button className="gold-button" onClick={() => setShowRules(false)}>Close</button></section></div>}
+      {showResetConfirm && <div className="game-modal-backdrop reset-confirm-backdrop"><section className="game-modal reset-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="reset-confirm-title"><h2 id="reset-confirm-title">Are you sure you want to reset the game?</h2><div className="reset-confirm-actions"><button className="gold-button" onClick={resetGame}>YES</button><button className="quiet-button" onClick={() => setShowResetConfirm(false)}>NO</button></div></section></div>}
 
       {(allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
