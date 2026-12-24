@@ -1643,3 +1643,71 @@
   overscroll-behavior:contain;
   scrollbar-gutter:stable;
 }
+
+
+/* Expanded preview boards use the same full-strength board styling as alliance boards. */
+.player-zones.building-phase-layout.has-expanded-opponent {
+  display:grid!important;
+  align-items:stretch!important;
+}
+.player-zones.building-phase-layout.has-expanded-opponent .opponent-previews {
+  display:contents!important;
+}
+.player-zones.building-phase-layout.has-expanded-opponent .opponent-zone,
+.player-zones.building-phase-layout.has-expanded-opponent .your-zone {
+  display:flex!important;
+  flex-direction:column!important;
+  align-self:stretch!important;
+  justify-self:stretch!important;
+  width:100%!important;
+  min-width:0!important;
+  min-height:0!important;
+  height:100%!important;
+  padding:12px!important;
+  box-sizing:border-box!important;
+  background:rgba(244,232,205,.93)!important;
+  border:1px solid rgba(219,188,131,.7)!important;
+  box-shadow:0 7px 16px rgba(0,0,0,.12)!important;
+  filter:none!important;
+  opacity:1!important;
+}
+.player-zones.building-phase-layout.has-expanded-opponent .placement-grid {
+  display:grid!important;
+  grid-template-columns:repeat(7,minmax(0,1fr))!important;
+  gap:4px!important;
+  padding:7px!important;
+  background:rgba(68,82,57,.13)!important;
+  border:1px solid rgba(100,83,53,.15)!important;
+  filter:none!important;
+  opacity:1!important;
+  box-sizing:border-box!important;
+}
+.player-zones.building-phase-layout.has-expanded-opponent .placement-cell {
+  display:grid!important;
+  min-width:0!important;
+  min-height:0!important;
+  width:100%!important;
+  height:auto!important;
+  aspect-ratio:7 / 12!important;
+  border:1px dashed rgba(115,98,67,.23)!important;
+  border-radius:2px!important;
+  background:rgba(255,250,238,.24)!important;
+  box-shadow:none!important;
+  outline:none!important;
+  box-sizing:border-box!important;
+  filter:none!important;
+  opacity:1!important;
+}
+.tarot-score-panel .score-line.is-asking > span {
+  font-weight:400!important;
+}
+@media(max-width:1100px) {
+  .player-zones.building-phase-layout.has-expanded-opponent.alliance-large-game {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+}
+@media(max-width:760px) {
+  .player-zones.building-phase-layout.has-expanded-opponent {
+    grid-template-columns:1fr!important;
+  }
+}
