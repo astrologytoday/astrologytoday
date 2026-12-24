@@ -816,9 +816,9 @@ export default function TarotGamePage() {
   const [showAllOpponentBoards, setShowAllOpponentBoards] = useState(false);
   const [showLayoutDebugger, setShowLayoutDebugger] = useState(false);
   const [activityTop, setActivityTop] = useState(50);
-  const [activityRight, setActivityRight] = useState(28);
-  const [activityWidth, setActivityWidth] = useState(260);
-  const [activityHeight, setActivityHeight] = useState(235);
+  const [activityRight, setActivityRight] = useState(52);
+  const [activityWidth, setActivityWidth] = useState(258);
+  const [activityHeight, setActivityHeight] = useState(407);
   const [previewRight, setPreviewRight] = useState(8);
   const [previewBottom, setPreviewBottom] = useState(8);
   const [previewWidth, setPreviewWidth] = useState(112);
@@ -1226,6 +1226,82 @@ export default function TarotGamePage() {
     setRound(nextRound);
     announce("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
   }
+
+  function resetGame() {
+    musicRef.current?.pause();
+    if (musicRef.current) musicRef.current.currentTime = 0;
+    dragMovedRef.current = false;
+    dragStartRef.current = null;
+    handCardNodesRef.current.clear();
+
+    setMasterVolume(2);
+    setMusicVolume(0.25);
+    setSoundMuted(false);
+    setShowAllOpponentBoards(false);
+    setShowLayoutDebugger(false);
+    setActivityTop(50);
+    setActivityRight(52);
+    setActivityWidth(258);
+    setActivityHeight(407);
+    setPreviewRight(8);
+    setPreviewBottom(8);
+    setPreviewWidth(112);
+    setPlayerCount(4);
+    setDeckCount(1);
+    setStarted(false);
+    setHand([]);
+    setDraggedHandCardId(null);
+    setDragPointer(null);
+    setDeck([]);
+    setPlaced([]);
+    setSelected(null);
+    setLocked(false);
+    setRoundTimerMinutes(2);
+    setSeconds(120);
+    setNotice("Choose a player count, then start a practice round.");
+    setActivityLog([]);
+    setRound(1);
+    setAiPlayers([]);
+    setPhase("building");
+    setJudgementTarget(null);
+    setExcludedPlayer(null);
+    setRoundAward({});
+    setPrizePiles({});
+    setRoundPrizeCards({});
+    setWinningTeam([]);
+    setGameWinner(null);
+    setTeamNames([]);
+    setDealerIndex(0);
+    setAskingStartIndex(null);
+    setJoiningTarget(null);
+    setJoiningCardId(null);
+    setJoiningPlaced([]);
+    setJoiningSourceIds([]);
+    setJoiningSourceOwners({});
+    setJoiningBoards({});
+    setJoiningSelectedOwner(null);
+    setJoiningTargetNames([]);
+    setAskingQueue([]);
+    setAskingCursor(0);
+    setResolveAskingAfterJoin(false);
+    setAlliances([]);
+    setPendingInvite(null);
+    setPrizePileViewer(null);
+    setTrashPile([]);
+    setTrashPileViewer(false);
+    setHangedAlert(null);
+    setUserAskedThisTurn(false);
+    setRejectedBy(null);
+    setAskFeedback(null);
+    setRoundTieSummary(null);
+    setRoundResultsMinimized(false);
+    setHangedBy(null);
+    setGameEnding(false);
+    setAllianceNotice(null);
+    setFirstAskingPlayer(null);
+    setFirstAskingNoticeOpen(false);
+  }
+
   function closeFirstAskingNotice() {
     setFirstAskingNoticeOpen(false);
     announce(firstAskingPlayer === "You" ? "You have the first asking turn. The alliance-asking sequence will begin." : (firstAskingPlayer ?? "The first player") + " has the first asking turn. The alliance-asking sequence will begin.");
@@ -2370,18 +2446,18 @@ export default function TarotGamePage() {
           <div className="tarot-panel">
             <div className="panel-kicker">GAME SETUP</div>
                         <label className="setup-label" htmlFor="player-count">Players</label>
-            <select id="player-count" value={playerCount} onChange={(event) => setPlayerCount(Number(event.target.value))} disabled={started && !locked}>
+            <select id="player-count" value={playerCount} onChange={(event) => setPlayerCount(Number(event.target.value))} disabled={started}>
               {[3, 4, 5, 6, 7, 8].map((count) => <option key={count} value={count}>{count} players</option>)}
             </select>
             <label className="setup-label" htmlFor="round-timer">Round timer</label>
-            <select id="round-timer" value={roundTimerMinutes} onChange={(event) => { const minutes = Number(event.target.value); setRoundTimerMinutes(minutes); if (!started || locked) setSeconds(minutes * 60); }} disabled={started && !locked}>
+            <select id="round-timer" value={roundTimerMinutes} onChange={(event) => { const minutes = Number(event.target.value); setRoundTimerMinutes(minutes); if (!started) setSeconds(minutes * 60); }} disabled={started && !locked}>
               {[1, 2, 3, 4, 5].map((minutes) => <option key={minutes} value={minutes}>{minutes} minute{minutes === 1 ? "" : "s"}</option>)}
             </select>
             <label className="setup-label" htmlFor="deck-count">Number of decks</label>
             <select id="deck-count" value={deckCount} onChange={(event) => setDeckCount(Number(event.target.value))} disabled={started && !locked}>
               {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} {count === 1 ? "deck" : "decks"}</option>)}
             </select>
-            <button className="gold-button" onClick={() => startRound(1)}>START</button>
+            <button className="gold-button" onClick={() => startRound(1)} disabled={started}>START</button>
           </div>
 
           <div className="tarot-panel tarot-score-panel">
@@ -2397,7 +2473,7 @@ export default function TarotGamePage() {
             <div className="panel-kicker">ROUND TIMER</div>
             <div className={"timer-readout" + (seconds <= 10 ? " timer-warning" : "")}>{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</div>
             <div className="timer-track"><span style={{ width: (seconds / (roundTimerMinutes * 60)) * 100 + "%" }} /></div>
-            <p>{phase === "gameover" ? "Game complete" : locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
+            <p>{phase === "gameover" ? "Game complete" : started ? (locked ? "Alliance phase" : "Build your strings") : "Timer starts when you deal"}</p>
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
             {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
             {phase === "ai-asking" && <p className="asking-turn-label">{askingCursor < askingQueue.length ? (aiPlayers.find((player) => player.id === askingQueue[askingCursor])?.name ?? "Next computer") + " is considering an alliance…" : "All computer turns are complete. Resolving the winning team."}</p>}
@@ -2413,6 +2489,7 @@ export default function TarotGamePage() {
             <label className="setup-label" htmlFor="tarot-sfx-volume">Sound Effect Volume</label>
             <input id="tarot-sfx-volume" className="sidebar-volume" aria-label="Sound effect volume" type="range" min="0" max="2" step="0.01" value={masterVolume} onChange={(event) => { setMasterVolume(Number(event.target.value)); if (!soundMuted) getAudioContext(); }} />
             <label className="sidebar-mute"><input type="checkbox" checked={soundMuted} onChange={() => setSoundMuted((muted) => !muted)} /><span>{soundMuted ? "Unmute audio" : "Mute audio"}</span></label>
+            <button className="quiet-button reset-game-button" onClick={resetGame}>RESET GAME</button>
           </div>
         </aside>
 
@@ -2476,7 +2553,20 @@ export default function TarotGamePage() {
               {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
             </div>
             {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button><button type="button" className="table-deck-button prize-deck" onClick={() => setPrizePileViewer("You")} aria-label={"Open prize pile, " + (prizePiles.You?.length ?? 0) + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>PRIZE PILE</span><small>{prizePiles.You?.length ?? 0} cards</small></button></div>}
-          {phase === "building" && !showAllOpponentBoards && <><button type="button" className="layout-debug-toggle" onClick={() => setShowLayoutDebugger((value) => !value)}>Layout debugger</button>{showLayoutDebugger && <section className="layout-debugger"><strong>LAYOUT DEBUGGER</strong><label>Activity top (%)<input type="number" value={activityTop} onChange={(event) => setActivityTop(Number(event.target.value))}/></label><label>Activity right (px)<input type="number" value={activityRight} onChange={(event) => setActivityRight(Number(event.target.value))}/></label><label>Activity width (px)<input type="number" value={activityWidth} onChange={(event) => setActivityWidth(Number(event.target.value))}/></label><label>Activity height (px)<input type="number" value={activityHeight} onChange={(event) => setActivityHeight(Number(event.target.value))}/></label><label>Preview right (px)<input type="number" value={previewRight} onChange={(event) => setPreviewRight(Number(event.target.value))}/></label><label>Preview bottom (px)<input type="number" value={previewBottom} onChange={(event) => setPreviewBottom(Number(event.target.value))}/></label><label>Preview width (px)<input type="number" value={previewWidth} onChange={(event) => setPreviewWidth(Number(event.target.value))}/></label></section>}<section className="game-activity building-activity" style={{top:activityTop+"%",right:activityRight,width:activityWidth,height:activityHeight,maxHeight:"none",transform:"translateY(-50%)"}} aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section><button type="button" className="preview-boards-bubble" style={{right:previewRight,bottom:previewBottom,width:previewWidth}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button></>}
+          {phase === "building" && !showAllOpponentBoards && <>
+            <button type="button" className="layout-debug-toggle" onClick={() => setShowLayoutDebugger((value) => !value)}>Layout controls</button>
+            {showLayoutDebugger && <section className="layout-debugger">
+              <strong>LAYOUT CONTROLS</strong>
+              <label>Activity up / down (%)<input type="number" value={activityTop} onChange={(event) => setActivityTop(Number(event.target.value))}/></label>
+              <label>Activity left / right (px)<input type="number" value={activityRight} onChange={(event) => setActivityRight(Number(event.target.value))}/></label>
+              <label>Activity width (px)<input type="number" value={activityWidth} onChange={(event) => setActivityWidth(Number(event.target.value))}/></label>
+              <label>Activity height (px)<input type="number" value={activityHeight} onChange={(event) => setActivityHeight(Number(event.target.value))}/></label>
+              <label>Preview left / right (px)<input type="number" value={previewRight} onChange={(event) => setPreviewRight(Number(event.target.value))}/></label>
+              <label>Preview up / down (px)<input type="number" value={previewBottom} onChange={(event) => setPreviewBottom(Number(event.target.value))}/></label>
+            </section>}
+            <section className="game-activity building-activity" style={{top:activityTop+"%",right:activityRight,width:activityWidth,height:activityHeight,maxHeight:"none",transform:"translateY(-50%)"}} aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>
+            <button type="button" className="preview-boards-bubble" style={{right:previewRight,bottom:previewBottom,width:previewWidth}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>
+          </>}
           </section>
 
           <div className="hand-activity-layout">
