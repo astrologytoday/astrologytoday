@@ -599,3 +599,46 @@
   .tarot-header-title { font-size:1.35rem; letter-spacing:.12em; }
   .tarot-moon-logo { width:36px; height:36px; font-size:25px; }
 }
+
+
+/* Refined board overview: own board beside a 2x2 opponent preview */
+.tarot-moon-logo { position:relative; display:grid; place-items:center; }
+.tarot-moon-logo svg { display:block; width:25px; height:25px; fill:currentColor; flex:none; }
+.tarot-moon-logo span { transform:none; }
+.player-zones:not(.has-expanded-opponent) { grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr); gap:12px; align-items:start; }
+.player-zones:not(.has-expanded-opponent) .your-zone { grid-column:1; grid-row:1; }
+.opponent-previews { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-content:start; grid-column:2; grid-row:1; }
+.opponent-zone { grid-column:auto; grid-row:auto; min-width:0; padding:7px; }
+.opponent-zone .zone-head { gap:4px; margin-bottom:5px; }
+.opponent-zone .player-avatar { width:20px; height:20px; flex-basis:20px; font-size:.62rem; }
+.opponent-zone .zone-head strong { font-size:.58rem; line-height:1.1; }
+.opponent-zone .zone-head small { font-size:.4rem; letter-spacing:.04em; }
+.opponent-zone .zone-points { font-size:.5rem; }
+.opponent-zone .placement-grid { gap:1px; padding:2px; }
+.opponent-zone .placement-cell { aspect-ratio:.69; border-radius:1px; }
+.opponent-zone .ai-decision { display:none; }
+.player-zones.has-expanded-opponent { display:block; }
+.player-zones.has-expanded-opponent .opponent-previews { grid-column:auto; grid-row:auto; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.player-zones.has-expanded-opponent .opponent-zone { padding:12px; cursor:default; }
+.player-zones.has-expanded-opponent .opponent-zone .zone-head { gap:9px; margin-bottom:10px; }
+.player-zones.has-expanded-opponent .opponent-zone .player-avatar { width:29px; height:29px; flex-basis:29px; font-size:.9rem; }
+.player-zones.has-expanded-opponent .opponent-zone .zone-head strong { font-size:.76rem; }
+.player-zones.has-expanded-opponent .opponent-zone .zone-head small { font-size:.55rem; }
+.player-zones.has-expanded-opponent .opponent-zone .zone-points { font-size:.7rem; }
+.player-zones.has-expanded-opponent .opponent-zone .placement-grid { gap:4px; padding:7px; }
+.player-zones.has-expanded-opponent .opponent-zone .placement-cell { border-radius:4px; }
+.player-zones.has-expanded-opponent .opponent-zone .prize-pile-summary { display:flex; }
+.player-zones.has-expanded-opponent .opponent-zone .ai-decision { display:block; }
+.player-zones.has-expanded-opponent .opponent-zone .ai-decision small { font-size:.62rem; }
+.player-zones.has-expanded-opponent .own-board-hidden { display:none; }
+.player-zones.has-expanded-opponent .return-own-board { margin-bottom:12px; }
+@media (max-width:900px) {
+  .player-zones:not(.has-expanded-opponent) { grid-template-columns:minmax(0,1fr) minmax(0,.9fr); }
+  .opponent-previews { gap:6px; }
+}
+@media (max-width:680px) {
+  .player-zones:not(.has-expanded-opponent) { grid-template-columns:1fr; }
+  .player-zones:not(.has-expanded-opponent) .your-zone { grid-column:1; grid-row:1; }
+  .player-zones:not(.has-expanded-opponent) .opponent-previews { grid-column:1; grid-row:2; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .player-zones.has-expanded-opponent .opponent-previews { grid-template-columns:1fr; }
+}
