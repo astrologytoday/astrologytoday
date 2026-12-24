@@ -1495,3 +1495,67 @@
   font-size:.78rem;
 }
 .rules-points-list strong { color:#8b6b37; white-space:nowrap; }
+
+
+/* Rules button keeps the original ROUND label styling, without a fill. */
+.rules-trigger {
+  background:transparent!important;
+  border:1px solid rgba(219,184,119,.42)!important;
+  color:#e5c88f!important;
+  cursor:pointer!important;
+  transition:transform .18s ease,color .18s ease,border-color .18s ease;
+}
+.rules-trigger:hover {
+  background:transparent!important;
+  color:#f2d9a8!important;
+  border-color:rgba(242,217,168,.72)!important;
+  transform:translateY(-2px);
+}
+.rules-trigger:active { transform:translateY(0); }
+
+/* A clean, table-like card scoring chart. */
+.rules-modal {
+  width:min(440px,calc(100vw - 32px))!important;
+  padding:26px!important;
+}
+.rules-modal h2 {
+  margin:4px 0 18px!important;
+  color:#6e5838!important;
+  letter-spacing:.08em;
+  font-size:1.25rem!important;
+}
+.rules-points-list {
+  display:grid!important;
+  gap:0!important;
+  margin:14px 0 4px!important;
+  overflow:hidden;
+  border:1px solid rgba(184,151,100,.38);
+  border-radius:10px;
+  background:rgba(248,243,232,.72);
+}
+.rules-points-list > div {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center!important;
+  gap:16px!important;
+  min-height:48px;
+  padding:11px 15px!important;
+  border:0!important;
+  border-bottom:1px solid rgba(184,151,100,.24)!important;
+  border-radius:0!important;
+  background:transparent!important;
+  color:#665238!important;
+  font-size:.78rem!important;
+  letter-spacing:.055em;
+}
+.rules-points-list > div:last-child { border-bottom:0!important; }
+.rules-points-list > div:nth-child(odd) { background:rgba(184,151,100,.055)!important; }
+.rules-points-list span { font-weight:650; }
+.rules-points-list strong {
+  min-width:72px;
+  color:#98713a!important;
+  text-align:right;
+  white-space:nowrap;
+  font-size:.78rem;
+  letter-spacing:0;
+}
