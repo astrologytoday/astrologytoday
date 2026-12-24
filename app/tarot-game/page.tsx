@@ -2533,7 +2533,7 @@ export default function TarotGamePage() {
             <div className="timer-track"><span style={{ width: (seconds / (roundTimerMinutes * 60)) * 100 + "%" }} /></div>
             <p>{phase === "gameover" ? "Game complete" : started ? (locked ? "Alliance phase" : "Build your strings") : "Timer starts when you deal"}</p>
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
-            {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>End turn</button>}
+            {(phase === "asking" || phase === "joining") && <button className="quiet-button" onClick={phase === "joining" ? finishJoining : finishAsking}>End turn</button>}
             {phase === "ai-asking" && <p className="asking-turn-label">{askingCursor < askingQueue.length ? (aiPlayers.find((player) => player.id === askingQueue[askingCursor])?.name ?? "Next computer") + " is considering an alliance…" : "All computer turns are complete. Resolving the winning team."}</p>}
             {phase === "results" && (!gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand)))
               ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Continue playing / deal next round</button>
@@ -2608,7 +2608,7 @@ export default function TarotGamePage() {
                     </div>;
                   })}
                 </div>
-                {phase === "joining" && joiningTarget && <button className="ask-button own-finish-joining" onClick={finishJoining}>Finish alliance rearrangement</button>}
+                
                 <small className="zone-help">{phase === "joining" ? "" : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
               </div>
               {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
