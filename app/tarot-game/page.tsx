@@ -2432,7 +2432,7 @@ export default function TarotGamePage() {
                       {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining}>Finish joining</button>}
                       {phase === "joining" && isJoinMember && <small>{isJoinTarget ? "Accepting team field. All alliance fields are editable." : "Alliance field. Select cards here and move them to another member field."}</small>}
                       {phase === "results" && <small>Prize cards this round: {roundPrizeCards[player.name]?.length ?? 0} · Pile total: {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</small>}
-                      {phase !== "asking" && phase !== "ai-asking" && phase !== "ai-invite" && phase !== "joining" && phase !== "results" && <small>{teamNames.includes(player.name) ? "Joined your team" : "Waiting for a challenge"}</small>}
+                      {phase !== "asking" && phase !== "ai-asking" && phase !== "ai-invite" && phase !== "joining" && phase !== "results" && teamNames.includes(player.name) && <small>Joined your team</small>}
                     </div>
                   </div>
                 );
