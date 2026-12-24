@@ -754,3 +754,189 @@
 .preview-mini-board b { font-size:.5rem; line-height:1.1; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .preview-mini-board i { display:grid; grid-template-columns:repeat(4,1fr); gap:2px; }
 .preview-mini-board em { display:grid; place-items:center; min-width:0; aspect-ratio:1.1; border:1px solid rgba(170,137,83,.2); border-radius:2px; background:rgba(196,173,130,.12); color:#a47c3d; font-size:.4rem; font-style:normal; }
+
+
+/* Layout corrections from the latest Tarocchi review */
+.tarot-moon-logo {
+  display:grid;
+  place-items:center;
+  width:48px;
+  height:48px;
+  border:0;
+  background:transparent;
+  color:#f0dfbd;
+  font-family:Georgia,serif;
+  font-size:48px;
+  line-height:1;
+  pointer-events:none;
+}
+.tarot-moon-logo img { display:none; }
+.table-heading { display:none!important; }
+
+/* Building phase: keep all auxiliary panels within the green table surface. */
+.table-surface { min-height:570px; padding:34px 330px 34px 178px; overflow:visible; }
+.building-phase-layout { display:block!important; }
+.building-phase-layout .your-zone {
+  width:min(100%,380px)!important;
+  max-width:380px;
+  margin:0 auto!important;
+}
+.building-phase-layout .your-zone .placement-grid { width:100%; }
+.table-decks {
+  left:34px!important;
+  top:50%!important;
+  transform:translateY(-50%)!important;
+  gap:25px!important;
+}
+.table-deck-button {
+  width:124px!important;
+  padding:0 0 10px!important;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  overflow:visible!important;
+}
+.table-deck-button img {
+  width:108px!important;
+  height:150px!important;
+  object-fit:cover;
+  border-radius:5px;
+}
+.table-deck-button span,
+.table-deck-button small {
+  display:block;
+  width:100%;
+  padding:4px 5px;
+  border:1px solid rgba(193,157,101,.48);
+  border-radius:6px;
+  background:rgba(247,239,222,.9);
+  text-align:center;
+}
+.table-deck-button .unused { display:none; }
+.building-activity {
+  position:absolute;
+  top:44px;
+  right:28px;
+  width:260px;
+  max-height:235px;
+  z-index:2;
+  padding:14px!important;
+}
+.preview-boards-bubble {
+  position:absolute;
+  right:28px;
+  bottom:28px;
+  width:210px!important;
+  margin:0!important;
+  padding:10px!important;
+  z-index:2;
+}
+.preview-boards-mini { gap:4px!important; }
+.preview-boards-mini .preview-mini-board {
+  aspect-ratio:1!important;
+  min-width:0;
+  padding:4px!important;
+  border-radius:9px!important;
+  overflow:hidden;
+}
+.preview-mini-board i { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.preview-mini-board em { aspect-ratio:1!important; }
+.preview-boards-bubble > strong { margin-top:2px; }
+.hand-panel .game-notice { display:none!important; }
+
+/* Expanded preview: the human board participates in the same grid as AI boards. */
+.building-phase-layout.has-expanded-opponent {
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  align-items:start;
+  gap:14px!important;
+}
+.building-phase-layout.has-expanded-opponent .your-zone,
+.building-phase-layout.has-expanded-opponent .opponent-zone {
+  grid-column:auto!important;
+  grid-row:auto!important;
+  width:100%!important;
+  max-width:none!important;
+  margin:0!important;
+}
+.building-phase-layout.has-expanded-opponent .opponent-previews {
+  display:contents!important;
+}
+.building-phase-layout.has-expanded-opponent .opponent-zone {
+  padding:10px!important;
+}
+.building-phase-layout.has-expanded-opponent .opponent-zone .placement-grid,
+.building-phase-layout.has-expanded-opponent .your-zone .placement-grid {
+  gap:3px!important;
+  padding:5px!important;
+}
+.building-phase-layout.has-expanded-opponent .opponent-zone .placement-cell,
+.building-phase-layout.has-expanded-opponent .your-zone .placement-cell {
+  aspect-ratio:.69;
+  border-radius:3px!important;
+}
+.building-phase-layout.has-expanded-opponent .see-all-opponents {
+  grid-column:1/-1;
+}
+
+/* Alliance boards use a uniform grid and omit the building-phase decks. */
+.alliance-phase-layout {
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  align-items:start!important;
+  gap:14px!important;
+}
+.alliance-phase-layout .opponent-previews { display:contents!important; }
+.alliance-phase-layout .your-zone,
+.alliance-phase-layout .opponent-zone {
+  grid-column:auto!important;
+  grid-row:auto!important;
+  width:100%!important;
+  max-width:none!important;
+  margin:0!important;
+  padding:12px!important;
+}
+.alliance-phase-layout .your-zone .placement-grid,
+.alliance-phase-layout .opponent-zone .placement-grid {
+  gap:4px!important;
+  padding:7px!important;
+}
+.alliance-phase-layout .your-zone .placement-cell,
+.alliance-phase-layout .opponent-zone .placement-cell {
+  aspect-ratio:.69;
+  border-radius:4px!important;
+}
+.alliance-phase-layout .your-zone .zone-help,
+.alliance-phase-layout .opponent-zone .prize-pile-summary { display:none!important; }
+.alliance-activity {
+  grid-column:1/-1;
+  grid-row:auto;
+  max-height:260px;
+  margin:0;
+}
+.hand-activity-layout:has(.alliance-activity) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:12px;
+}
+.hand-activity-layout:has(.alliance-activity) .hand-panel,
+.hand-activity-layout:has(.alliance-activity) .alliance-activity {
+  grid-column:1;
+  grid-row:auto;
+}
+@media(max-width:1100px) {
+  .table-surface { padding:300px 20px 260px!important; }
+  .table-decks { top:22px!important; left:50%!important; transform:translateX(-50%)!important; flex-direction:row!important; }
+  .building-activity { top:auto; bottom:24px; left:20px; right:20px; width:auto; }
+  .preview-boards-bubble { right:20px; bottom:24px; width:190px!important; }
+  .building-phase-layout.has-expanded-opponent { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+}
+@media(max-width:760px) {
+  .table-surface { padding:245px 12px 270px!important; }
+  .table-deck-button { width:100px!important; }
+  .table-deck-button img { width:82px!important; height:116px!important; }
+  .building-activity { left:12px; right:12px; bottom:150px; max-height:110px; }
+  .preview-boards-bubble { width:160px!important; right:12px; bottom:12px; }
+  .building-phase-layout.has-expanded-opponent,
+  .alliance-phase-layout { grid-template-columns:1fr!important; }
+}
