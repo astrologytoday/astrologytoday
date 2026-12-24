@@ -1282,7 +1282,7 @@
   gap:18px!important;
 }
 .alliance-phase-layout.alliance-small-game { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
-.alliance-phase-layout.alliance-large-game { grid-template-columns:repeat(3,minmax(0,1fr))!important; }
+.alliance-phase-layout.alliance-large-game { grid-template-columns:repeat(4,minmax(0,1fr))!important; }
 .alliance-phase-layout .opponent-previews { display:contents!important; }
 .alliance-phase-layout .your-zone,
 .alliance-phase-layout .opponent-zone {
@@ -1424,3 +1424,74 @@
   width:72px;
   flex:0 0 72px;
 }
+
+
+/* Return the board layouts to the original 2-column / 4-column arrangement. */
+.alliance-phase-layout.alliance-small-game { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+.alliance-phase-layout.alliance-large-game { grid-template-columns:repeat(4,minmax(0,1fr))!important; }
+.building-phase-layout.has-expanded-opponent.alliance-small-game { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+.building-phase-layout.has-expanded-opponent.alliance-large-game { grid-template-columns:repeat(4,minmax(0,1fr))!important; }
+.alliance-phase-layout .your-zone,
+.alliance-phase-layout .opponent-zone { padding:12px!important; }
+.alliance-phase-layout .your-zone .placement-grid,
+.alliance-phase-layout .opponent-zone .placement-grid,
+.building-phase-layout.has-expanded-opponent .your-zone .placement-grid,
+.building-phase-layout.has-expanded-opponent .opponent-zone .placement-grid {
+  gap:4px!important;
+  padding:7px!important;
+}
+.alliance-phase-layout .your-zone .placement-cell,
+.alliance-phase-layout .opponent-zone .placement-cell {
+  min-height:0!important;
+  aspect-ratio:7 / 12!important;
+  border-radius:2px!important;
+}
+/* Expanded preview panels keep the original grid but use a shorter cell shape. */
+.building-phase-layout.has-expanded-opponent .your-zone .placement-cell,
+.building-phase-layout.has-expanded-opponent .opponent-zone .placement-cell {
+  min-height:0!important;
+  aspect-ratio:.82!important;
+  border-radius:2px!important;
+}
+@media(max-width:1100px) {
+  .alliance-phase-layout.alliance-large-game,
+  .building-phase-layout.has-expanded-opponent.alliance-large-game { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+}
+@media(max-width:760px) {
+  .alliance-phase-layout.alliance-small-game,
+  .alliance-phase-layout.alliance-large-game,
+  .building-phase-layout.has-expanded-opponent.alliance-small-game,
+  .building-phase-layout.has-expanded-opponent.alliance-large-game { grid-template-columns:1fr!important; }
+}
+
+/* The activity panel and preview launcher are positioned on the table canvas. */
+.building-activity { position:absolute!important; }
+.preview-boards-bubble { position:absolute!important; }
+
+/* Rules button and scoring reference. */
+.rules-trigger {
+  width:auto!important;
+  margin:0!important;
+  padding:8px 14px!important;
+  border:1px solid rgba(219,184,119,.42)!important;
+  background:rgba(22,31,29,.48)!important;
+  color:#e5c88f!important;
+  font:inherit!important;
+  cursor:pointer;
+}
+.rules-backdrop { z-index:130!important; }
+.rules-modal { max-height:86vh; overflow:auto; }
+.rules-points-list { display:grid; gap:7px; margin:18px 0; }
+.rules-points-list > div {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:14px;
+  padding:9px 11px;
+  border:1px solid rgba(184,151,100,.28);
+  border-radius:8px;
+  background:rgba(184,151,100,.08);
+  color:#6e5838;
+  font-size:.78rem;
+}
+.rules-points-list strong { color:#8b6b37; white-space:nowrap; }
