@@ -983,6 +983,8 @@ export default function TarotGamePage() {
   const [prizePileViewer, setPrizePileViewer] = useState<string | null>(null);
   const [trashPile, setTrashPile] = useState<TarotCardData[]>([]);
   const [trashPileViewer, setTrashPileViewer] = useState(false);
+  const [deckViewer, setDeckViewer] = useState(false);
+  const [deckViewerCards, setDeckViewerCards] = useState<TarotCardData[]>([]);
   const [hangedAlert, setHangedAlert] = useState<{ actor: string; target: string; card: "The Hanged Man" | "The Last Judgement" } | null>(null);
   const [userAskedThisTurn, setUserAskedThisTurn] = useState(false);
   const [rejectedBy, setRejectedBy] = useState<string | null>(null);
@@ -1174,6 +1176,9 @@ export default function TarotGamePage() {
 
   function startRound(nextRound = 1) {
     setRoundResultsMinimized(false);
+    setShowAllOpponentBoards(false);
+    setDeckViewer(false);
+    setDeckViewerCards([]);
     if (nextRound === 1) setActivityLog([]);
     let remainingDeck = nextRound === 1 ? shuffle(buildDeck(deckCount)) : deck.slice();
     let nextHand = nextRound === 1 ? [] : hand.slice();
@@ -1310,8 +1315,12 @@ export default function TarotGamePage() {
     setAlliances([]);
     setPendingInvite(null);
     setPrizePileViewer(null);
+    setDeckViewer(false);
+    setDeckViewerCards([]);
     setTrashPile([]);
     setTrashPileViewer(false);
+    setDeckViewer(false);
+    setDeckViewerCards([]);
     setHangedAlert(null);
     setUserAskedThisTurn(false);
     setRejectedBy(null);
@@ -2576,7 +2585,7 @@ export default function TarotGamePage() {
               </div>
               {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
             </div>
-            {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button><button type="button" className="table-deck-button prize-deck" onClick={() => setPrizePileViewer("You")} aria-label={"Open prize pile, " + (prizePiles.You?.length ?? 0) + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>PRIZE PILE</span><small>{prizePiles.You?.length ?? 0} cards</small></button></div>}
+            {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button prize-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(false); setDeckViewerCards(shuffle(deck)); setDeckViewer(true); }} aria-label={"Open deck, " + deck.length + " cards remaining"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{deck.length} cards</small></button><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setDeckViewer(false); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button></div>}
           {phase === "building" && !showAllOpponentBoards && <>
             <section className="game-activity building-activity" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>
             <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>
@@ -2605,15 +2614,15 @@ export default function TarotGamePage() {
       {showRules && <div className="game-modal-backdrop rules-backdrop"><section className="game-modal rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-rules-title"><p className="panel-kicker">TAROCCHI</p><h2 id="tarot-rules-title">CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div><button className="gold-button" onClick={() => setShowRules(false)}>Close</button></section></div>}
       {showResetConfirm && <div className="game-modal-backdrop reset-confirm-backdrop"><section className="game-modal reset-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="reset-confirm-title"><h2 id="reset-confirm-title">Are you sure you want to reset the game?</h2><div className="reset-confirm-actions"><button className="gold-button" onClick={resetGame}>YES</button><button className="quiet-button" onClick={() => setShowResetConfirm(false)}>NO</button></div></section></div>}
 
-      {(allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
-        <section className="game-modal" role="dialog" aria-modal="true">
+      {(allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer || deckViewer) && <div className="game-modal-backdrop">
+        <section className={"game-modal" + (phase === "results" && !prizePileViewer && !trashPileViewer && !deckViewer ? " round-results-dialog" : "")} role="dialog" aria-modal="true">
           {allianceNotice && <div className="alliance-formed-notice">
             <p className="panel-kicker">ALLIANCE FORMED</p>
             <h2>{allianceNotice.members.join(" + ")}</h2>
             <p>The alliance has formed successfully. Their strongest legal connected string is worth {allianceNotice.score} points.</p>
             <button className="gold-button" onClick={() => setAllianceNotice(null)}>Continue</button>
           </div>}
-          {!allianceNotice && phase === "gameover" && !prizePileViewer && !trashPileViewer && <>
+          {!allianceNotice && phase === "gameover" && !prizePileViewer && !trashPileViewer && !deckViewer && <>
             <p className="panel-kicker">GAME COMPLETE</p>
             <div className="game-winner-announcement">
               <span className="game-winner-sparkle" aria-hidden="true">✦</span>
@@ -2654,6 +2663,12 @@ export default function TarotGamePage() {
             <button className="gold-button" onClick={() => !gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand))) ? startRound(round + 1) : finishGame()}>
               {!gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand))) ? "Continue playing" : "Finish game and reveal winner"}
             </button>
+          </>}
+          {deckViewer && <>
+            <p className="panel-kicker">DECK</p><h2>Cards remaining</h2>
+            <p>{deck.length} cards remaining in the deck</p>
+            <div className="prize-pile-gallery">{deckViewerCards.map((card, index) => <div key={card.id + "-deck-" + index}><CardFace card={card} /><small>{card.name} · {card.points} pts</small></div>)}</div>
+            <button className="quiet-button" onClick={() => { setDeckViewer(false); setDeckViewerCards([]); }}>Close deck</button>
           </>}
           {trashPileViewer && <>
             <p className="panel-kicker">TRASH PILE</p><h2>Discarded cards</h2>
