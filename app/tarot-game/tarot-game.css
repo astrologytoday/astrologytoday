@@ -742,3 +742,10 @@
  .hand-cards { grid-template-columns:repeat(4,minmax(0,1fr)); }
  .alliance-phase-layout { grid-template-columns:1fr!important; }
 }
+
+.building-phase-layout.has-expanded-opponent .opponent-previews { display:grid!important; grid-column:2; grid-row:1; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.building-phase-layout.has-expanded-opponent .your-zone { grid-column:1; grid-row:1; }
+.building-phase-layout.has-expanded-opponent .opponent-zone { display:block!important; }
+.building-phase-layout.has-expanded-opponent .opponent-zone .ai-decision { display:block!important; }
+.building-phase-layout.has-expanded-opponent .opponent-zone .prize-pile-summary { display:flex!important; }
+.building-phase-layout .game-notice { display:none; }
