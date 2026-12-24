@@ -47,10 +47,10 @@ const planetCards = [
 ] as const;
 
 const suits = [
-  { name: "Wands", element: "Fire", glyph: "♣", signs: ["Aries", "Leo", "Sagittarius"], decans: ["Mars", "Sun", "Venus", "Saturn", "Jupiter", "Mars", "Mercury", "Moon", "Saturn"], court: ["Sagittarius", "Leo", "Aries"] },
-  { name: "Cups", element: "Water", glyph: "♥", signs: ["Cancer", "Scorpio", "Pisces"], decans: ["Venus", "Mercury", "Moon", "Mars", "Sun", "Venus", "Saturn", "Jupiter", "Mars"], court: ["Pisces", "Scorpio", "Cancer"] },
-  { name: "Swords", element: "Air", glyph: "♠", signs: ["Libra", "Aquarius", "Gemini"], decans: ["Moon", "Saturn", "Jupiter", "Venus", "Mercury", "Moon", "Jupiter", "Mars", "Sun"], court: ["Gemini", "Aquarius", "Libra"] },
   { name: "Pentacles", element: "Earth", glyph: "♦", signs: ["Capricorn", "Taurus", "Virgo"], decans: ["Jupiter", "Mars", "Sun", "Mercury", "Moon", "Saturn", "Sun", "Venus", "Mercury"], court: ["Virgo", "Taurus", "Capricorn"] },
+  { name: "Cups", element: "Water", glyph: "♥", signs: ["Cancer", "Scorpio", "Pisces"], decans: ["Venus", "Mercury", "Moon", "Mars", "Sun", "Venus", "Saturn", "Jupiter", "Mars"], court: ["Pisces", "Scorpio", "Cancer"] },
+  { name: "Wands", element: "Fire", glyph: "♣", signs: ["Aries", "Leo", "Sagittarius"], decans: ["Mars", "Sun", "Venus", "Saturn", "Jupiter", "Mars", "Mercury", "Moon", "Saturn"], court: ["Sagittarius", "Leo", "Aries"] },
+  { name: "Swords", element: "Air", glyph: "♠", signs: ["Libra", "Aquarius", "Gemini"], decans: ["Moon", "Saturn", "Jupiter", "Venus", "Mercury", "Moon", "Jupiter", "Mars", "Sun"], court: ["Gemini", "Aquarius", "Libra"] },
 ];
 
 const signGlyph = (name?: string) => signData.find((s) => s[0] === name)?.[1] ?? "✦";
@@ -89,7 +89,7 @@ function buildSingleDeck(): TarotCardData[] {
 }
 
 function sortHand(cards: TarotCardData[]): TarotCardData[] {
-  const suitOrder: Record<string, number> = { Wands: 0, Cups: 1, Swords: 2, Pentacles: 3 };
+  const suitOrder: Record<string, number> = { Pentacles: 0, Cups: 1, Wands: 2, Swords: 3 };
   const rankOrder = (card: TarotCardData) => {
     const match = card.name.match(/^(\\d+) of /);
     if (match) return Number(match[1]);
@@ -911,8 +911,7 @@ export default function TarotGamePage() {
     } else if (kind === "button") {
       playTone(523.25, now, 0.085, 0.029);
     } else if (kind === "click") {
-      playTone(1180, now, 0.035, 0.045, "square", 720);
-      playTone(245, now + 0.006, 0.045, 0.026, "triangle", 125);
+      playTone(523.25, now, 0.085, 0.029);
     } else if (kind === "win") {
       [[523.25,0],[659.25,0.14],[783.99,0.28],[1046.5,0.48],[783.99,0.72],[1046.5,0.92],[1318.51,1.16]].forEach(([f,t]) => playTone(f, now+t, 0.58, 0.065));
       playTone(261.63, now, 1.45, 0.035, "triangle");
@@ -2508,7 +2507,7 @@ export default function TarotGamePage() {
             <div className="timer-track"><span style={{ width: (seconds / (roundTimerMinutes * 60)) * 100 + "%" }} /></div>
             <p>{phase === "gameover" ? "Game complete" : started ? (locked ? "Alliance phase" : "Build your strings") : "Timer starts when you deal"}</p>
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
-            {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
+            {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>End turn</button>}
             {phase === "ai-asking" && <p className="asking-turn-label">{askingCursor < askingQueue.length ? (aiPlayers.find((player) => player.id === askingQueue[askingCursor])?.name ?? "Next computer") + " is considering an alliance…" : "All computer turns are complete. Resolving the winning team."}</p>}
             {phase === "results" && (!gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand)))
               ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Continue playing / deal next round</button>
@@ -2529,7 +2528,7 @@ export default function TarotGamePage() {
         <div className="tarot-main-column">
           <section className="table-surface">
             
-            <div className={"player-zones" + (showAllOpponentBoards ? " has-expanded-opponent" : "") + (phase !== "building" ? " alliance-phase-layout" : " building-phase-layout") + (playerCount <= 4 ? " alliance-small-game" : " alliance-large-game")}>
+            <div className={"player-zones" + (showAllOpponentBoards ? " has-expanded-opponent" : "") + (phase !== "building" ? " alliance-phase-layout" : " building-phase-layout") + (showAllOpponentBoards ? " alliance-phase-layout" : "") + (playerCount <= 4 ? " alliance-small-game" : " alliance-large-game")}>
               <div className="opponent-previews">
               {(showAllOpponentBoards || phase !== "building" ? [...aiPlayers].sort((a, b) => previewSeatOrder.indexOf(a.id) - previewSeatOrder.indexOf(b.id)) : aiPlayers.slice(0, 4)).map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
@@ -2554,7 +2553,7 @@ export default function TarotGamePage() {
                     </div>
                     
                     <div className="ai-decision">
-                      {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Ask to join"}</button>}
+                      {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Make an alliance"}</button>}
                       {phase === "ai-asking" && askingQueue[askingCursor] === player.id && <small>Taking asking turn…</small>}
                       {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining}>Finish joining</button>}
                       
