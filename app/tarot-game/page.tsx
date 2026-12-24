@@ -115,6 +115,27 @@ function sortHand(cards: TarotCardData[]): TarotCardData[] {
   );
 }
 
+function sortNewlyDealtCards(cards: TarotCardData[]): TarotCardData[] {
+  const suitOrder: Record<string, number> = { Pentacles: 0, Cups: 1, Wands: 2, Swords: 3 };
+  const rankOrder = (card: TarotCardData) => {
+    if (card.name.startsWith("Ace of ")) return 1;
+    const number = card.name.match(/^(\\d+) of /);
+    if (number) return Number(number[1]) + 1;
+    if (card.name.startsWith("Page of ")) return 12;
+    if (card.name.startsWith("Knight of ")) return 13;
+    if (card.name.startsWith("Queen of ")) return 14;
+    if (card.name.startsWith("King of ")) return 15;
+    return 99;
+  };
+  const suited = cards.filter((card) => !!card.suit).sort((a, b) =>
+    (suitOrder[a.suit ?? ""] ?? 9) - (suitOrder[b.suit ?? ""] ?? 9) ||
+    rankOrder(a) - rankOrder(b) ||
+    a.name.localeCompare(b.name)
+  );
+  const majorArcana = sortHand(cards.filter((card) => !card.suit));
+  return [...suited, ...majorArcana];
+}
+
 function buildDeck(deckCount = 1): TarotCardData[] {
   return Array.from({ length: deckCount }, (_, deckIndex) =>
     buildSingleDeck().map((card) => ({
@@ -1215,7 +1236,10 @@ export default function TarotGamePage() {
       if (!remainingDeck.length) break;
     }
     const dealtHand = handMap.You.slice(existingHandCount);
-    nextHand = [...handMap.You.slice(0, existingHandCount), ...sortHand(dealtHand)];
+    nextHand = [
+      ...handMap.You.slice(0, existingHandCount),
+      ...(nextRound === 1 ? sortHand(dealtHand) : sortNewlyDealtCards(dealtHand)),
+    ];
     nextAI = nextAI.map((player) => {
       const aiHand = handMap[player.name];
       const cards = buildAIString(aiHand);
