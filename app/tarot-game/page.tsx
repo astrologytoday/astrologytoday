@@ -1176,6 +1176,10 @@ export default function TarotGamePage() {
     setSeconds(roundTimerMinutes * 60);
     setLocked(false);
     setStarted(true);
+    if (musicRef.current) {
+      musicRef.current.volume = soundMuted ? 0 : musicVolume;
+      if (!soundMuted && musicVolume > 0) void musicRef.current.play().catch(() => undefined);
+    }
     setRound(nextRound);
     announce("Round " + nextRound + ": unused cards carry forward. You have " + nextHand.length + " cards in hand.");
   }
