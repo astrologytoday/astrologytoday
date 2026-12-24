@@ -644,35 +644,48 @@
 }
 
 
-/* Single opponent-board bubble anchored to the main board */
-.player-zones { display:block !important; position:relative; }
-.player-zones .your-zone { width:100%; }
-.opponent-board-bubble-wrap { position:absolute; z-index:5; right:14px; bottom:54px; }
-.opponent-board-bubble { width:148px; min-height:104px; padding:9px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; border:1px solid rgba(220,184,119,.85); border-radius:15px; background:rgba(30,39,37,.96); box-shadow:0 8px 24px rgba(0,0,0,.3); cursor:pointer; }
-.bubble-mini-board { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:1px; aspect-ratio:7/5; padding:3px; border:1px solid rgba(232,211,172,.35); border-radius:4px; background:rgba(237,225,201,.12); }
-.bubble-mini-board i { display:block; border-radius:1px; background:rgba(230,216,190,.18); }
-.bubble-mini-board i.filled { background:#d9b36c; }
-.bubble-count { grid-column:1/-1; color:#f0dfbd; font-size:.53rem; letter-spacing:.13em; text-align:center; }
-.all-opponent-boards { margin-top:14px; }
-.all-opponent-boards .opponent-previews { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.all-opponent-boards .opponent-zone { grid-column:auto; padding:12px; cursor:default; }
-.all-opponent-boards .opponent-zone .placement-grid { gap:4px; padding:7px; }
-.all-opponent-boards .opponent-zone .prize-pile-summary { display:flex; }
-.all-opponent-boards .opponent-zone .ai-decision { display:block; }
-.player-zones.has-expanded-opponent .opponent-board-bubble-wrap,
-.player-zones.has-expanded-opponent .your-zone { display:none; }
-.player-zones.has-expanded-opponent .all-opponent-boards { margin-top:0; }
-.tarot-main-column { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr); gap:14px; align-items:start; }
-.tarot-main-column > .table-surface { grid-column:1; grid-row:1; min-width:0; }
-.tarot-main-column > .hand-activity-layout { grid-column:2; grid-row:1; display:flex; flex-direction:column; min-width:0; }
-.tarot-main-column > .hand-activity-layout .hand-panel { order:0; }
-.tarot-main-column > .hand-activity-layout .game-activity { order:1; max-height:300px; }
+/* Restore the regular board + opponent preview layout with an explicit expand control. */
+.player-zones { display:grid !important; position:relative; grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr); gap:12px; align-items:start; }
+.player-zones .your-zone { grid-column:1; grid-row:1; width:100%; }
+.player-zones .opponent-previews { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-content:start; grid-column:2; grid-row:1; }
+.player-zones .opponent-zone { grid-column:auto; grid-row:auto; min-width:0; padding:7px; cursor:default; }
+.player-zones .opponent-zone .zone-head { gap:4px; margin-bottom:5px; }
+.player-zones .opponent-zone .player-avatar { width:20px; height:20px; flex-basis:20px; font-size:.62rem; }
+.player-zones .opponent-zone .zone-head strong { font-size:.58rem; line-height:1.1; }
+.player-zones .opponent-zone .zone-head small { font-size:.4rem; letter-spacing:.04em; }
+.player-zones .opponent-zone .zone-points { font-size:.5rem; }
+.player-zones .opponent-zone .placement-grid { gap:1px; padding:2px; }
+.player-zones .opponent-zone .placement-cell { aspect-ratio:.69; border-radius:1px; }
+.player-zones .opponent-zone .ai-decision { display:none; }
+.player-zones .opponent-zone .prize-pile-summary { display:none; }
+.see-all-opponents { grid-column:1/-1; width:100%; margin:2px 0 0; padding:10px 12px; border:1px solid rgba(198,163,105,.55); border-radius:8px; background:linear-gradient(145deg,#f6ecd7,#e5d4b3); color:#59452b; font-size:.72rem; letter-spacing:.05em; cursor:pointer; }
+.see-all-opponents:hover { background:linear-gradient(145deg,#fff4df,#edddbf); }
+.player-zones.has-expanded-opponent { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.player-zones.has-expanded-opponent .your-zone { grid-column:1; grid-row:1; }
+.player-zones.has-expanded-opponent .opponent-previews { grid-column:2; grid-row:1; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.player-zones.has-expanded-opponent .opponent-zone { padding:12px; cursor:default; }
+.player-zones.has-expanded-opponent .opponent-zone .zone-head { gap:9px; margin-bottom:10px; }
+.player-zones.has-expanded-opponent .opponent-zone .player-avatar { width:29px; height:29px; flex-basis:29px; font-size:.9rem; }
+.player-zones.has-expanded-opponent .opponent-zone .zone-head strong { font-size:.76rem; }
+.player-zones.has-expanded-opponent .opponent-zone .zone-head small { font-size:.55rem; }
+.player-zones.has-expanded-opponent .opponent-zone .zone-points { font-size:.7rem; }
+.player-zones.has-expanded-opponent .opponent-zone .placement-grid { gap:4px; padding:7px; }
+.player-zones.has-expanded-opponent .opponent-zone .placement-cell { border-radius:4px; }
+.player-zones.has-expanded-opponent .opponent-zone .prize-pile-summary,
+.player-zones.has-expanded-opponent .opponent-zone .ai-decision { display:block; }
+.player-zones.has-expanded-opponent .see-all-opponents { grid-column:1/-1; }
+.player-zones.has-expanded-opponent .return-own-board { display:block; }
 @media (max-width:900px) {
- .tarot-main-column { grid-template-columns:1fr; }
- .tarot-main-column > .table-surface,.tarot-main-column > .hand-activity-layout { grid-column:1; grid-row:auto; }
+  .player-zones { grid-template-columns:minmax(0,1fr) minmax(0,.9fr); }
+  .player-zones .opponent-previews { gap:6px; }
+  .player-zones.has-expanded-opponent { grid-template-columns:1fr; }
+  .player-zones.has-expanded-opponent .your-zone,
+  .player-zones.has-expanded-opponent .opponent-previews { grid-column:1; grid-row:auto; }
 }
 @media (max-width:680px) {
- .opponent-board-bubble-wrap { right:8px; bottom:45px; }
- .opponent-board-bubble { width:116px; min-height:85px; }
- .all-opponent-boards .opponent-previews { grid-template-columns:1fr; }
+  .player-zones { grid-template-columns:1fr; }
+  .player-zones .your-zone,
+  .player-zones .opponent-previews { grid-column:1; grid-row:auto; }
+  .player-zones .opponent-previews { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .player-zones.has-expanded-opponent .opponent-previews { grid-template-columns:1fr; }
 }
