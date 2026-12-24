@@ -1131,7 +1131,7 @@
 
 /* Center activity vertically alongside the board, rather than against the top edge. */
 .building-activity {
-  top:50%!important;
+  top:50%;
   right:28px;
   transform:translateY(-50%);
 }
@@ -1387,4 +1387,40 @@
   .building-phase-layout.has-expanded-opponent {
     grid-template-columns:1fr!important;
   }
+}
+
+
+/* Match Alliance and expanded Preview boards to the original game board proportions. */
+.alliance-phase-layout .your-zone,
+.alliance-phase-layout .opponent-zone {
+  padding:12px!important;
+}
+.alliance-phase-layout .your-zone .placement-grid,
+.alliance-phase-layout .opponent-zone .placement-grid,
+.building-phase-layout.has-expanded-opponent .your-zone .placement-grid,
+.building-phase-layout.has-expanded-opponent .opponent-zone .placement-grid {
+  gap:4px!important;
+  padding:7px!important;
+}
+.alliance-phase-layout .your-zone .placement-cell,
+.alliance-phase-layout .opponent-zone .placement-cell,
+.building-phase-layout.has-expanded-opponent .your-zone .placement-cell,
+.building-phase-layout.has-expanded-opponent .opponent-zone .placement-cell {
+  min-height:0!important;
+  aspect-ratio:7 / 12!important;
+  border-radius:2px!important;
+}
+.reset-game-button {
+  width:100%;
+  margin-top:10px!important;
+}
+.layout-debugger {
+  width:230px!important;
+}
+.layout-debugger label {
+  gap:8px;
+}
+.layout-debugger input {
+  width:72px;
+  flex:0 0 72px;
 }
