@@ -2283,7 +2283,6 @@ export default function TarotGamePage() {
 
   function askAI(playerId: string) {
     if (phase !== "asking" || userAskedThisTurn) return;
-    setUserAskedThisTurn(true);
     const clickedTarget = aiPlayers.find((player) => player.id === playerId);
     if (!clickedTarget) return;
     const requestTeam = alliances.find((group) => group.includes("You")) ?? ["You"];
@@ -2292,6 +2291,7 @@ export default function TarotGamePage() {
       announce("That player is already part of your team.");
       return;
     }
+    setUserAskedThisTurn(true);
     const fields = getFieldComponents();
     const allNames = ["You", ...aiPlayers.map((player) => player.name)];
     const hostFor = (team: string[]) => team
@@ -2559,6 +2559,9 @@ export default function TarotGamePage() {
               {(showAllOpponentBoards || phase !== "building" ? [...aiPlayers].sort((a, b) => previewSeatOrder.indexOf(a.id) - previewSeatOrder.indexOf(b.id)) : aiPlayers.slice(0, 4)).map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
                 const isJoinMember = phase === "joining" && Object.prototype.hasOwnProperty.call(joiningBoards, player.name);
+                const yourCurrentTeam = alliances.find((group) => group.includes("You")) ?? ["You"];
+                const targetTeam = alliances.find((group) => group.includes(player.name)) ?? [player.name];
+                const isAlreadyTeammate = targetTeam.some((name) => yourCurrentTeam.includes(name));
                 const aiField = phase === "joining" ? (joiningBoards[player.name] ?? visibleAIField(player)) : visibleAIField(player);
                 const aiBoard = new Map<number, TarotCardData>();
                 aiField.forEach(({ card, cell }) => aiBoard.set(cell, card));
@@ -2579,9 +2582,9 @@ export default function TarotGamePage() {
                     </div>
                     
                     <div className="ai-decision">
-                      {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Join alliance"}</button>}
+                      {phase === "asking" && !isAlreadyTeammate && <button className="ask-button" onClick={() => askAI(player.id)} disabled={userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Join alliance"}</button>}
+                      {phase === "asking" && isAlreadyTeammate && <small>Already on your team</small>}
                       {phase === "ai-asking" && askingQueue[askingCursor] === player.id && <small>Taking asking turn…</small>}
-                      {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining}>Finish joining</button>}
                       
                       
                       {phase !== "asking" && phase !== "ai-asking" && phase !== "ai-invite" && phase !== "joining" && phase !== "results" && teamNames.includes(player.name) && <small>Joined your team</small>}
@@ -2601,11 +2604,11 @@ export default function TarotGamePage() {
                     const card = board.find((item) => item.cell === cell)?.card;
                     return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (phase === "joining" && !card && joiningCardId ? " can-place" : "") + (selectedCard && !card && !locked && phase !== "joining" ? " can-place" : "")} onClick={() => phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? (phase === "joining" ? "Select " + card.name + " from your field" : "Remove " + card.name) : "Place or move selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell); }}>
                       {card && <CardFace card={card} small selected={joiningCardId === card.id} />}
-                      {!card && !showAllOpponentBoards && ((phase === "joining" && joiningCardId) || (selectedCard && !locked && phase !== "joining")) && <span className="cell-plus">+</span>}
+                      {!card && ((phase === "joining" && joiningCardId) || (selectedCard && !locked && phase !== "joining")) && <span className="cell-plus">+</span>}
                     </div>;
                   })}
                 </div>
-                {phase === "joining" && joiningTarget && <button className="ask-button own-finish-joining" onClick={finishJoining}>Finish joining</button>}
+                {phase === "joining" && joiningTarget && <button className="ask-button own-finish-joining" onClick={finishJoining}>Finish alliance rearrangement</button>}
                 <small className="zone-help">{phase === "joining" ? "" : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
               </div>
               {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
@@ -2621,7 +2624,8 @@ export default function TarotGamePage() {
           <section className="hand-panel">
             <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND ({hand.length})</span></div></div>
             {hand.length ? <div className="hand-cards">{sortedHand.map((card) => <CardFace key={card.id} card={card} draggable={true} dragging={draggedHandCardId === card.id} cardRef={(node) => { if (node) handCardNodesRef.current.set(card.id, node); else handCardNodesRef.current.delete(card.id); }} onPointerDown={(event) => { if (locked || phase !== "building" || event.button !== 0) return; event.preventDefault(); dragMovedRef.current = false; dragStartRef.current = { x: event.clientX, y: event.clientY }; setDraggedHandCardId(card.id); setDragPointer({ x: event.clientX, y: event.clientY }); }} onClick={() => { if (!locked && !dragMovedRef.current) { playGameSound("card"); setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } dragMovedRef.current = false; }} selected={selected === card.id} />)}{draggedHandCardId && dragPointer && hand.some((card) => card.id === draggedHandCardId) && <div className="hand-drag-ghost" style={{ left: dragPointer.x, top: dragPointer.y }}><CardFace card={hand.find((card) => card.id === draggedHandCardId)!} /></div>}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
-            {phase !== "building" && phase !== "asking" && <p className="game-notice" role="status">{notice}</p>}
+            {phase === "joining" && <p className="game-notice alliance-rearrangement-instructions" role="status">Alliance rearrangement: click a card already on either member's field to select it, then click an empty space on either field to move it. Only cards already on the fields can be moved here; cards in your hand stay in your hand. Finish when the layout is ready.</p>}
+            {phase !== "building" && phase !== "asking" && phase !== "joining" && <p className="game-notice" role="status">{notice}</p>}
 
             {phase === "results" && <div className="round-results">
               <strong>Round prize distribution</strong>
