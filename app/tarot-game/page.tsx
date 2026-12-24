@@ -932,13 +932,6 @@ export default function TarotGamePage() {
   const [playerCount, setPlayerCount] = useState(4);
   const [deckCount, setDeckCount] = useState(1);
   const [started, setStarted] = useState(false);
-  useEffect(() => {
-    const audio = musicRef.current;
-    if (!audio) return;
-    audio.volume = soundMuted ? 0 : musicVolume;
-    if ((started || phase === "gameover") && !soundMuted && musicVolume > 0) void audio.play().catch(() => undefined);
-    else audio.pause();
-  }, [started, phase, musicVolume, soundMuted]);
   const [hand, setHand] = useState<TarotCardData[]>([]);
   const [draggedHandCardId, setDraggedHandCardId] = useState<string | null>(null);
   const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null);
@@ -956,6 +949,14 @@ export default function TarotGamePage() {
   const [round, setRound] = useState(1);
   const [aiPlayers, setAiPlayers] = useState<AIPlayer[]>([]);
   const [phase, setPhase] = useState<GamePhase>("building");
+
+  useEffect(() => {
+    const audio = musicRef.current;
+    if (!audio) return;
+    audio.volume = soundMuted ? 0 : musicVolume;
+    if ((started || phase === "gameover") && !soundMuted && musicVolume > 0) void audio.play().catch(() => undefined);
+    else audio.pause();
+  }, [started, phase, musicVolume, soundMuted]);
   const [judgementTarget, setJudgementTarget] = useState<string | null>(null);
   const [excludedPlayer, setExcludedPlayer] = useState<string | null>(null);
   const [roundAward, setRoundAward] = useState<Record<string, number>>({});
