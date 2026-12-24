@@ -1138,8 +1138,8 @@
 
 /* Compact preview launcher, anchored inside the lower-right table corner. */
 .preview-boards-bubble {
-  right:8px!important;
-  bottom:8px!important;
+  right:8px;
+  bottom:8px;
   width:25%;
   min-width:0;
   max-width:none;
