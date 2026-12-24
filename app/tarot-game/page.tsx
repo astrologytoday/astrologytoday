@@ -2359,12 +2359,22 @@ export default function TarotGamePage() {
               : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
             <div className="trash-pile-summary" role="button" tabIndex={0} onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { setPrizePileViewer(null); setTrashPileViewer(true); } }}><div><strong>TRASH PILE · VIEW CARDS</strong><span>{trashPile.length} cards · {trashPile.reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{trashPile.slice(-4).map((card, index) => <CardFace key={card.id + "-trash-" + index} card={card} small />)}</div></div>
           </div>
+          <div className="tarot-panel tarot-audio-panel">
+            <div className="panel-kicker">AUDIO SETTINGS</div>
+            <label className="setup-label" htmlFor="tarot-music-volume">Music Volume</label>
+            <input id="tarot-music-volume" className="sidebar-volume" aria-label="Music volume" type="range" min="0" max="1" step="0.01" value={musicVolume} onChange={(event) => setMusicVolume(Number(event.target.value))} />
+            <label className="setup-label" htmlFor="tarot-sfx-volume">Sound Effect Volume</label>
+            <input id="tarot-sfx-volume" className="sidebar-volume" aria-label="Sound effect volume" type="range" min="0" max="1" step="0.01" value={masterVolume} onChange={(event) => { setMasterVolume(Number(event.target.value)); if (!soundMuted) getAudioContext(); }} />
+            <button type="button" className="audio-mute-button sidebar-mute" onClick={() => setSoundMuted((muted) => !muted)}>{soundMuted ? "Unmute audio" : "Mute audio"}</button>
+          </div>
         </aside>
 
         <div className="tarot-main-column">
           <section className="table-surface">
             <div className="table-heading"><div><span className="panel-kicker">THE TABLE</span><h2>Playing fields</h2></div><span className="table-status">{started ? (locked ? "ROUND LOCKED" : "BUILDING PHASE") : "WAITING TO START"}</span></div>
-            <div className="player-zones" style={{ gridTemplateColumns: playerCount > 4 ? "repeat(4, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))" }}>
+            <div className={"player-zones" + (expandedOpponent ? " has-expanded-opponent" : "")}>
+              {expandedOpponent && <button className="return-own-board" onClick={() => setExpandedOpponent(null)}>← Return to your board</button>}
+              <div className="opponent-previews">
               {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
                 const isJoinMember = phase === "joining" && Object.prototype.hasOwnProperty.call(joiningBoards, player.name);
@@ -2372,7 +2382,7 @@ export default function TarotGamePage() {
                 const aiBoard = new Map<number, TarotCardData>();
                 aiField.forEach(({ card, cell }) => aiBoard.set(cell, card));
                 return (
-                  <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "")} key={player.id}>
+                  <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "") + (expandedOpponent === player.id ? " is-expanded" : "")} key={player.id} onClick={() => setExpandedOpponent((current) => current === player.id ? null : player.id)} role="button" tabIndex={0} aria-label={"Expand " + player.name + " board"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setExpandedOpponent((current) => current === player.id ? null : player.id); }}>
                     <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{bestString(connectedComponents(aiField)).reduce((sum, item) => sum + item.card.points, 0)} pts</span></div>
                     <div className="placement-grid ai-placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
@@ -2396,8 +2406,9 @@ export default function TarotGamePage() {
                   </div>
                 );
               })}
+              </div>
 
-              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")}>
+              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "") + (expandedOpponent ? " own-board-hidden" : "")}>
                 <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
                 <div className="placement-grid">
                   {Array.from({ length: 35 }, (_, cell) => {
@@ -2418,11 +2429,12 @@ export default function TarotGamePage() {
             <div className="table-footer"><span>✦ Each card has four connection edges</span><span>Cards cannot be rotated</span><span>Maximum four neighbours per card</span></div>
           </section>
 
+          <div className="hand-activity-layout">
           <section className="hand-panel">
             <div className="hand-heading"><div><span className="panel-kicker">YOUR HAND</span><h2>Cards in hand <span>({hand.length})</span></h2></div><span className="hand-instruction">{phase === "joining" ? "Select any card on an alliance field, then move it to an empty space on another alliance field" : locked ? "Round complete" : selectedCard ? "Choose a space on your table" : "Select a card to place it"}</span></div>
             {hand.length ? <div className="hand-cards">{hand.map((card) => <CardFace key={card.id} card={card} draggable={true} dragging={draggedHandCardId === card.id} cardRef={(node) => { if (node) handCardNodesRef.current.set(card.id, node); else handCardNodesRef.current.delete(card.id); }} onPointerDown={(event) => { if (locked || phase !== "building" || event.button !== 0) return; event.preventDefault(); dragMovedRef.current = false; dragStartRef.current = { x: event.clientX, y: event.clientY }; setDraggedHandCardId(card.id); setDragPointer({ x: event.clientX, y: event.clientY }); }} onClick={() => { if (!locked && !dragMovedRef.current) { playGameSound("card"); setSelected(card.id === selected ? null : card.id); announce(card.id === selected ? "Card deselected." : card.name + " selected. Choose a space on your field."); } dragMovedRef.current = false; }} selected={selected === card.id} />)}{draggedHandCardId && dragPointer && hand.some((card) => card.id === draggedHandCardId) && <div className="hand-drag-ghost" style={{ left: dragPointer.x, top: dragPointer.y }}><CardFace card={hand.find((card) => card.id === draggedHandCardId)!} /></div>}</div> : <div className="empty-hand">{started ? "Your hand is empty. You have placed all your cards." : "Your cards will appear here when the round begins."}</div>}
             <p className="game-notice" role="status">{notice}</p>
-            {activityLog.length > 0 && <section className="game-activity" aria-live="polite" aria-label="Round activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
+
             {phase === "results" && <div className="round-results">
               <strong>Round prize distribution</strong>
               {winningTeam.length > 0 && <p>Winning player/team: {winningTeam.join(" + ")}</p>}
@@ -2431,6 +2443,8 @@ export default function TarotGamePage() {
               {excludedPlayer && <p>{excludedPlayer} received no prize cards. Their share went to the trash.</p>}
             </div>}
           </section>
+          <section className="game-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>
+          </div>
         </div>
       </section>
 
