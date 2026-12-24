@@ -813,7 +813,7 @@ export default function TarotGamePage() {
   const [masterVolume, setMasterVolume] = useState(1);
   const [musicVolume, setMusicVolume] = useState(0.38);
   const [soundMuted, setSoundMuted] = useState(false);
-  const [expandedOpponent, setExpandedOpponent] = useState<string | null>(null);
+  const [showAllOpponentBoards, setShowAllOpponentBoards] = useState(false);
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
@@ -2315,9 +2315,9 @@ export default function TarotGamePage() {
         </section>
       </div>}
       {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
-      <audio ref={musicRef} src="/audio/tarocchi-music.mp3" loop preload="auto" />
+      <audio ref={musicRef} src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/Tarocchi%20Music.mp3" loop preload="auto" />
       <header className="tarot-topbar">
-        <a className="tarot-moon-logo" href="https://www.astrologytoday.ca" aria-label="Astrology Today home" title="Astrology Today"><span>☾</span></a>
+        <a className="tarot-moon-logo" href="https://www.astrologytoday.ca" aria-label="Astrology Today home" title="Astrology Today"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M22.6 3.8a12.7 12.7 0 1 0 5.6 23.9A13.6 13.6 0 0 1 22.6 3.8Z" /></svg></a>
         <h1 className="tarot-header-title">TAROCCHI</h1>
         <div className="tarot-round-label">ROUND {round}</div>
       </header>
@@ -2377,17 +2377,17 @@ export default function TarotGamePage() {
         <div className="tarot-main-column">
           <section className="table-surface">
             <div className="table-heading"><div><span className="panel-kicker">THE TABLE</span><h2>Playing fields</h2></div><span className="table-status">{started ? (locked ? "ROUND LOCKED" : "BUILDING PHASE") : "WAITING TO START"}</span></div>
-            <div className={"player-zones" + (expandedOpponent ? " has-expanded-opponent" : "")}>
-              {expandedOpponent && <button className="return-own-board" onClick={() => setExpandedOpponent(null)}>← Return to your board</button>}
+            <div className={"player-zones" + (showAllOpponentBoards ? " has-expanded-opponent" : "")}>
+              {showAllOpponentBoards && <button className="return-own-board" onClick={() => setShowAllOpponentBoards(false)}>← Return to your board</button>}
               <div className="opponent-previews">
-              {aiPlayers.map((player, index) => {
+              {aiPlayers.filter((_, index) => showAllOpponentBoards || index < 4).map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
                 const isJoinMember = phase === "joining" && Object.prototype.hasOwnProperty.call(joiningBoards, player.name);
                 const aiField = phase === "joining" ? (joiningBoards[player.name] ?? visibleAIField(player)) : visibleAIField(player);
                 const aiBoard = new Map<number, TarotCardData>();
                 aiField.forEach(({ card, cell }) => aiBoard.set(cell, card));
                 return (
-                  <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "") + (expandedOpponent === player.id ? " is-expanded" : "")} key={player.id} onClick={(event) => { if ((event.target as HTMLElement).closest("button, .placement-cell, .prize-pile-summary")) return; setExpandedOpponent((current) => current === player.id ? null : player.id); }} role="button" tabIndex={0} aria-label={"Expand " + player.name + " board"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setExpandedOpponent((current) => current === player.id ? null : player.id); }}>
+                  <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "") + (showAllOpponentBoards ? " is-expanded" : "")} key={player.id} onClick={(event) => { if ((event.target as HTMLElement).closest("button, .placement-cell, .prize-pile-summary")) return; setShowAllOpponentBoards(true); }} role="button" tabIndex={0} aria-label={"Show all player boards"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setShowAllOpponentBoards((current) => current === player.id ? null : player.id); }}>
                     <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{bestString(connectedComponents(aiField)).reduce((sum, item) => sum + item.card.points, 0)} pts</span></div>
                     <div className="placement-grid ai-placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
@@ -2413,7 +2413,7 @@ export default function TarotGamePage() {
               })}
               </div>
 
-              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "") + (expandedOpponent ? " own-board-hidden" : "")}>
+              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "") + (showAllOpponentBoards ? " own-board-hidden" : "")}>
                 <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
                 <div className="placement-grid">
                   {Array.from({ length: 35 }, (_, cell) => {
