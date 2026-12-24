@@ -2426,7 +2426,7 @@ export default function TarotGamePage() {
 
                 </div>
               </div>}
-              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "") + (showAllOpponentBoards ? " own-board-hidden" : "")}>              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")}>
+              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")}>
                 <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
                 <div className="placement-grid">
                   {Array.from({ length: 35 }, (_, cell) => {
