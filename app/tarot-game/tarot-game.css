@@ -949,3 +949,106 @@
   border-radius:6px;
   background:rgba(247,239,222,.9)!important;
 }
+
+/* Latest requested refinements */
+.tarot-moon-logo { transform:translateY(9px); }
+
+/* Give the deck images enough room to render without clipping. */
+.table-surface { overflow:visible!important; }
+.table-decks {
+  left:52px!important;
+  top:calc(50% + 14px)!important;
+  transform:translateY(-50%)!important;
+  gap:27px!important;
+  z-index:4;
+}
+.table-deck-button {
+  width:142px!important;
+  min-height:210px;
+  overflow:visible!important;
+}
+.table-deck-button img {
+  display:block;
+  width:128px!important;
+  height:178px!important;
+  object-fit:contain!important;
+  overflow:visible!important;
+}
+.table-deck-button span,
+.table-deck-button small { overflow:visible!important; }
+
+/* Expand the building board by 20%. */
+.building-phase-layout:not(.has-expanded-opponent) .your-zone {
+  width:min(100%,456px)!important;
+  max-width:456px!important;
+}
+
+/* Full preview mode: no decks or building-only panels; all boards in sequence. */
+.building-phase-layout.has-expanded-opponent {
+  display:grid!important;
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:16px!important;
+  align-items:start!important;
+}
+.building-phase-layout.has-expanded-opponent .opponent-previews {
+  display:contents!important;
+}
+.building-phase-layout.has-expanded-opponent .your-zone,
+.building-phase-layout.has-expanded-opponent .opponent-zone {
+  width:100%!important;
+  max-width:none!important;
+  margin:0!important;
+  grid-column:auto!important;
+  grid-row:auto!important;
+}
+.building-phase-layout.has-expanded-opponent .see-all-opponents {
+  grid-column:1/-1!important;
+  grid-row:auto!important;
+  justify-self:center;
+  margin:12px auto 0!important;
+  order:99;
+}
+.table-surface:has(.building-phase-layout.has-expanded-opponent) .table-decks { display:none!important; }
+.table-surface:has(.building-phase-layout.has-expanded-opponent) .building-activity,
+.table-surface:has(.building-phase-layout.has-expanded-opponent) .preview-boards-bubble { display:none!important; }
+.hand-activity-layout:has(.building-phase-layout.has-expanded-opponent) .hand-panel,
+.hand-activity-layout:has(.building-phase-layout.has-expanded-opponent) .game-activity,
+.hand-activity-layout:has(.building-phase-layout.has-expanded-opponent) .preview-boards-bubble { display:none!important; }
+
+/* Alliance phase: three larger board panels per row. */
+.alliance-phase-layout {
+  grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  gap:18px!important;
+}
+.alliance-phase-layout .your-zone,
+.alliance-phase-layout .opponent-zone {
+  min-width:0!important;
+  padding:14px!important;
+}
+.alliance-phase-layout .your-zone .placement-grid,
+.alliance-phase-layout .opponent-zone .placement-grid {
+  gap:5px!important;
+  padding:8px!important;
+}
+.alliance-phase-layout .your-zone .placement-cell,
+.alliance-phase-layout .opponent-zone .placement-cell {
+  min-height:52px;
+  aspect-ratio:.78!important;
+}
+.alliance-phase-layout .your-zone .zone-head,
+.alliance-phase-layout .opponent-zone .zone-head { gap:7px; }
+.alliance-phase-layout .your-zone .zone-head strong,
+.alliance-phase-layout .opponent-zone .zone-head strong { font-size:.9rem!important; }
+.alliance-phase-layout .your-zone .zone-points,
+.alliance-phase-layout .opponent-zone .zone-points { font-size:.75rem; }
+@media(max-width:1100px) {
+  .alliance-phase-layout { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+  .building-phase-layout.has-expanded-opponent { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+}
+@media(max-width:760px) {
+  .alliance-phase-layout,
+  .building-phase-layout.has-expanded-opponent { grid-template-columns:1fr!important; }
+  .table-decks { left:50%!important; top:22px!important; transform:translateX(-50%)!important; }
+  .table-deck-button { width:100px!important; min-height:150px; }
+  .table-deck-button img { width:88px!important; height:122px!important; }
+}
