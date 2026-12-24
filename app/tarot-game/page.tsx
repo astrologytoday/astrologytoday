@@ -2380,7 +2380,6 @@ export default function TarotGamePage() {
             <div className={"player-zones" + (showAllOpponentBoards ? " has-expanded-opponent" : "")}>
               <div className="opponent-previews">
               {aiPlayers.slice(0, showAllOpponentBoards ? aiPlayers.length : 4).map((player, index) => {
-              {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
                 const isJoinMember = phase === "joining" && Object.prototype.hasOwnProperty.call(joiningBoards, player.name);
                 const aiField = phase === "joining" ? (joiningBoards[player.name] ?? visibleAIField(player)) : visibleAIField(player);
