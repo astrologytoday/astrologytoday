@@ -1553,6 +1553,50 @@ function getSoloSummaryInteractionText(cell: GridCell, name: string, sex: Sex) {
   return templates[key] ?? "This planetary interaction shapes how these two parts of you work together";
 }
 
+
+const DECAN_MARKERS: Record<string, string> = {
+  "♈︎|♂": "2♧",
+  "♈︎|☉": "3♧",
+  "♈︎|♀": "4♧",
+  "♉︎|☿": "5♢",
+  "♉︎|☽": "6♢",
+  "♉︎|♄": "7♢",
+  "♊︎|♃": "8♤",
+  "♊︎|♂": "9♤",
+  "♊︎|☉": "10♤",
+  "♋︎|♀": "2♡",
+  "♋︎|☿": "3♡",
+  "♋︎|☽": "4♡",
+  "♌︎|♄": "5♧",
+  "♌︎|♃": "6♧",
+  "♌︎|♂": "7♧",
+  "♍︎|☉": "8♢",
+  "♍︎|♀": "9♢",
+  "♍︎|☿": "10♢",
+  "♎︎|☽": "2♤",
+  "♎︎|♄": "3♤",
+  "♎︎|♃": "4♤",
+  "♏︎|♂": "5♡",
+  "♏︎|☉": "6♡",
+  "♏︎|♀": "7♡",
+  "♐︎|☿": "8♧",
+  "♐︎|☽": "9♧",
+  "♐︎|♄": "10♧",
+  "♑︎|♃": "2♢",
+  "♑︎|♂": "3♢",
+  "♑︎|☉": "4♢",
+  "♒︎|♀": "5♤",
+  "♒︎|☿": "6♤",
+  "♒︎|☽": "7♤",
+  "♓︎|♄": "8♡",
+  "♓︎|♃": "9♡",
+  "♓︎|♂": "10♡",
+};
+
+function getDecanMarker(planet: Planet, sign: Sign): string | null {
+  return DECAN_MARKERS[`${sign}|${planet}`] ?? null;
+}
+
 function cellHasSamePlanetQualifier(cell: GridCell) {
   return isSamePlanetPlacement(cell.aPlanet, cell.aSign) || isSamePlanetPlacement(cell.bPlanet, cell.bSign);
 }
@@ -3655,6 +3699,14 @@ export default function LoveComputerPage() {
                               borderColor: style.border,
                             }}
                           >
+                            <span className="chart-cell-decan-markers" aria-hidden="true">
+                              {getDecanMarker(cell.aPlanet, cell.aSign) ? (
+                                <span>{getDecanMarker(cell.aPlanet, cell.aSign)}</span>
+                              ) : null}
+                              {getDecanMarker(cell.bPlanet, cell.bSign) ? (
+                                <span>{getDecanMarker(cell.bPlanet, cell.bSign)}</span>
+                              ) : null}
+                            </span>
                             {hasSamePlanetStar ? (
                               <span className="chart-cell-star-marker" aria-hidden="true">
                                 ✦
