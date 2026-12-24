@@ -2412,6 +2412,7 @@ export default function TarotGamePage() {
                 );
               })}
                 {!showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(true)}>See all opponents</button>}
+                {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Minimize opponents</button>}
               </div>
               <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")}>
                 <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
