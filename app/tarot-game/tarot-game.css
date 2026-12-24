@@ -940,3 +940,12 @@
   .building-phase-layout.has-expanded-opponent,
   .alliance-phase-layout { grid-template-columns:1fr!important; }
 }
+
+.table-deck-button span,
+.table-deck-button small { border:0!important; background:transparent!important; }
+.table-deck-button.trash-deck span,
+.table-deck-button.trash-deck small {
+  border:1px solid rgba(193,157,101,.48)!important;
+  border-radius:6px;
+  background:rgba(247,239,222,.9)!important;
+}
