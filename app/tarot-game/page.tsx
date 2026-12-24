@@ -811,7 +811,10 @@ function connectedComponents(items: PlacedCard[]): PlacedCard[][] {
 
 export default function TarotGamePage() {
   const [masterVolume, setMasterVolume] = useState(1);
+  const [musicVolume, setMusicVolume] = useState(0.38);
   const [soundMuted, setSoundMuted] = useState(false);
+  const [expandedOpponent, setExpandedOpponent] = useState<string | null>(null);
+  const musicRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
 
@@ -887,6 +890,14 @@ export default function TarotGamePage() {
   useEffect(() => {
     if (masterGainRef.current) masterGainRef.current.gain.setTargetAtTime(soundMuted ? 0 : masterVolume, audioContextRef.current?.currentTime ?? 0, 0.04);
   }, [masterVolume, soundMuted]);
+
+  useEffect(() => {
+    const audio = musicRef.current;
+    if (!audio) return;
+    audio.volume = soundMuted ? 0 : musicVolume;
+    if (started && !soundMuted && musicVolume > 0) void audio.play().catch(() => undefined);
+    else audio.pause();
+  }, [started, musicVolume, soundMuted]);
 
   useEffect(() => () => { void audioContextRef.current?.close(); }, []);
   const [playerCount, setPlayerCount] = useState(4);
@@ -1030,6 +1041,7 @@ export default function TarotGamePage() {
 
   function announce(message: string) {
     setNotice(message);
+    if (/selected\. Choose a space|(?:Single card|Valid connection) placed\.|Card returned to your hand\.|Card deselected\./i.test(message)) return;
     setActivityLog((items) => [...items, message]);
   }
 
@@ -1344,6 +1356,7 @@ export default function TarotGamePage() {
     }
     setLocked(true);
     setSelected(null);
+    announce("Game board placements are complete.");
     beginAskingOrder();
     announce("The fields are locked. Alliance invitations will proceed from the highlighted player, moving clockwise to the left.");
   }
@@ -2297,16 +2310,12 @@ export default function TarotGamePage() {
         </section>
       </div>}
       {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
+      <audio ref={musicRef} src="/audio/tarocchi-music.mp3" loop preload="auto" />
       <header className="tarot-topbar">
-        <a className="tarot-brand" href="/">ASTROLOGY TODAY <span>✦</span></a>
-        <div className="tarot-topbar-right"><span className="prototype-pill">PLAYABLE PROTOTYPE</span><span className="tarot-round-label">ROUND {round}</span><div className="tarot-audio-controls" aria-label="Audio controls"><button type="button" className="audio-mute-button" onClick={() => { setSoundMuted((muted) => !muted); if (soundMuted) getAudioContext(); }} aria-label={soundMuted ? "Unmute game audio" : "Mute game audio"} title={soundMuted ? "Unmute audio" : "Mute audio"}>{soundMuted ? "♪̸" : "♫"}</button><label htmlFor="tarot-volume">VOL</label><input id="tarot-volume" aria-label="Master volume" type="range" min="0" max="1" step="0.01" value={masterVolume} onChange={(event) => { setMasterVolume(Number(event.target.value)); if (!soundMuted) getAudioContext(); }} /></div></div>
+        <a className="tarot-moon-logo" href="https://www.astrologytoday.ca" aria-label="Astrology Today home" title="Astrology Today"><span>☾</span></a>
+        <h1 className="tarot-header-title">TAROCCHI</h1>
+        <div className="tarot-round-label">ROUND {round}</div>
       </header>
-
-      <section className="tarot-intro">
-        <p className="tarot-eyebrow">A game of symbols, strategy & connection</p>
-        <h1>The Tarot Game</h1>
-        <p>Build connections across the astrological deck. Arrange your cards, read the table, and create the strongest string before the clock runs out.</p>
-      </section>
 
       <section className="tarot-game-layout">
         <aside className="tarot-sidebar">
@@ -2325,12 +2334,11 @@ export default function TarotGamePage() {
             <select id="deck-count" value={deckCount} onChange={(event) => setDeckCount(Number(event.target.value))} disabled={started && !locked}>
               {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} {count === 1 ? "deck" : "decks"}</option>)}
             </select>
-            <button className="gold-button" onClick={() => startRound(1)}> {started ? "Restart practice round" : "Start practice round"} </button>
-            <p className="setup-note">Local practice mode · {playerCount} seats · {deckCount * 78}-card deck</p>
+            <button className="gold-button" onClick={() => startRound(1)}>START</button>
           </div>
 
           <div className="tarot-panel tarot-score-panel">
-            <div className="panel-kicker">YOUR PLAYING FIELD</div>
+            <div className="panel-kicker">PLAYING FIELD</div>
             <div className="score-line"><span>String points</span><strong>{score}</strong></div>
             <div className="score-line"><span>Cards placed</span><strong>{placed.length}</strong></div>
             <div className="score-line"><span>Cards in hand</span><strong>{hand.length}</strong></div>
