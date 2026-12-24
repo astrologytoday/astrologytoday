@@ -993,6 +993,7 @@ export default function TarotGamePage() {
   const [gameEnding, setGameEnding] = useState(false);
   const [allianceNotice, setAllianceNotice] = useState<{ members: string[]; score: number } | null>(null);
   const [firstAskingPlayer, setFirstAskingPlayer] = useState<string | null>(null);
+  const [seatOrderAnchor, setSeatOrderAnchor] = useState<string | null>(null);
   const [firstAskingNoticeOpen, setFirstAskingNoticeOpen] = useState(false);
 
   useEffect(() => {
@@ -1089,7 +1090,8 @@ export default function TarotGamePage() {
   const score = userBestString.reduce((sum, item) => sum + item.card.points, 0);
   const previewSeatOrder = (() => {
     const seats = ["You", ...aiPlayers.map((player) => player.id)];
-    const firstSeat = firstAskingPlayer === "You" ? "You" : aiPlayers.find((player) => player.name === firstAskingPlayer)?.id ?? seats[0];
+    const visualFirstPlayer = seatOrderAnchor ?? firstAskingPlayer;
+    const firstSeat = visualFirstPlayer === "You" ? "You" : aiPlayers.find((player) => player.name === visualFirstPlayer)?.id ?? seats[0];
     const start = Math.max(0, seats.indexOf(firstSeat));
     const clockwiseSeatOrder = seats.map((_, index) => seats[(start - index + seats.length) % seats.length]);
     // Keep the visual seat order fixed for the entire game. The asking queue
@@ -1192,6 +1194,7 @@ export default function TarotGamePage() {
       : (askingStartIndex ?? 0) % order.length;
     setFirstAskingPlayer(order[firstIndex]);
     if (nextRound === 1) {
+      setSeatOrderAnchor(order[firstIndex]);
       setAskingStartIndex(firstIndex);
       setFirstAskingNoticeOpen(true);
       playGameSound("pop");
@@ -1319,6 +1322,7 @@ export default function TarotGamePage() {
     setGameEnding(false);
     setAllianceNotice(null);
     setFirstAskingPlayer(null);
+    setSeatOrderAnchor(null);
     setFirstAskingNoticeOpen(false);
   }
 
