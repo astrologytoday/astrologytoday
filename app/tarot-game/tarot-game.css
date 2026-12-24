@@ -1270,7 +1270,7 @@
 .building-phase-layout.has-expanded-opponent .opponent-zone .placement-cell,
 .building-phase-layout.has-expanded-opponent .your-zone .placement-cell {
   min-height:50px!important;
-  aspect-ratio:1.45!important;
+  aspect-ratio:2.05!important;
 }
 
 /* Restore the older, roomier board proportions and adapt columns to table size. */
