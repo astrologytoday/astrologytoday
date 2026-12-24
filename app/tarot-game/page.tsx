@@ -2357,7 +2357,7 @@ export default function TarotGamePage() {
           <section className="table-surface">
             <div className="table-heading"><div><span className="panel-kicker">THE TABLE</span><h2>Playing fields</h2></div><span className="table-status">{started ? (locked ? "ROUND LOCKED" : "BUILDING PHASE") : "WAITING TO START"}</span></div>
             <div className="player-zones" style={{ gridTemplateColumns: playerCount > 4 ? "repeat(4, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))" }}>
-              {[...aiPlayers.slice(2), ...aiPlayers.slice(0, 2)].map((player, index) => {
+              {aiPlayers.map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
                 const isJoinMember = phase === "joining" && Object.prototype.hasOwnProperty.call(joiningBoards, player.name);
                 const aiField = phase === "joining" ? (joiningBoards[player.name] ?? visibleAIField(player)) : visibleAIField(player);
@@ -2404,6 +2404,8 @@ export default function TarotGamePage() {
                 <small className="zone-help">{phase === "joining" ? "Select any card, then choose an empty space on any alliance member’s field to move it." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
                 <div className="prize-pile-summary prize-pile-clickable" role="button" tabIndex={0} onClick={() => setPrizePileViewer("You")} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") setPrizePileViewer("You"); }}><div><strong>PRIZE PILE · VIEW CARDS</strong><span>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</span></div><div className="prize-pile-thumbnails">{(prizePiles.You ?? []).slice(-4).map((card) => <CardFace key={card.id} card={card} small />)}</div></div>
               </div>
+
+
             </div>
             <div className="table-footer"><span>✦ Each card has four connection edges</span><span>Cards cannot be rotated</span><span>Maximum four neighbours per card</span></div>
           </section>
