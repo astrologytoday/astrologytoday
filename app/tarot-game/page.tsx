@@ -815,14 +815,6 @@ export default function TarotGamePage() {
   const [soundMuted, setSoundMuted] = useState(false);
   const [showAllOpponentBoards, setShowAllOpponentBoards] = useState(false);
   const [showRules, setShowRules] = useState(false);
-  const [showLayoutDebugger, setShowLayoutDebugger] = useState(false);
-  const [activityTop, setActivityTop] = useState(50);
-  const [activityRight, setActivityRight] = useState(52);
-  const [activityWidth, setActivityWidth] = useState(258);
-  const [activityHeight, setActivityHeight] = useState(407);
-  const [previewRight, setPreviewRight] = useState(8);
-  const [previewBottom, setPreviewBottom] = useState(8);
-  const [previewWidth, setPreviewWidth] = useState(112);
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
@@ -2554,18 +2546,8 @@ export default function TarotGamePage() {
             </div>
             {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button><button type="button" className="table-deck-button prize-deck" onClick={() => setPrizePileViewer("You")} aria-label={"Open prize pile, " + (prizePiles.You?.length ?? 0) + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>PRIZE PILE</span><small>{prizePiles.You?.length ?? 0} cards</small></button></div>}
           {phase === "building" && !showAllOpponentBoards && <>
-            <button type="button" className="layout-debug-toggle" onClick={() => setShowLayoutDebugger((value) => !value)}>Layout controls</button>
-            {showLayoutDebugger && <section className="layout-debugger">
-              <strong>LAYOUT CONTROLS</strong>
-              <label>Activity up / down (px)<input type="number" value={activityTop} onChange={(event) => setActivityTop(Number(event.target.value))}/></label>
-              <label>Activity left / right (px)<input type="number" value={activityRight} onChange={(event) => setActivityRight(Number(event.target.value))}/></label>
-              <label>Activity width (px)<input type="number" value={activityWidth} onChange={(event) => setActivityWidth(Number(event.target.value))}/></label>
-              <label>Activity height (px)<input type="number" value={activityHeight} onChange={(event) => setActivityHeight(Number(event.target.value))}/></label>
-              <label>Preview left / right (px)<input type="number" value={previewRight} onChange={(event) => setPreviewRight(Number(event.target.value))}/></label>
-              <label>Preview up / down (px)<input type="number" value={previewBottom} onChange={(event) => setPreviewBottom(Number(event.target.value))}/></label>
-            </section>}
-            <section className="game-activity building-activity" style={{position:"absolute",top:activityTop,right:activityRight,width:activityWidth,height:activityHeight,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>
-            <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:previewRight,bottom:previewBottom,width:previewWidth}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>
+            <section className="game-activity building-activity" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>
+            <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>
           </>}
           </section>
 
@@ -2588,7 +2570,7 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {showRules && <div className="game-modal-backdrop rules-backdrop"><section className="game-modal rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-rules-title"><p className="panel-kicker">TAROCCHI</p><h2 id="tarot-rules-title">Game rules & card points</h2><p>Build connected strings by placing cards edge-to-edge. Cards must follow the game’s legal connection rules. During the alliance phase, players can ask to join or invite others. The highest-scoring connected string determines the winning team.</p><div className="rules-points-list"><div><span>Planet cards and Major Arcana sign cards</span><strong>8 points</strong></div><div><span>Aces</span><strong>5 points</strong></div><div><span>Kings, Queens and Knights</span><strong>5 points</strong></div><div><span>Pages</span><strong>2 points</strong></div><div><span>Number cards 2–10</span><strong>1 point</strong></div><div><span>The Fool, The Hanged Man and Judgement</span><strong>0 points</strong></div></div><p>Each player’s strongest connected string is counted. If teams tie, no team wins the prize that round. Special cards can affect how the round is resolved.</p><button className="gold-button" onClick={() => setShowRules(false)}>Close</button></section></div>}
+      {showRules && <div className="game-modal-backdrop rules-backdrop"><section className="game-modal rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-rules-title"><p className="panel-kicker">TAROCCHI</p><h2 id="tarot-rules-title">CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div><button className="gold-button" onClick={() => setShowRules(false)}>Close</button></section></div>}
 
       {(allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer) && <div className="game-modal-backdrop">
         <section className="game-modal" role="dialog" aria-modal="true">
