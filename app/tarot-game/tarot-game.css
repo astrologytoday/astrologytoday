@@ -853,8 +853,8 @@
 }
 .building-phase-layout.has-expanded-opponent .your-zone,
 .building-phase-layout.has-expanded-opponent .opponent-zone {
-  grid-column:auto!important;
-  grid-row:auto!important;
+  grid-column:auto;
+  grid-row:auto;
   width:100%!important;
   max-width:none!important;
   margin:0!important;
@@ -889,8 +889,8 @@
 .alliance-phase-layout .opponent-previews { display:contents!important; }
 .alliance-phase-layout .your-zone,
 .alliance-phase-layout .opponent-zone {
-  grid-column:auto!important;
-  grid-row:auto!important;
+  grid-column:auto;
+  grid-row:auto;
   width:100%!important;
   max-width:none!important;
   margin:0!important;
@@ -998,12 +998,12 @@
   width:100%!important;
   max-width:none!important;
   margin:0!important;
-  grid-column:auto!important;
-  grid-row:auto!important;
+  grid-column:auto;
+  grid-row:auto;
 }
 .building-phase-layout.has-expanded-opponent .see-all-opponents {
   grid-column:1/-1!important;
-  grid-row:auto!important;
+  grid-row:auto;
   justify-self:center;
   margin:12px auto 0!important;
   order:99;
