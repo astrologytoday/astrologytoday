@@ -1061,7 +1061,13 @@ export default function TarotGamePage() {
     const seats = ["You", ...aiPlayers.map((player) => player.id)];
     const firstSeat = firstAskingPlayer === "You" ? "You" : aiPlayers.find((player) => player.name === firstAskingPlayer)?.id ?? seats[0];
     const start = Math.max(0, seats.indexOf(firstSeat));
-    return seats.map((_, index) => seats[(start - index + seats.length) % seats.length]);
+    const clockwiseSeatOrder = seats.map((_, index) => seats[(start - index + seats.length) % seats.length]);
+    // Once asking begins, use the actual queue as the source of truth. This
+    // prevents the board grid from drifting from the order used by the game.
+    const queuedSeats = askingQueue.filter((seat) => seats.includes(seat));
+    return queuedSeats.length
+      ? [...queuedSeats, ...clockwiseSeatOrder.filter((seat) => !queuedSeats.includes(seat))]
+      : clockwiseSeatOrder;
   })();
   const activeAskingSeatId =
     phase === "building"
@@ -2379,10 +2385,11 @@ export default function TarotGamePage() {
           </div>
 
           <div className="tarot-panel tarot-score-panel">
-            <div className="panel-kicker">PLAYING FIELD</div>
-            {["You", ...aiPlayers.map((player) => player.name)].map((name) => (
-              <div className="score-line" key={name}><span>{name}</span><strong>{prizePiles[name]?.length ?? 0} cards</strong></div>
-            ))}
+            <div className="panel-kicker">TURN ORDER / PRIZE PILE</div>
+            {previewSeatOrder.map((seatId) => {
+              const name = seatId === "You" ? "You" : aiPlayers.find((player) => player.id === seatId)?.name ?? seatId;
+              return <div className="score-line" key={seatId}><span>{name}</span><strong>{prizePiles[name]?.length ?? 0} cards</strong></div>;
+            })}
             <div className="score-line"><span>Your prize pile</span><strong>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</strong></div>
           </div>
 
