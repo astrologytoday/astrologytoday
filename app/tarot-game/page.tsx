@@ -2450,11 +2450,11 @@ export default function TarotGamePage() {
               {[3, 4, 5, 6, 7, 8].map((count) => <option key={count} value={count}>{count} players</option>)}
             </select>
             <label className="setup-label" htmlFor="round-timer">Round timer</label>
-            <select id="round-timer" value={roundTimerMinutes} onChange={(event) => { const minutes = Number(event.target.value); setRoundTimerMinutes(minutes); if (!started) setSeconds(minutes * 60); }} disabled={started && !locked}>
+            <select id="round-timer" value={roundTimerMinutes} onChange={(event) => { const minutes = Number(event.target.value); setRoundTimerMinutes(minutes); if (!started) setSeconds(minutes * 60); }} disabled={started}>
               {[1, 2, 3, 4, 5].map((minutes) => <option key={minutes} value={minutes}>{minutes} minute{minutes === 1 ? "" : "s"}</option>)}
             </select>
             <label className="setup-label" htmlFor="deck-count">Number of decks</label>
-            <select id="deck-count" value={deckCount} onChange={(event) => setDeckCount(Number(event.target.value))} disabled={started && !locked}>
+            <select id="deck-count" value={deckCount} onChange={(event) => setDeckCount(Number(event.target.value))} disabled={started}>
               {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} {count === 1 ? "deck" : "decks"}</option>)}
             </select>
             <button className="gold-button" onClick={() => startRound(1)} disabled={started}>START</button>
