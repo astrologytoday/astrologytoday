@@ -810,7 +810,7 @@ function connectedComponents(items: PlacedCard[]): PlacedCard[][] {
 }
 
 export default function TarotGamePage() {
-  const [masterVolume, setMasterVolume] = useState(0.24);
+  const [masterVolume, setMasterVolume] = useState(1);
   const [soundMuted, setSoundMuted] = useState(false);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
@@ -848,7 +848,7 @@ export default function TarotGamePage() {
       filter.type = "lowpass";
       filter.frequency.value = 1450;
       envelope.gain.setValueAtTime(0.0001, now);
-      envelope.gain.linearRampToValueAtTime(0.075, now + 0.025);
+      envelope.gain.linearRampToValueAtTime(0.085, now + 0.025);
       envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
       source.connect(filter); filter.connect(envelope); envelope.connect(master);
       source.start(now); source.stop(now + 0.17);
@@ -867,20 +867,20 @@ export default function TarotGamePage() {
       oscillator.start(start); oscillator.stop(start + duration + 0.02);
     };
     if (kind === "place") {
-      playTone(145, now, 0.13, 0.13, "triangle", 82);
-      playTone(440, now + 0.012, 0.075, 0.025);
+      playTone(145, now, 0.13, 0.15, "triangle", 82);
+      playTone(440, now + 0.012, 0.075, 0.029);
     } else if (kind === "alliance") {
-      [[392,0],[493.88,0.075],[587.33,0.15],[783.99,0.24]].forEach(([f,t]) => playTone(f, now+t, 0.62, 0.055));
-      playTone(196, now, 0.48, 0.045, "triangle");
+      [[392,0],[493.88,0.075],[587.33,0.15],[783.99,0.24]].forEach(([f,t]) => playTone(f, now+t, 0.62, 0.062));
+      playTone(196, now, 0.48, 0.051, "triangle");
     } else if (kind === "reject") {
-      playTone(174.61, now, 0.28, 0.075, "triangle", 130.81);
+      playTone(174.61, now, 0.28, 0.085, "triangle", 130.81);
     } else if (kind === "flourish") {
-      [[293.66,0],[369.99,0.12],[440,0.24],[587.33,0.38],[739.99,0.52]].forEach(([f,t]) => playTone(f, now+t, 0.42, 0.047));
+      [[293.66,0],[369.99,0.12],[440,0.24],[587.33,0.38],[739.99,0.52]].forEach(([f,t]) => playTone(f, now+t, 0.42, 0.053));
     } else if (kind === "button") {
-      playTone(523.25, now, 0.085, 0.025);
+      playTone(523.25, now, 0.085, 0.029);
     } else if (kind === "pop") {
-      playTone(180, now, 0.11, 0.12, "triangle", 95);
-      playTone(620, now + 0.008, 0.045, 0.035, "sine", 310);
+      playTone(180, now, 0.11, 0.135, "triangle", 95);
+      playTone(620, now + 0.008, 0.045, 0.04, "sine", 310);
     }
   }
 
@@ -902,6 +902,7 @@ export default function TarotGamePage() {
   const [placed, setPlaced] = useState<PlacedCard[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
+  const [roundTimerMinutes, setRoundTimerMinutes] = useState(2);
   const [seconds, setSeconds] = useState(120);
   const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
   const [activityLog, setActivityLog] = useState<string[]>([]);
@@ -1159,7 +1160,7 @@ export default function TarotGamePage() {
     setPrizePileViewer(null);
     setPlaced([]);
     setSelected(null);
-    setSeconds(120);
+    setSeconds(roundTimerMinutes * 60);
     setLocked(false);
     setStarted(true);
     setRound(nextRound);
@@ -2316,6 +2317,10 @@ export default function TarotGamePage() {
             <select id="player-count" value={playerCount} onChange={(event) => setPlayerCount(Number(event.target.value))} disabled={started && !locked}>
               {[3, 4, 5, 6, 7, 8].map((count) => <option key={count} value={count}>{count} players</option>)}
             </select>
+            <label className="setup-label" htmlFor="round-timer">Round timer</label>
+            <select id="round-timer" value={roundTimerMinutes} onChange={(event) => { const minutes = Number(event.target.value); setRoundTimerMinutes(minutes); if (!started || locked) setSeconds(minutes * 60); }} disabled={started && !locked}>
+              {[1, 2, 3, 4, 5].map((minutes) => <option key={minutes} value={minutes}>{minutes} minute{minutes === 1 ? "" : "s"}</option>)}
+            </select>
             <label className="setup-label" htmlFor="deck-count">Number of decks</label>
             <select id="deck-count" value={deckCount} onChange={(event) => setDeckCount(Number(event.target.value))} disabled={started && !locked}>
               {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} {count === 1 ? "deck" : "decks"}</option>)}
@@ -2336,7 +2341,7 @@ export default function TarotGamePage() {
           <div className="tarot-panel tarot-rules-panel">
             <div className="panel-kicker">ROUND TIMER</div>
             <div className={"timer-readout" + (seconds <= 10 ? " timer-warning" : "")}>{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</div>
-            <div className="timer-track"><span style={{ width: (seconds / 120) * 100 + "%" }} /></div>
+            <div className="timer-track"><span style={{ width: (seconds / (roundTimerMinutes * 60)) * 100 + "%" }} /></div>
             <p>{phase === "gameover" ? "Game complete" : locked ? "Field locked" : started ? "Build your strings" : "Timer starts when you deal"}</p>
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
             {phase === "asking" && <button className="quiet-button" onClick={finishAsking}>Finish my asking turn</button>}
