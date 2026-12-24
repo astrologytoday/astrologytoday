@@ -814,6 +814,14 @@ export default function TarotGamePage() {
   const [musicVolume, setMusicVolume] = useState(0.25);
   const [soundMuted, setSoundMuted] = useState(false);
   const [showAllOpponentBoards, setShowAllOpponentBoards] = useState(false);
+  const [showLayoutDebugger, setShowLayoutDebugger] = useState(false);
+  const [activityTop, setActivityTop] = useState(50);
+  const [activityRight, setActivityRight] = useState(28);
+  const [activityWidth, setActivityWidth] = useState(260);
+  const [activityHeight, setActivityHeight] = useState(235);
+  const [previewRight, setPreviewRight] = useState(8);
+  const [previewBottom, setPreviewBottom] = useState(8);
+  const [previewWidth, setPreviewWidth] = useState(112);
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
@@ -2372,10 +2380,9 @@ export default function TarotGamePage() {
 
           <div className="tarot-panel tarot-score-panel">
             <div className="panel-kicker">PLAYING FIELD</div>
-            <div className="score-line"><span>String points</span><strong>{score}</strong></div>
-            <div className="score-line"><span>Cards placed</span><strong>{placed.length}</strong></div>
-            <div className="score-line"><span>Cards in hand</span><strong>{hand.length}</strong></div>
-            <div className="score-line"><span>Deck remaining</span><strong>{deck.length}</strong></div>
+            {["You", ...aiPlayers.map((player) => player.name)].map((name) => (
+              <div className="score-line" key={name}><span>{name}</span><strong>{prizePiles[name]?.length ?? 0} cards</strong></div>
+            ))}
             <div className="score-line"><span>Your prize pile</span><strong>{prizePiles.You?.length ?? 0} cards · {(prizePiles.You ?? []).reduce((sum, card) => sum + card.points, 0)} pts</strong></div>
           </div>
 
@@ -2405,16 +2412,19 @@ export default function TarotGamePage() {
         <div className="tarot-main-column">
           <section className="table-surface">
             
-            <div className={"player-zones" + (showAllOpponentBoards ? " has-expanded-opponent" : "") + (phase !== "building" ? " alliance-phase-layout" : " building-phase-layout")}>
+            <div className={"player-zones" + (showAllOpponentBoards ? " has-expanded-opponent" : "") + (phase !== "building" ? " alliance-phase-layout " + (playerCount <= 4 ? "alliance-small-game" : "alliance-large-game") : " building-phase-layout")}>
               <div className="opponent-previews">
-              {(showAllOpponentBoards ? [...aiPlayers].sort((a, b) => previewSeatOrder.indexOf(a.id) - previewSeatOrder.indexOf(b.id)) : aiPlayers.slice(0, 4)).map((player, index) => {
+              {(showAllOpponentBoards || phase !== "building" ? [...aiPlayers].sort((a, b) => previewSeatOrder.indexOf(a.id) - previewSeatOrder.indexOf(b.id)) : aiPlayers.slice(0, 4)).map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
                 const isJoinMember = phase === "joining" && Object.prototype.hasOwnProperty.call(joiningBoards, player.name);
                 const aiField = phase === "joining" ? (joiningBoards[player.name] ?? visibleAIField(player)) : visibleAIField(player);
                 const aiBoard = new Map<number, TarotCardData>();
                 aiField.forEach(({ card, cell }) => aiBoard.set(cell, card));
                 return (
-                  <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "")} key={player.id} style={showAllOpponentBoards ? { order: previewSeatOrder.indexOf(player.id) } : undefined}>
+                  <div className={"player-zone opponent-zone" + (isJoinTarget ? " joining-zone" : "") + (activeAskingSeatId === player.id ? " is-asking" : "")} key={player.id} style={(showAllOpponentBoards || phase !== "building") ? {
+                    gridColumn: `${(previewSeatOrder.indexOf(player.id) % (showAllOpponentBoards ? 4 : playerCount <= 4 ? 2 : 3)) + 1}`,
+                    gridRow: Math.floor(previewSeatOrder.indexOf(player.id) / (showAllOpponentBoards ? 4 : playerCount <= 4 ? 2 : 3)) + 1,
+                  } : undefined}>
                     <div className="zone-head"><span className="player-avatar opponent-avatar">{player.name.charAt(0)}</span><div><strong>{player.name}</strong><small>AI PLAYER {index + 1}</small></div><span className="zone-points">{bestString(connectedComponents(aiField)).reduce((sum, item) => sum + item.card.points, 0)} pts</span></div>
                     <div className="placement-grid ai-placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
@@ -2430,15 +2440,18 @@ export default function TarotGamePage() {
                       {phase === "asking" && <button className="ask-button" onClick={() => askAI(player.id)} disabled={userAskedThisTurn}>{userAskedThisTurn ? "Asked this turn" : "Ask to join"}</button>}
                       {phase === "ai-asking" && askingQueue[askingCursor] === player.id && <small>Taking asking turn…</small>}
                       {phase === "joining" && isJoinTarget && <button className="ask-button" onClick={finishJoining}>Finish joining</button>}
-                      {phase === "joining" && isJoinMember && <small>{isJoinTarget ? "Accepting team field. All alliance fields are editable." : "Alliance field. Select cards here and move them to another member field."}</small>}
-                      {phase === "results" && <small>Prize cards this round: {roundPrizeCards[player.name]?.length ?? 0} · Pile total: {(prizePiles[player.name] ?? []).reduce((sum, card) => sum + card.points, 0)} pts</small>}
+                      
+                      
                       {phase !== "asking" && phase !== "ai-asking" && phase !== "ai-invite" && phase !== "joining" && phase !== "results" && teamNames.includes(player.name) && <small>Joined your team</small>}
                     </div>
                   </div>
                 );
               })}
               </div>
-              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")} style={showAllOpponentBoards ? { order: previewSeatOrder.indexOf("You") } : undefined}>
+              <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")} style={(showAllOpponentBoards || phase !== "building") ? {
+                gridColumn: `${(previewSeatOrder.indexOf("You") % (showAllOpponentBoards ? 4 : playerCount <= 4 ? 2 : 3)) + 1}`,
+                gridRow: Math.floor(previewSeatOrder.indexOf("You") / (showAllOpponentBoards ? 4 : playerCount <= 4 ? 2 : 3)) + 1,
+              } : undefined}>
                 <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
                 <div className="placement-grid">
                   {Array.from({ length: 35 }, (_, cell) => {
@@ -2446,16 +2459,17 @@ export default function TarotGamePage() {
                     const card = board.find((item) => item.cell === cell)?.card;
                     return <div key={cell} className={"placement-cell" + (card ? " occupied" : "") + (phase === "joining" && !card && joiningCardId ? " can-place" : "") + (selectedCard && !card && !locked && phase !== "joining" ? " can-place" : "")} onClick={() => phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell)} role="button" tabIndex={0} aria-label={card ? (phase === "joining" ? "Select " + card.name + " from your field" : "Remove " + card.name) : "Place or move selected card"} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") phase === "joining" ? (card ? selectCardForJoin(cell, "You") : joiningCardId ? placeJoinAt("You", cell) : undefined) : card ? removePlaced(cell) : placeAt(cell); }}>
                       {card && <CardFace card={card} small selected={joiningCardId === card.id} />}
-                      {!card && ((phase === "joining" && joiningCardId) || (selectedCard && !locked && phase !== "joining")) && <span className="cell-plus">+</span>}
+                      {!card && !showAllOpponentBoards && ((phase === "joining" && joiningCardId) || (selectedCard && !locked && phase !== "joining")) && <span className="cell-plus">+</span>}
                     </div>;
                   })}
                 </div>
-                <small className="zone-help">{phase === "joining" ? "Select any card, then choose an empty space on any alliance member’s field to move it." : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
+                {phase === "joining" && joiningTarget && <button className="ask-button own-finish-joining" onClick={finishJoining}>Finish joining</button>}
+                <small className="zone-help">{phase === "joining" ? "" : locked ? "This field is locked." : "Select a card below, then choose a space. Click a placed card to return it to your hand."}</small>
               </div>
               {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
             </div>
             {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button><button type="button" className="table-deck-button prize-deck" onClick={() => setPrizePileViewer("You")} aria-label={"Open prize pile, " + (prizePiles.You?.length ?? 0) + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>PRIZE PILE</span><small>{prizePiles.You?.length ?? 0} cards</small></button></div>}
-          {phase === "building" && !showAllOpponentBoards && <><section className="game-activity building-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section><button type="button" className="preview-boards-bubble" onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button></>}
+          {phase === "building" && !showAllOpponentBoards && <><button type="button" className="layout-debug-toggle" onClick={() => setShowLayoutDebugger((value) => !value)}>Layout debugger</button>{showLayoutDebugger && <section className="layout-debugger"><strong>LAYOUT DEBUGGER</strong><label>Activity top (px)<input type="number" value={activityTop} onChange={(event) => setActivityTop(Number(event.target.value))}/></label><label>Activity right (px)<input type="number" value={activityRight} onChange={(event) => setActivityRight(Number(event.target.value))}/></label><label>Activity width (px)<input type="number" value={activityWidth} onChange={(event) => setActivityWidth(Number(event.target.value))}/></label><label>Activity height (px)<input type="number" value={activityHeight} onChange={(event) => setActivityHeight(Number(event.target.value))}/></label><label>Preview right (px)<input type="number" value={previewRight} onChange={(event) => setPreviewRight(Number(event.target.value))}/></label><label>Preview bottom (px)<input type="number" value={previewBottom} onChange={(event) => setPreviewBottom(Number(event.target.value))}/></label><label>Preview width (px)<input type="number" value={previewWidth} onChange={(event) => setPreviewWidth(Number(event.target.value))}/></label></section>}<section className="game-activity building-activity" style={{top:activityTop+"%",right:activityRight,width:activityWidth,height:activityHeight,maxHeight:"none",transform:"translateY(-50%)"}} aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section><button type="button" className="preview-boards-bubble" style={{right:previewRight,bottom:previewBottom,width:previewWidth}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button></>}
           </section>
 
           <div className="hand-activity-layout">
