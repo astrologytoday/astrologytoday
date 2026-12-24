@@ -2496,7 +2496,7 @@ export default function TarotGamePage() {
         <div className="tarot-main-column">
           <section className="table-surface">
             
-            <div className={"player-zones" + (showAllOpponentBoards ? " has-expanded-opponent" : "") + (phase !== "building" ? " alliance-phase-layout " + (playerCount <= 4 ? "alliance-small-game" : "alliance-large-game") : " building-phase-layout")}>
+            <div className={"player-zones" + (showAllOpponentBoards ? " has-expanded-opponent" : "") + (phase !== "building" ? " alliance-phase-layout" : " building-phase-layout") + (playerCount <= 4 ? " alliance-small-game" : " alliance-large-game")}>
               <div className="opponent-previews">
               {(showAllOpponentBoards || phase !== "building" ? [...aiPlayers].sort((a, b) => previewSeatOrder.indexOf(a.id) - previewSeatOrder.indexOf(b.id)) : aiPlayers.slice(0, 4)).map((player, index) => {
                 const isJoinTarget = joiningTarget === player.id;
@@ -2533,8 +2533,8 @@ export default function TarotGamePage() {
               })}
               </div>
               <div className={"player-zone your-zone" + (activeAskingSeatId === "You" ? " is-asking" : "")} style={(showAllOpponentBoards || phase !== "building") ? {
-                gridColumn: `${(previewSeatOrder.indexOf("You") % (showAllOpponentBoards ? 4 : playerCount <= 4 ? 2 : 3)) + 1}`,
-                gridRow: Math.floor(previewSeatOrder.indexOf("You") / (showAllOpponentBoards ? 4 : playerCount <= 4 ? 2 : 3)) + 1,
+                gridColumn: `${(previewSeatOrder.indexOf("You") % (showAllOpponentBoards ? (playerCount <= 4 ? 2 : 4) : playerCount <= 4 ? 2 : 4)) + 1}`,
+                gridRow: Math.floor(previewSeatOrder.indexOf("You") / (showAllOpponentBoards ? (playerCount <= 4 ? 2 : 4) : playerCount <= 4 ? 2 : 4)) + 1,
               } : undefined}>
                 <div className="zone-head"><span className="player-avatar">Y</span><div><strong>You</strong><small>YOUR TABLE</small></div><span className="zone-points">{phase === "joining" ? bestString(connectedComponents(joiningBoards.You ?? placed)).reduce((sum, item) => sum + item.card.points, 0) : score} pts</span></div>
                 <div className="placement-grid">
