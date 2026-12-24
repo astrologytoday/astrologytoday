@@ -1633,3 +1633,13 @@
 .reset-confirm-actions button {
   min-width:96px;
 }
+
+
+/* Round results stay within the viewport and scroll independently on smaller screens. */
+.game-modal.round-results-dialog {
+  width:min(520px,100%);
+  max-height:calc(100dvh - 40px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-gutter:stable;
+}
