@@ -1749,3 +1749,19 @@
     grid-template-columns:1fr!important;
   }
 }
+
+
+/* Keep alliance rearrangement instructions visible even in expanded board mode. */
+.hand-panel .game-notice.alliance-rearrangement-instructions,
+.building-phase-layout .game-notice.alliance-rearrangement-instructions {
+  display: block !important;
+  min-height: 0;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(168, 135, 80, .45);
+  border-radius: 8px;
+  background: rgba(248, 240, 223, .92);
+  color: #624a2a;
+  font-size: .76rem;
+  line-height: 1.5;
+}
