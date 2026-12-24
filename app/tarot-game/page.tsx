@@ -1083,7 +1083,7 @@ export default function TarotGamePage() {
       setLocked(true);
       setSelected(null);
       beginAskingOrder();
-      announce("Time is up. Alliance invitations will proceed from the highlighted player, moving left to right.");
+      announce("Time is up. Alliance invitations will proceed from the highlighted player, moving clockwise to the left.");
     }
   }, [seconds, started]);
 
@@ -1345,7 +1345,7 @@ export default function TarotGamePage() {
     setLocked(true);
     setSelected(null);
     beginAskingOrder();
-    announce("The fields are locked. Alliance invitations will proceed from the highlighted player, moving left to right.");
+    announce("The fields are locked. Alliance invitations will proceed from the highlighted player, moving clockwise to the left.");
   }
 
   function beginPrizeSequence(team: string[]) {
@@ -1401,10 +1401,10 @@ export default function TarotGamePage() {
     const firstIndex = askingStartIndex === null
       ? Math.floor(Math.random() * seats.length)
       : askingStartIndex % seats.length;
-    const orderedSeats = seats.map((_, index) => seats[(firstIndex + index) % seats.length]);
+    const orderedSeats = seats.map((_, index) => seats[(firstIndex - index + seats.length) % seats.length]);
     const humanHasCardsToOffer = placed.length > 0 || hasPlayableCards(hand);
     const queue = humanHasCardsToOffer ? orderedSeats : orderedSeats.filter((seat) => seat !== "You");
-    setAskingStartIndex((firstIndex + 1) % seats.length);
+    setAskingStartIndex((firstIndex - 1 + seats.length) % seats.length);
     setAskingQueue(queue);
     setAskingCursor(0);
     setPendingInvite(null);
@@ -1420,7 +1420,7 @@ export default function TarotGamePage() {
       announce("It is your asking turn. Invitations proceed from the highlighted starting player.");
     } else {
       setPhase("ai-asking");
-      announce((aiPlayers.find((player) => player.id === queue[0])?.name ?? "The next player") + " has the first asking turn. Invitations proceed left to right.");
+      announce((aiPlayers.find((player) => player.id === queue[0])?.name ?? "The next player") + " has the first asking turn. Invitations proceed clockwise to the left.");
     }
   }
 
@@ -1437,10 +1437,10 @@ export default function TarotGamePage() {
     }
     if (askingQueue[nextCursor] === "You") {
       setPhase("asking");
-      announce("It is your asking turn. Invitations proceed left to right.");
+      announce("It is your asking turn. Invitations proceed clockwise to the left.");
     } else {
       setPhase("ai-asking");
-      announce((aiPlayers.find((player) => player.id === askingQueue[nextCursor])?.name ?? "The next player") + " is taking the next asking turn from left to right.");
+      announce((aiPlayers.find((player) => player.id === askingQueue[nextCursor])?.name ?? "The next player") + " is taking the next asking turn clockwise to the left.");
     }
   }
 
@@ -1741,7 +1741,7 @@ export default function TarotGamePage() {
     }
     if (askingQueue[askingCursor] === "You") {
       setPhase("asking");
-      announce("It is your asking turn. Invitations proceed left to right.");
+      announce("It is your asking turn. Invitations proceed clockwise to the left.");
       return;
     }
     const actor = aiPlayers.find((player) => player.id === askingQueue[askingCursor]);
