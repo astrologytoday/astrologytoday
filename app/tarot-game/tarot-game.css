@@ -1889,6 +1889,12 @@
   display:block;
   flex:none;
   margin:0 0 8px;
+  color:#8d6b37;
+  font-family:inherit!important;
+  font-size:inherit;
+  font-weight:700!important;
+  letter-spacing:inherit;
+  text-transform:inherit;
   opacity:inherit;
 }
 .card-information-overview {
