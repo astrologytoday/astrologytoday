@@ -1803,12 +1803,17 @@
   line-height:1.42;
 }
 .card-information-panel .card-connections-heading {
-  margin:2px 0 0;
+  margin:14px 0 5px;
+  font-family:inherit;
+  font-size:inherit;
+  font-weight:800;
+  letter-spacing:.08em;
+  color:#8a6332;
 }
 .card-connections-list {
   display:grid;
   grid-template-columns:1fr;
-  gap:3px;
+  gap:2px;
   max-height:112px;
   overflow-y:auto;
   margin:0;
@@ -1818,17 +1823,10 @@
 }
 .card-connections-list li {
   padding:0;
+  border:0!important;
+  border-bottom:0!important;
 }
-.card-information-empty {
-  min-height:250px;
-  display:grid;
-  place-items:center;
-  margin:0;
-  text-align:center;
-  color:#89785c;
-  font-size:.78rem;
-  line-height:1.5;
-}
+
 .card-information-divider {
   flex:none;
   height:1px;
@@ -1850,9 +1848,7 @@
 .card-placement-error.is-visible {
   opacity:1;
 }
-.building-hand-activity {
-  margin-top:16px;
-}
+
 @keyframes card-info-enter {
   from { opacity:0; transform:translateY(4px); }
   to { opacity:1; transform:translateY(0); }
