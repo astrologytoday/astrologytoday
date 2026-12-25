@@ -1765,3 +1765,100 @@
   font-size: .76rem;
   line-height: 1.5;
 }
+
+/* Building-phase card information panel */
+.card-information-panel {
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+  animation:card-info-enter .28s ease both;
+}
+.card-information-panel > strong {
+  flex:none;
+  margin:0 0 2px;
+}
+.card-information-overview {
+  display:flex;
+  align-items:flex-start;
+  gap:12px;
+  min-height:132px;
+  animation:card-info-enter .24s ease both;
+}
+.card-information-overview .tarot-card-small {
+  flex:0 0 82px;
+  width:82px;
+  height:132px;
+  aspect-ratio:auto;
+  cursor:default;
+  transform:none;
+}
+.card-information-overview .tarot-card-small:hover {
+  transform:none;
+}
+.card-information-overview p {
+  flex:1;
+  min-width:0;
+  margin:0;
+  font-size:.76rem;
+  line-height:1.42;
+}
+.card-information-panel .card-connections-heading {
+  margin:2px 0 0;
+}
+.card-connections-list {
+  display:grid;
+  grid-template-columns:1fr;
+  gap:3px;
+  max-height:112px;
+  overflow-y:auto;
+  margin:0;
+  padding:0 0 0 17px;
+  font-size:.72rem;
+  line-height:1.35;
+}
+.card-connections-list li {
+  padding:0;
+}
+.card-information-empty {
+  min-height:250px;
+  display:grid;
+  place-items:center;
+  margin:0;
+  text-align:center;
+  color:#89785c;
+  font-size:.78rem;
+  line-height:1.5;
+}
+.card-information-divider {
+  flex:none;
+  height:1px;
+  margin-top:auto;
+  background:rgba(104,82,50,.18);
+}
+.card-placement-error {
+  flex:none;
+  min-height:35px;
+  margin:0;
+  padding:7px 9px;
+  border-radius:4px;
+  color:#594a34;
+  font-size:.72rem;
+  line-height:1.4;
+  opacity:0;
+  transition:opacity .25s ease;
+}
+.card-placement-error.is-visible {
+  opacity:1;
+}
+.building-hand-activity {
+  margin-top:16px;
+}
+@keyframes card-info-enter {
+  from { opacity:0; transform:translateY(4px); }
+  to { opacity:1; transform:translateY(0); }
+}
+@media(max-width:900px) {
+  .card-information-panel { position:static!important; width:auto!important; height:auto!important; margin:12px 0; }
+  .card-information-overview .tarot-card-small { flex-basis:82px; }
+  .card-connections-list { max-height:180px; }
+}
