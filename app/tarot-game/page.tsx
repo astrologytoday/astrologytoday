@@ -276,6 +276,23 @@ function displayCardTitle(name: string): string {
   return name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, number: string) => roman[number] + " OF ").toUpperCase();
 }
 
+const cardInfoSymbols: Record<string, string> = {
+  "The Fool":"🜁","The Hanged Man":"🜄","Judgement":"🜂","The Magician":"☿","The High Priestess":"☽","The Empress":"♀",
+  "The Emperor":"♈︎","The Hierophant":"♉︎","The Lovers":"♊︎","The Chariot":"♋︎","Strength":"♌︎","The Hermit":"♍︎",
+  "Wheel of Fortune":"♃","Justice":"♎︎","Death":"♏︎","Temperance":"♐︎","The Devil":"♑︎","The Tower":"♂",
+  "The Star":"♒︎","The Moon":"♓︎","The Sun":"☉","The World":"♄",
+  "Ace of Swords":"🜁","Ace of Wands":"🜂","Ace of Pentacles":"🜃","Ace of Cups":"🜄",
+  "Page of Swords":"🜁","Page of Wands":"🜂","Page of Pentacles":"🜃","Page of Cups":"🜄",
+  "Two of Wands":"♈︎ ♂","Three of Wands":"♈︎ ☉","Four of Wands":"♈︎ ♀","Five of Wands":"♌︎ ♄","Six of Wands":"♌︎ ♃","Seven of Wands":"♌︎ ♂",
+  "Eight of Wands":"♐︎ ☿","Nine of Wands":"♐︎ ☽","Ten of Wands":"♐︎ ♄","Two of Cups":"♋︎ ♀","Three of Cups":"♋︎ ☿","Four of Cups":"♋︎ ☽",
+  "Five of Cups":"♏︎ ♂","Six of Cups":"♏︎ ☉","Seven of Cups":"♏︎ ♀","Eight of Cups":"♓︎ ♄","Nine of Cups":"♓︎ ♃","Ten of Cups":"♓︎ ♂",
+  "Two of Swords":"♎︎ ☽","Three of Swords":"♎︎ ♄","Four of Swords":"♎︎ ♃","Five of Swords":"♒︎ ♀","Six of Swords":"♒︎ ☿","Seven of Swords":"♒︎ ☽",
+  "Eight of Swords":"♊︎ ♃","Nine of Swords":"♊︎ ♂","Ten of Swords":"♊︎ ☉","Two of Pentacles":"♑︎ ♃","Three of Pentacles":"♑︎ ♂","Four of Pentacles":"♑︎ ☉",
+  "Five of Pentacles":"♉︎ ☿","Six of Pentacles":"♉︎ ☽","Seven of Pentacles":"♉︎ ♄","Eight of Pentacles":"♍︎ ☉","Nine of Pentacles":"♍︎ ♀","Ten of Pentacles":"♍︎ ☿",
+  "Knight of Cups":"♓︎","Knight of Pentacles":"♍︎","Knight of Swords":"♊︎","Knight of Wands":"♐︎","Queen of Cups":"♏︎","Queen of Pentacles":"♉︎",
+  "Queen of Swords":"♒︎","Queen of Wands":"♌︎","King of Cups":"♋︎","King of Pentacles":"♑︎","King of Swords":"♎︎","King of Wands":"♈︎",
+};
+
 function riderWaiteDescription(card: TarotCardData): string {
   const meanings: Record<string, string> = {
     "The Fool": "Folly, mania, extravagance, intoxication, delirium, frenzy. A new beginning. Alternatively, negligence, absence, distribution, apathy, vanity.",
@@ -300,7 +317,62 @@ function riderWaiteDescription(card: TarotCardData): string {
     "The Sun": "Material happiness, fortunate marriage, contentment. Alternatively, the same in a lesser sense.",
     "Judgement": "Change of position, renewal; total loss through lawsuit. Alternatively, decision, sentence.",
     "The World": "Assured success, voyage, route, emigration, flight, change of place. Alternatively, inertia, fixity, stagnation, permanence.",
-    "Ace of Wands": "Creation, invention, enterprise, beginning; birth, family, origin, and in a sense the virility which is behind them; the starting point of enterprises; money, fortune, inheritance. Alternatively, decadence, ruin, clouded joy.",
+    "Ace of Wands": "Creation, invention, enterprise, beginning; birth, family, and in a sense the virility which is behind them; money, fortune, inheritance. Alternatively, decadence, ruin, clouded joy.",
+    "Two of Wands": "Between the alternative readings there is no marriage possible; the Lord of Dominion; on the one hand, riches, fortune, magnificence; on the other, physical suffering, disease, chagrin, sadness.",
+    "Three of Wands": "He symbolizes cooperation in business; virtue, established strength. Alternatively, the end of troubles and disappointment.",
+    "Four of Wands": "They are for once almost on the surface; country life, haven of refuge, harmony, prosperity, peace, and the perfected work of these. Insomnia, journey near at hand.",
+    "Five of Wands": "Strenuous competition and struggle of the search after riches and fortune. A card of gold, gain, opulence. Also strife; litigation, disputes, trickery, contradiction.",
+    "Six of Wands": "Victory and great news, such as might be carried in state by the King's courier; the crown of hope, and so forth. Alternatively, apprehension, fear, disloyalty.",
+    "Seven of Wands": "It signifies valour. On the intellectual plane, it signifies discussion, wordy strife; in business, negotiation. Alternatively, perplexity, embarrassments, anxiety. It is also a caution against indecision.",
+    "Eight of Wands": "Swiftness, as that of an express messenger; great haste, great hope, speed towards an end which promises assured felicity; also the arrows of love. Domestic disputes for a married person.",
+    "Nine of Wands": "Strength in opposition. Delay, suspension. A good friend. Alternatively, obstacles, adversity. A small profit, imprudence, usury.",
+    "Ten of Wands": "The chief meaning is oppression simply, but it is also fortune, gain, any kind of success, and then it is the oppression of these things. It is also a card of false-seeming or disguise.",
+    "Page of Wands": "Beside a man, he will bear favourable testimony concerning him. Young man in search of young lady. Disquiet, dispute, dangerous illness. Alternatively, anecdotes, bad news, indecision.",
+    "Knight of Wands": "Departure, flight, emigration, absence. Change of residence. Alternatively, alienation, division, and discord. Intimacy, lively debate, serious matters. For a woman, marriage, but frustrated.",
+    "Queen of Wands": "Love of money, or a certain success in business. Deception by women; great debate. Alternatively, good, economical, obliging, serviceable.",
+    "King of Wands": "Great honour. May mean news of unexpected inheritance. Generally favourable; may signify a good marriage. Alternatively, advice that should be followed. Projects, commerce.",
+    "Ace of Cups": "House of the true heart, joy, contentment, nourishment, abundance, fertility; Inflexible will, unalterable law. Alternatively, house of the false heart, instability.",
+    "Two of Cups": "Love, passion, friendship, union, the interrelation of the sexes. Favourable in things of pleasure and business, as well as love; also wealth and honour. Alternatively, mistrust and apprehension.",
+    "Three of Cups": "The conclusion of any matter in plenty, perfection and merriment; happy issue, victory. Alternatively, expedition, dispatch, end; excess in physical enjoyment; pleasures of the senses.",
+    "Four of Cups": "Weariness, imaginary vexations, as if the wine of this world had caused satiety only; a fairy gift is now offered the wastrel, but he sees no consolation therein. Luxury, blended pleasures, insomnia.",
+    "Five of Cups": "It signifies loss in pleasure, but something remains over; three have been taken, but two are left; it is a card of inheritance, but not corresponding to expectations. Alternatively, false projects.",
+    "Six of Cups": "A card of the past and of memories such as childhood; happiness, enjoyment, but coming rather from the past. Transformation, new environment; pleasure.",
+    "Seven of Cups": "Fairy favours, illusionary success, debauchery; sentiment, imagination. Alternatively, desire, will, determination, project.",
+    "Eight of Cups": "The card speaks for itself, but is sometimes interpreted as walking away from enterprises; indolence. Alternatively, great joy, happiness, feasting. Perfect satisfaction.",
+    "Nine of Cups": "Victory, success, advantage. Happiness; material happiness. Alternatively, truth, loyalty, liberty, good business.",
+    "Ten of Cups": "Contentment; the perfection of that state; also perfection of human love and friendship; perfect satisfaction. End of of the false heart; indignation; violence, disappointment.",
+    "Page of Cups": "A studious youth; news, message; application, reflection, meditation; also these things directed to business. A young man who is unfortunate in love. Alternatively, seduction, deception, obstacles.",
+    "Knight of Cups": "An invitation is at hand. Alternatively, trickery, swindling, duplicity, fraud. A duel or personal encounter; alliance.",
+    "Queen of Cups": "Loving intelligence; success, happiness, wisdom, virtue; a perfect spouse and a good mother. Distinguished woman but one not to be trusted. Alternatively, a perverse woman; vice, depravity.",
+    "King of Cups": "Fair man, man of business, law, or divinity; responsible; also equity, art and science; creative intelligence. Alternatively, dishonest, double-dealing man; vice, scandal, considerable loss.",
+    "Ace of Swords": "A card of great force, in love as well as in hatred. Triumph, great prosperity or great misery. The results might be disastrous; also conception, childbirth.",
+    "Two of Swords": "Conformity, friendship; tenderness, affection, intimacy. Peace and restoration. Alternatively, falsehood, duplicity, disloyalty. Dealings with rogues.",
+    "Three of Swords": "Absence, delay, division, sorrow, and all that the design signifies naturally. Alternatively, disorder; a meeting with one whom the Querent has compromised; also a nun.",
+    "Four of Swords": "Retreat, solitude, hermit's repose, exile, tomb and coffin. Rest from strife; a truce. Alternatively, a certain success following wise administration, economy, precaution.",
+    "Five of Swords": "Degradation, defeat, destruction, infamy, dishonour, loss. An attack on the fortune of the Querent. A sign of sorrow and mourning.",
+    "Six of Swords": "The card signifies a pleasant voyage; science, earned success. Alternatively, declaration, confession, publicity; one account says that it is a proposal of love. Unfavourable issue of lawsuit.",
+    "Seven of Swords": "Design, attempt, wish, hope, confidence; unstable effort, futility; also quarrelling, a plan that may fail, annoyance. Alternatively, good advice that's probably neglected, counsel, instruction.",
+    "Eight of Swords": "Bad news, crisis, conflict; also sickness; shortened force, interference, what is unforeseen; fatality.",
+    "Nine of Swords": "Cruelty, death, failure, delay, deception, disappointment, despair. An ecclesiastic, a priest; bad omen. Alternatively, imprisonment, shame. Good ground for suspicion against a doubtful person.",
+    "Ten of Swords": "This card signifies ruin, although it is not especially a card of violent death. Change; new condition; condemnation. Alternatively, advantage, profit, success, but none of these are permanent.",
+    "Page of Swords": "Authority, overseeing, spying, examination. An indiscreet person will pry into the Querent's secrets. That which is unforeseen, unprepared state; sickness is also intimated. Astonishing news.",
+    "Knight of Swords": "Skill, bravery, wrath, war, ruin. A soldier, man of arms; heroic action predicted for soldier. Alternatively, imprudence, incapacity, extravagance. Dispute with an imbecile person.",
+    "Queen of Swords": "Female sadness and embarrassment, absence, sterility, privation, separation. Sincere friends; deception by women; great debate. Alternatively, malice, bigotry, deceit. Gluttony; bad company.",
+    "King of Swords": "Power, command, authority, law, and so forth. A lawyer, senator, doctor. Alternatively, cruelty, perversity, evil intention. A bad man; also a caution to put an end to a ruinous lawsuit.",
+    "Ace of Pentacles": "Perfect contentment, ecstasy; also speedy intelligence; gold. It shews prosperity, comfortable material conditions. The most favourable of all cards. Alternatively, the evil side of wealth.",
+    "Two of Pentacles": "Gaiety, recreation and its connexions. News and messages in writing; the Lord of Harmonious Change. Troubles are more imaginary than real. Alternatively, enforced gaiety, simulated enjoyment.",
+    "Three of Pentacles": "Material works, trade and skilled labour; usually, however, regarded as a card of aristocracy, renown, glory. If for a man, celebrity for his eldest son. Alternatively, mediocrity, in work and otherwise.",
+    "Four of Pentacles": "The surety of possessions, earthly power, cleaving to that which one has; gifts, inheritance. Alternatively, suspense, delay, opposition, hindrances.",
+    "Five of Pentacles": "The card foretells material trouble above all. Conquest of fortune by reason; worry. Alternatively, disorder, chaos, ruin, discord, profligacy. Troubles in love.",
+    "Six of Pentacles": "Presents, gifts, gratification, material success; attention, vigilance. The present must not be relied on. Alternatively, desire, cupidity, envy, jealousy, illusion. A check on the Querent's ambition.",
+    "Seven of Pentacles": "A card of money, business, barter. Alternatively, failure, successes unfulfilled; cause for anxiety regarding money which it may be proposed to lend. Impatience, apprehension, suspicion.",
+    "Eight of Pentacles": "Employment, craftsmanship, skill in craft and business. Alternatively, voided ambition, vanity, the ingenious mind turned to cunning deceit and intrigue.",
+    "Nine of Pentacles": "Prudence, success, accomplishment, discernment. Alternatively, roguery, deception, voided project, bad faith. Vain hopes.",
+    "Ten of Pentacles": "Gain, riches; family matters, house or dwelling. Alternatively, chance, fatality, loss, robbery, gambling, games of hazard; sometimes gift, dowry, pension. Expectation justified. Disappointment.",
+    "Page of Pentacles": "Study, scholarship; another reading says news, messages and the bringer thereof; also rule, management. Alternatively, prodigality, liberality, luxury; unfavourable news. Sometimes degradation.",
+    "Knight of Pentacles": "A useful man; useful discoveries. Alternatively, inertia, idleness, stagnation; also placidity, discouragement, carelessness. A brave man out of employment.",
+    "Queen of Pentacles": "Opulence, generosity, magnificence, security, liberty. Alternatively, evil, suspicion, suspense, fear, mistrust. An illness.",
+    "King of Pentacles": "Valour, business and normal intellectual aptitude, sometimes mathematical gifts and attainments of this kind; success in these paths. Alternatively, vice, perversity, corruption. An old and vicious man.",
     "3 of Swords": "A heart pierced by three swords hangs beneath a stormy sky. The image represents heartbreak, sorrow, painful truth, and emotional separation."
   };
   if (meanings[card.name]) return meanings[card.name];
@@ -327,6 +399,7 @@ function CardFace({ card, small = false, onClick, selected = false, draggable = 
     <button type="button" draggable={false} className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "") + (dragging ? " is-dragging" : "") + (draggable ? " is-draggable" : "")} onClick={onClick} onPointerDown={onPointerDown} ref={cardRef} aria-label={card.name}>
       <span className="tarot-card-inner">
         <img className="tarot-card-image" src={imageUrl} alt={card.name} loading="lazy" />
+        {small && cardInfoSymbols[card.name] && <span className="card-info-symbol" style={{right:cardSymbolRight,bottom:cardSymbolBottom,fontSize:cardSymbolSize}} aria-hidden="true">{cardInfoSymbols[card.name]}</span>}
       </span>
     </button>
   );
@@ -1068,6 +1141,9 @@ export default function TarotGamePage() {
   const [selectedInfoCard, setSelectedInfoCard] = useState<TarotCardData | null>(null);
   const [cardInfoVisible, setCardInfoVisible] = useState(false);
   const cardInfoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [cardSymbolRight, setCardSymbolRight] = useState(6);
+  const [cardSymbolBottom, setCardSymbolBottom] = useState(8);
+  const [cardSymbolSize, setCardSymbolSize] = useState(12);
   const [round, setRound] = useState(1);
   const [aiPlayers, setAiPlayers] = useState<AIPlayer[]>([]);
   const [phase, setPhase] = useState<GamePhase>("building");
@@ -2727,7 +2803,13 @@ export default function TarotGamePage() {
             </div>
             {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button prize-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(false); setDeckViewerCards(shuffle(deck)); setDeckViewer(true); }} aria-label={"Open deck, " + deck.length + " cards remaining"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{deck.length} cards</small></button><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setDeckViewer(false); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button></div>}
           {phase === "building" && !showAllOpponentBoards && <>
-            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information">{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><strong className="card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong><div className="card-information-overview"><CardFace card={selectedInfoCard} small /><p>{riderWaiteDescription(selectedInfoCard)}</p></div>{selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard).map((name) => <li key={name}>{name}</li>)}</ul></>}</div> : null}<div className="card-information-divider" style={{transform:"translateY(25px)"}} /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} style={{transform:"translateY(20px)"}} role="status">{invalidPlacementMessage ?? ""}</p></section>
+            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information">{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><strong className="card-connections-heading card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong><div className="card-information-overview"><CardFace card={selectedInfoCard} small /><p>{riderWaiteDescription(selectedInfoCard)}</p></div>{selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard).map((name) => <li key={name}>{name}</li>)}</ul></>}</div> : null}<div className="card-information-divider" style={{transform:"translateY(25px)"}} /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} style={{transform:"translateY(20px)"}} role="status">{invalidPlacementMessage ?? ""}</p></section>
+            <details className="layout-debugger card-symbol-debugger">
+              <summary>CARD SYMBOL DEBUGGER</summary>
+              <label>Right <input type="number" value={cardSymbolRight} onChange={(event) => setCardSymbolRight(Number(event.target.value))} /></label>
+              <label>Bottom <input type="number" value={cardSymbolBottom} onChange={(event) => setCardSymbolBottom(Number(event.target.value))} /></label>
+              <label>Size <input type="number" value={cardSymbolSize} onChange={(event) => setCardSymbolSize(Number(event.target.value))} /></label>
+            </details>
             <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>
           </>}
           </section>
