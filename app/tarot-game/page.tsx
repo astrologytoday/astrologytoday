@@ -223,6 +223,46 @@ function canConnect(a: TarotCardData, b: TarotCardData): boolean {
   return false;
 }
 
+function formatCardConnections(card: TarotCardData): string[] {
+  const connected = buildSingleDeck().filter((candidate) => candidate.kind === "SC" && candidate.name !== "The Fool" && canConnect(card, candidate));
+  const suits = ["Pentacles", "Cups", "Wands", "Swords"];
+  const roman = (n: number) => ({2:"II",3:"III",4:"IV",5:"V",6:"VI",7:"VII",8:"VIII",9:"IX",10:"X"} as Record<number,string>)[n];
+  const numeric = connected.filter((candidate) => /^([2-9]|10) of /.test(candidate.name));
+  const suitRanges = new Map<string, number[]>();
+  for (const suit of suits) {
+    suitRanges.set(suit, numeric.filter((candidate) => candidate.suit === suit).map((candidate) => Number(candidate.name.match(/^(\\d+)/)?.[1])).sort((a,b)=>a-b));
+  }
+  const runs = (values: number[]) => {
+    const result: number[][] = [];
+    for (const value of values) {
+      const last = result[result.length - 1];
+      if (last && value === last[last.length - 1] + 1) last.push(value);
+      else result.push([value]);
+    }
+    return result;
+  };
+  const runGroups = new Map<string, string[]>();
+  for (const suit of suits) for (const run of runs(suitRanges.get(suit) ?? [])) {
+    const key = run.join(",");
+    runGroups.set(key, [...(runGroups.get(key) ?? []), suit]);
+  }
+  const numericLines = [...runGroups.entries()].map(([key, groupedSuits]) => {
+    const values = key.split(",").map(Number);
+    const label = values.length > 1 && values.every((value, index) => index === 0 || value === values[index-1] + 1)
+      ? roman(values[0]) + "-" + roman(values[values.length-1])
+      : values.map(roman).join(", ");
+    return label + " of " + groupedSuits.join(" or ");
+  });
+  const royalRanks = ["Knight", "Queen", "King"];
+  const royalLines: string[] = [];
+  for (const rank of royalRanks) {
+    const groupedSuits = suits.filter((suit) => connected.some((candidate) => candidate.name === rank + " of " + suit));
+    if (groupedSuits.length) royalLines.push(rank + " of " + groupedSuits.join(" or "));
+  }
+  const majorLines = connected.filter((candidate) => candidate.major || candidate.kind === "PC").map((candidate) => candidate.name);
+  return [...numericLines, ...royalLines, ...majorLines];
+}
+
 function displayCardTitle(name: string): string {
   const roman: Record<string, string> = { "2": "II", "3": "III", "4": "IV", "5": "V", "6": "VI", "7": "VII", "8": "VIII", "9": "IX", "10": "X" };
   return name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, number: string) => roman[number] + " OF ").toUpperCase();
@@ -1352,6 +1392,11 @@ export default function TarotGamePage() {
     setDeck([]);
     setPlaced([]);
     setSelected(null);
+    setSelectedInfoCard(null);
+    setCardInfoVisible(false);
+    setInvalidPlacementMessage(null);
+    if (cardInfoTimerRef.current) clearTimeout(cardInfoTimerRef.current);
+    if (invalidPlacementTimerRef.current) clearTimeout(invalidPlacementTimerRef.current);
     setLocked(false);
     setRoundTimerMinutes(3);
     setSeconds(180);
@@ -2666,7 +2711,7 @@ export default function TarotGamePage() {
             </div>
             {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button prize-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(false); setDeckViewerCards(shuffle(deck)); setDeckViewer(true); }} aria-label={"Open deck, " + deck.length + " cards remaining"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{deck.length} cards</small></button><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setDeckViewer(false); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button></div>}
           {phase === "building" && !showAllOpponentBoards && <>
-            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information"><strong>{selectedInfoCard ? displayCardTitle(selectedInfoCard.name) : "CARD INFORMATION"}</strong>{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><div className="card-information-overview"><CardFace card={selectedInfoCard} small /><p>{riderWaiteDescription(selectedInfoCard)}</p></div><strong className="card-connections-heading">CARD CONNECTIONS</strong><ul className="card-connections-list">{buildSingleDeck().filter((candidate) => canConnect(selectedInfoCard, candidate)).map((candidate) => <li key={candidate.name}>{displayCardTitle(candidate.name)}</li>)}</ul></div> : <p className="card-information-empty">Select a card in your hand to view its meaning and legal connections.</p>}<div className="card-information-divider" /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} role="status">{invalidPlacementMessage ?? ""}</p></section>
+            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information"><strong>{selectedInfoCard ? displayCardTitle(selectedInfoCard.name) : "CARD INFO"}</strong>{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><div className="card-information-overview"><CardFace card={selectedInfoCard} small /><p>{riderWaiteDescription(selectedInfoCard)}</p></div><strong className="card-connections-heading">CARD CONNECTIONS</strong><ul className="card-connections-list">{formatCardConnections(selectedInfoCard).map((name) => <li key={name}>{name}</li>)}</ul></div> : }<div className="card-information-divider" /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} role="status">{invalidPlacementMessage ?? ""}</p></section>
             <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>
           </>}
           </section>
@@ -2685,7 +2730,7 @@ export default function TarotGamePage() {
               <p>{trashPile.length} cards currently in the trash pile. The winning team received all eligible cards from every player’s board, including unconnected cards and additional strings.</p>
               {excludedPlayer && <p>{excludedPlayer} received no prize cards. Their share went to the trash.</p>}
             </div>}
-            {phase === "building" && <section className="game-activity building-hand-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
+            
           </section>
           {phase !== "building" && <section className="game-activity alliance-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
           </div>
