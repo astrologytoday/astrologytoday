@@ -242,7 +242,7 @@ function formatCardConnections(card: TarotCardData): string[] {
     suit,
     getRuns(numerals
       .filter((candidate) => candidate.suit === suit)
-      .map((candidate) => Number(candidate.name.match(/^(\\d+)/)?.[1] ?? 0))
+      .map((candidate) => Number(candidate.name.match(/^(\d+)/)?.[1] ?? 0))
       .filter((value) => value >= 2 && value <= 10)),
   ]));
   const formatRuns = (runs: number[][]) => runs.map((run) =>
