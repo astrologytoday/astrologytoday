@@ -223,6 +223,46 @@ function canConnect(a: TarotCardData, b: TarotCardData): boolean {
   return false;
 }
 
+function displayCardTitle(name: string): string {
+  const roman: Record<string, string> = { "2": "II", "3": "III", "4": "IV", "5": "V", "6": "VI", "7": "VII", "8": "VIII", "9": "IX", "10": "X" };
+  return name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, number: string) => roman[number] + " OF ").toUpperCase();
+}
+
+function riderWaiteDescription(card: TarotCardData): string {
+  const meanings: Record<string, string> = {
+    "The Emperor": "A ruler sits firmly on a stone throne, representing authority, structure, discipline, and the establishment of order.",
+    "The Hierophant": "A spiritual teacher offers instruction before two followers, representing tradition, learning, shared beliefs, and established institutions.",
+    "The Lovers": "Two figures stand beneath an angel, representing union, meaningful choice, attraction, and the values that guide relationships.",
+    "The Chariot": "A driver guides a chariot pulled by opposing forces, representing determination, self-control, direction, and disciplined progress.",
+    "Strength": "A woman gently closes a lion's mouth, representing courage, patience, compassion, and mastery through inner strength.",
+    "The Hermit": "A solitary figure holds a lantern on a mountain, representing introspection, contemplation, guidance, and the search for wisdom.",
+    "Justice": "A seated figure holds scales and a sword, representing fairness, accountability, clear judgment, and consequences.",
+    "Death": "A skeletal rider passes through a changing landscape, representing endings, transformation, and the clearing away of what has passed.",
+    "Temperance": "An angel pours water between two cups, representing moderation, balance, integration, and the patient blending of opposites.",
+    "The Devil": "Two figures stand chained before a dark figure, representing attachment, temptation, material fixation, and recognition of one's restraints.",
+    "The Star": "A woman pours water beneath a field of stars, representing renewal, hope, openness, and faith in the future.",
+    "The Moon": "A path winds between towers beneath the moon, representing uncertainty, imagination, instinct, and navigating what is not yet clear.",
+    "The Magician": "A figure stands before a table of the four suit symbols, representing skill, focused intention, resourcefulness, and using available tools.",
+    "The High Priestess": "A seated guardian rests between two pillars with a scroll, representing intuition, inner knowledge, mystery, and quiet observation.",
+    "The Empress": "A crowned woman sits in a fertile landscape, representing nurture, creativity, abundance, and the natural world.",
+    "Wheel of Fortune": "A turning wheel is surrounded by symbolic figures, representing cycles, changing circumstances, movement, and turning points.",
+    "The Tower": "Lightning strikes a tower and figures fall, representing sudden disruption, the collapse of unstable structures, and revelation.",
+    "The Sun": "A child rides beneath a radiant sun, representing vitality, clarity, joy, confidence, and growth.",
+    "The World": "A dancing figure is enclosed by a wreath, representing completion, integration, accomplishment, and the close of a cycle.",
+    "The Fool": "A traveler approaches the edge of a cliff with a small bundle, representing beginnings, openness, spontaneity, and stepping into the unknown.",
+    "The Hanged Man": "A figure hangs calmly from one foot, representing suspension, surrender, patience, and seeing circumstances from another perspective.",
+    "Judgement": "Figures rise in response to a trumpet, representing awakening, reflection, reckoning, and answering a call to change.",
+    "3 of Swords": "A heart pierced by three swords hangs beneath a stormy sky. The image represents heartbreak, sorrow, painful truth, and emotional separation."
+  };
+  if (meanings[card.name]) return meanings[card.name];
+  if (card.kind === "PC") return "This Planet Card represents the planetary principle of " + (card.planet ?? "its associated planet") + " within the game's astrological connections.";
+  if (card.kind === "WC") return "This special card has a unique effect in the game and is held for its designated moment.";
+  const suitThemes: Record<string, string> = { Wands: "ambition, energy, creativity, and action", Cups: "emotion, relationships, imagination, and connection", Swords: "thought, communication, conflict, and discernment", Pentacles: "work, resources, practical matters, and material life" };
+  const rank = card.name.match(/^(Ace|Page|Knight|Queen|King|[0-9]+) of /)?.[1] ?? "card";
+  const themes: Record<string, string> = { Ace: "a new opportunity or beginning", "2": "balance, choice, or the meeting of two forces", "3": "growth, collaboration, or the development of an idea", "4": "stability, structure, or a pause for reflection", "5": "conflict, disruption, or a challenging change", "6": "movement toward harmony, assistance, or transition", "7": "assessment, persistence, or a test of conviction", "8": "focused effort, movement, or the development of skill", "9": "near-completion, independence, or a personal culmination", "10": "completion, culmination, or the consequences of a full cycle", Page: "curiosity, a developing outlook, or a message", Knight: "movement, pursuit, or the active expression of an idea", Queen: "mature understanding or the inward expression of the suit", King: "mastery, responsibility, or the outward expression of the suit" };
+  return "In the Rider–Waite tradition, this card's imagery is associated with " + (themes[rank] ?? "its suit's themes") + ", expressed through " + (suitThemes[card.suit ?? ""] ?? "the card's symbolism") + ".";
+}
+
 function CardFace({ card, small = false, onClick, selected = false, draggable = false, dragging = false, onPointerDown, cardRef }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean; draggable?: boolean; dragging?: boolean; onPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void; cardRef?: (node: HTMLButtonElement | null) => void }) {
   const rankWords: Record<string, string> = { "2": "Two", "3": "Three", "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Nine", "10": "Ten" };
   const artworkName = card.name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => rankWords[rank] + " of ");
@@ -966,6 +1006,8 @@ export default function TarotGamePage() {
   const [seconds, setSeconds] = useState(180);
   const [notice, setNotice] = useState("Choose a player count, then start a practice round.");
   const [activityLog, setActivityLog] = useState<string[]>([]);
+  const [invalidPlacementMessage, setInvalidPlacementMessage] = useState<string | null>(null);
+  const invalidPlacementTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [round, setRound] = useState(1);
   const [aiPlayers, setAiPlayers] = useState<AIPlayer[]>([]);
   const [phase, setPhase] = useState<GamePhase>("building");
@@ -1380,10 +1422,16 @@ export default function TarotGamePage() {
       return;
     }
     if (adjacent.length && !adjacent.some((other) => canConnect(selectedCard, other))) {
+      setInvalidPlacementMessage("That placement would create an invalid connection. Choose another space.");
+      if (invalidPlacementTimerRef.current) clearTimeout(invalidPlacementTimerRef.current);
+      invalidPlacementTimerRef.current = setTimeout(() => setInvalidPlacementMessage(null), 5000);
       announce("That placement would create an invalid connection. Choose another space.");
       return;
     }
     if (adjacent.length > 0 && adjacent.some((other) => !canConnect(selectedCard, other))) {
+      setInvalidPlacementMessage("That placement would create an invalid connection. Choose another space.");
+      if (invalidPlacementTimerRef.current) clearTimeout(invalidPlacementTimerRef.current);
+      invalidPlacementTimerRef.current = setTimeout(() => setInvalidPlacementMessage(null), 5000);
       announce("Every touching edge must form a valid connection. Choose a different space.");
       return;
     }
@@ -2615,7 +2663,7 @@ export default function TarotGamePage() {
             </div>
             {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button prize-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(false); setDeckViewerCards(shuffle(deck)); setDeckViewer(true); }} aria-label={"Open deck, " + deck.length + " cards remaining"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{deck.length} cards</small></button><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setDeckViewer(false); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button></div>}
           {phase === "building" && !showAllOpponentBoards && <>
-            <section className="game-activity building-activity" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>
+            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information"><strong>{selectedCard ? displayCardTitle(selectedCard.name) : "CARD INFORMATION"}</strong>{selectedCard ? <><div className="card-information-overview"><CardFace card={selectedCard} small /><p>{riderWaiteDescription(selectedCard)}</p></div><strong className="card-connections-heading">CARD CONNECTIONS</strong><ul className="card-connections-list">{buildSingleDeck().filter((candidate) => canConnect(selectedCard, candidate)).map((candidate) => <li key={candidate.name}>{displayCardTitle(candidate.name)}</li>)}</ul></> : <p className="card-information-empty">Select a card in your hand to view its meaning and legal connections.</p>}<div className="card-information-divider" /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} role="status">{invalidPlacementMessage ?? ""}</p></section>
             <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>
           </>}
           </section>
@@ -2634,6 +2682,7 @@ export default function TarotGamePage() {
               <p>{trashPile.length} cards currently in the trash pile. The winning team received all eligible cards from every player’s board, including unconnected cards and additional strings.</p>
               {excludedPlayer && <p>{excludedPlayer} received no prize cards. Their share went to the trash.</p>}
             </div>}
+            {phase === "building" && <section className="game-activity building-hand-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
           </section>
           {phase !== "building" && <section className="game-activity alliance-activity" aria-live="polite" aria-label="Game activity"><strong>GAME ACTIVITY</strong><ol>{activityLog.map((entry, index) => <li key={index}>{entry}</li>)}</ol></section>}
           </div>
