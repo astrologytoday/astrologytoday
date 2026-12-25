@@ -293,6 +293,11 @@ const cardInfoSymbols: Record<string, string> = {
   "Queen of Swords":"♒︎","Queen of Wands":"♌︎","King of Cups":"♋︎","King of Pentacles":"♑︎","King of Swords":"♎︎","King of Wands":"♈︎",
 };
 
+function normalizeCardName(name: string): string {
+  const rankWords: Record<string, string> = { "2":"Two", "3":"Three", "4":"Four", "5":"Five", "6":"Six", "7":"Seven", "8":"Eight", "9":"Nine", "10":"Ten" };
+  return name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => rankWords[rank] + " of ");
+}
+
 function riderWaiteDescription(card: TarotCardData): string {
   const meanings: Record<string, string> = {
     "The Fool": "Folly, mania, extravagance, intoxication, delirium, frenzy. A new beginning. Alternatively, negligence, absence, distribution, apathy, vanity.",
@@ -375,7 +380,8 @@ function riderWaiteDescription(card: TarotCardData): string {
     "King of Pentacles": "Valour, business and normal intellectual aptitude, sometimes mathematical gifts and attainments of this kind; success in these paths. Alternatively, vice, perversity, corruption. An old and vicious man.",
     "3 of Swords": "A heart pierced by three swords hangs beneath a stormy sky. The image represents heartbreak, sorrow, painful truth, and emotional separation."
   };
-  if (meanings[card.name]) return meanings[card.name];
+  const meaning = meanings[normalizeCardName(card.name)];
+  if (meaning) return meaning;
   if (card.kind === "PC") return "This Planet Card represents the planetary principle of " + (card.planet ?? "its associated planet") + " within the game's astrological connections.";
   if (card.kind === "WC") return "This special card has a unique effect in the game and is held for its designated moment.";
   const suitThemes: Record<string, string> = { Wands: "ambition, energy, creativity, and action", Cups: "emotion, relationships, imagination, and connection", Swords: "thought, communication, conflict, and discernment", Pentacles: "work, resources, practical matters, and material life" };
@@ -399,7 +405,7 @@ function CardFace({ card, small = false, onClick, selected = false, draggable = 
     <button type="button" draggable={false} className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "") + (dragging ? " is-dragging" : "") + (draggable ? " is-draggable" : "")} onClick={onClick} onPointerDown={onPointerDown} ref={cardRef} aria-label={card.name}>
       <span className="tarot-card-inner">
         <img className="tarot-card-image" src={imageUrl} alt={card.name} loading="lazy" />
-        {small && cardInfoSymbols[card.name] && <span className="card-info-symbol" style={{right:symbolRight,bottom:symbolBottom,fontSize:symbolSize}} aria-hidden="true">{cardInfoSymbols[card.name]}</span>}
+        {small && cardInfoSymbols[normalizeCardName(card.name)] && <span className="card-info-symbol" style={{right:symbolRight,bottom:symbolBottom,fontSize:symbolSize}} aria-hidden="true">{cardInfoSymbols[normalizeCardName(card.name)]}</span>}
       </span>
     </button>
   );
@@ -2803,7 +2809,7 @@ export default function TarotGamePage() {
             </div>
             {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button prize-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(false); setDeckViewerCards(shuffle(deck)); setDeckViewer(true); }} aria-label={"Open deck, " + deck.length + " cards remaining"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{deck.length} cards</small></button><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setDeckViewer(false); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button></div>}
           {phase === "building" && !showAllOpponentBoards && <>
-            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information">{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><strong className="card-connections-heading card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong><div className="card-information-overview"><CardFace card={selectedInfoCard} small symbolRight={cardSymbolRight} symbolBottom={cardSymbolBottom} symbolSize={cardSymbolSize} /><p>{riderWaiteDescription(selectedInfoCard)}</p></div>{selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard).map((name) => <li key={name}>{name}</li>)}</ul></>}</div> : null}<div className="card-information-divider" style={{transform:"translateY(25px)"}} /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} style={{transform:"translateY(20px)"}} role="status">{invalidPlacementMessage ?? ""}</p></section>
+            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information">{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><strong className="card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong><div className="card-information-overview"><CardFace card={selectedInfoCard} small symbolRight={cardSymbolRight} symbolBottom={cardSymbolBottom} symbolSize={cardSymbolSize} /><p>{riderWaiteDescription(selectedInfoCard)}</p></div>{selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard).map((name) => <li key={name}>{name}</li>)}</ul></>}</div> : null}<div className="card-information-divider" style={{transform:"translateY(25px)"}} /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} style={{transform:"translateY(20px)"}} role="status">{invalidPlacementMessage ?? ""}</p></section>
             <details className="layout-debugger card-symbol-debugger">
               <summary>CARD SYMBOL DEBUGGER</summary>
               <label>Right <input type="number" value={cardSymbolRight} onChange={(event) => setCardSymbolRight(Number(event.target.value))} /></label>
