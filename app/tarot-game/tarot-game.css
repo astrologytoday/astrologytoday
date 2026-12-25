@@ -1886,7 +1886,7 @@
 .card-information-panel .card-connections-heading {
   display:block;
   flex:none;
-  margin:4px 0 4px!important;
+  margin:4px 0 4px;
   padding:0;
   font-family:inherit!important;
   font-size:.62rem!important;
@@ -1899,7 +1899,7 @@
 .card-information-panel .card-connections-list {
   display:flex;
   flex-direction:column;
-  gap:1px!important;
+  gap:1px;
   max-height:none!important;
   overflow:visible!important;
   margin:0!important;
@@ -1950,7 +1950,7 @@
 
 /* Card information spacing controls are exposed in the on-screen debugger. */
 .card-information-panel .card-connections-heading {
-  margin:0!important;
+  margin:0;
   padding:0;
   line-height:1.25!important;
 }
