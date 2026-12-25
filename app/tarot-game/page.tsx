@@ -1016,6 +1016,8 @@ export default function TarotGamePage() {
   const [allianceNotice, setAllianceNotice] = useState<{ members: string[]; score: number } | null>(null);
   const [firstAskingPlayer, setFirstAskingPlayer] = useState<string | null>(null);
   const [seatOrderAnchor, setSeatOrderAnchor] = useState<string | null>(null);
+  const [randomPreviewSeatOrder, setRandomPreviewSeatOrder] = useState<string[]>([]);
+  const [turnOrderRevealed, setTurnOrderRevealed] = useState(false);
   const [firstAskingNoticeOpen, setFirstAskingNoticeOpen] = useState(false);
 
   useEffect(() => {
@@ -1116,9 +1118,13 @@ export default function TarotGamePage() {
     const firstSeat = visualFirstPlayer === "You" ? "You" : aiPlayers.find((player) => player.name === visualFirstPlayer)?.id ?? seats[0];
     const start = Math.max(0, seats.indexOf(firstSeat));
     const clockwiseSeatOrder = seats.map((_, index) => seats[(start - index + seats.length) % seats.length]);
-    // Keep the visual seat order fixed for the entire game. The asking queue
-    // controls only the active-player highlight, never the board positions.
-    return clockwiseSeatOrder;
+    // Keep the preview boards randomized during the opening build phase.
+    // Once the first alliance-asking sequence begins, reveal the actual turn order.
+    return turnOrderRevealed
+      ? clockwiseSeatOrder
+      : randomPreviewSeatOrder.length === seats.length
+        ? randomPreviewSeatOrder
+        : seats;
   })();
   const activeAskingSeatId =
     phase === "building"
@@ -1220,6 +1226,8 @@ export default function TarotGamePage() {
     setFirstAskingPlayer(order[firstIndex]);
     if (nextRound === 1) {
       setSeatOrderAnchor(order[firstIndex]);
+      setRandomPreviewSeatOrder(shuffle(["You", ...nextAI.map((player) => player.id)]));
+      setTurnOrderRevealed(false);
       setAskingStartIndex(firstIndex);
       setFirstAskingNoticeOpen(true);
       playGameSound("pop");
@@ -1357,6 +1365,8 @@ export default function TarotGamePage() {
     setAllianceNotice(null);
     setFirstAskingPlayer(null);
     setSeatOrderAnchor(null);
+    setRandomPreviewSeatOrder([]);
+    setTurnOrderRevealed(false);
     setFirstAskingNoticeOpen(false);
   }
 
@@ -1592,6 +1602,7 @@ export default function TarotGamePage() {
   }
 
   function beginAskingOrder() {
+    setTurnOrderRevealed(true);
     const seats = ["You", ...aiPlayers.map((player) => player.id)];
     const firstIndex = askingStartIndex === null
       ? Math.floor(Math.random() * seats.length)
@@ -2523,7 +2534,7 @@ export default function TarotGamePage() {
             <div className="panel-kicker">TURN ORDER / PRIZE PILE</div>
             {previewSeatOrder.map((seatId) => {
               const name = seatId === "You" ? "You" : aiPlayers.find((player) => player.id === seatId)?.name ?? seatId;
-              return <div className={"score-line" + (activeAskingSeatId === seatId ? " is-asking" : "")} key={seatId}><span>{name}</span><strong>{prizePiles[name]?.length ?? 0} cards</strong></div>;
+              return <div className={"score-line" + (activeAskingSeatId === seatId ? " is-asking" : "")} key={seatId}><span>{turnOrderRevealed ? name : "???"}</span><strong>{prizePiles[name]?.length ?? 0} cards</strong></div>;
             })}
           </div>
 
