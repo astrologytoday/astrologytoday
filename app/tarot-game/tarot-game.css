@@ -2007,8 +2007,11 @@
 
 
 /* Card info symbol overlay and unrestricted positioning controls. */
-.card-information-overview .tarot-card-inner {
+.card-information-overview .card-info-card-wrap {
   position:relative;
+  display:inline-flex;
+  flex:none;
+  align-self:flex-start;
 }
 .card-information-overview .card-info-symbol {
   position:absolute;
@@ -2077,10 +2080,11 @@
   text-transform:uppercase;
 }
 
-/* Keep symbols above the card artwork and visible on the small Card Info card. */
-.card-information-overview .tarot-card-inner {
+/* Symbols are positioned in a wrapper used only by the Card Info panel. */
+.card-information-overview .card-info-card-wrap {
   position:relative!important;
-  overflow:hidden;
+  display:inline-flex!important;
+  flex:none!important;
 }
 .card-information-overview .card-info-symbol {
   position:absolute!important;
