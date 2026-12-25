@@ -242,23 +242,22 @@ function formatCardConnections(card: TarotCardData): string[] {
     suit,
     getRuns(numerals
       .filter((candidate) => candidate.suit === suit)
-      .map((candidate) => Number(candidate.name.match(/^(\d+)/)?.[1] ?? 0))
+      .map((candidate) => Number(candidate.name.match(/^(\\d+)/)?.[1] ?? 0))
       .filter((value) => value >= 2 && value <= 10)),
   ]));
+  const formatRuns = (runs: number[][]) => runs.map((run) =>
+    run.length > 1 ? roman[run[0]] + "-" + roman[run[run.length - 1]] : roman[run[0]]
+  ).join(", ");
   const groupedRanges = new Map<string, string[]>();
   for (const suit of suitOrder) {
-    for (const run of rangesBySuit.get(suit) ?? []) {
-      const key = run.join("-");
-      groupedRanges.set(key, [...(groupedRanges.get(key) ?? []), suit]);
-    }
+    const runs = rangesBySuit.get(suit) ?? [];
+    if (!runs.length) continue;
+    const key = formatRuns(runs);
+    groupedRanges.set(key, [...(groupedRanges.get(key) ?? []), suit]);
   }
-  const numericLines = [...groupedRanges.entries()].map(([key, matchingSuits]) => {
-    const values = key.split("-").map(Number);
-    const range = values.length > 1
-      ? roman[values[0]] + "-" + roman[values[values.length - 1]]
-      : roman[values[0]];
-    return range + " of " + matchingSuits.join(" / ");
-  });
+  const numericLines = [...groupedRanges.entries()].map(([ranges, matchingSuits]) =>
+    ranges + " of " + matchingSuits.join(" / ")
+  );
   const royalLines: string[] = [];
   for (const rank of ["Knight", "Queen", "King"]) {
     const matchingSuits = suitOrder.filter((suit) =>
@@ -343,6 +342,9 @@ function buildAIString(hand: TarotCardData[]): TarotCardData[] {
   // Only The Fool is a playable wild card.
   const playableHand = hand.filter((card) => card.name !== "The Hanged Man" && card.name !== "Judgement");
   if (!playableHand.length) return [];
+  // When exactly two playable cards remain, the AI plays both even if they
+  // cannot legally connect to one another. They are placed in separate cells.
+  if (hand.length === 2 && playableHand.length === 2) return playableHand;
 
   // Find the longest legal sequence the AI can build, rather than stopping at
   // the first compatible pair. Every new card must connect to the previous
@@ -711,6 +713,11 @@ function aiGridLayoutIsLegal(cards: TarotCardData[]): boolean {
 function layoutAIString(cards: TarotCardData[]): PlacedCard[] {
   if (!cards.length) return [];
   if (cards.length > 35) return [];
+  if (cards.length === 2 && !canConnect(cards[0], cards[1])) {
+    // Keep the two remaining cards separate so they are both visible without
+    // creating an accidental connection between them.
+    return [{ card: cards[0], cell: 16 }, { card: cards[1], cell: 18 }];
+  }
 
   // Lay the string along an induced path: each new card touches only the
   // previous card in the sequence. This prevents accidental side contacts
@@ -1059,6 +1066,10 @@ export default function TarotGamePage() {
   const invalidPlacementTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [selectedInfoCard, setSelectedInfoCard] = useState<TarotCardData | null>(null);
   const [cardInfoVisible, setCardInfoVisible] = useState(false);
+  const [cardInfoHeadingTop, setCardInfoHeadingTop] = useState(12);
+  const [cardInfoHeadingBottom, setCardInfoHeadingBottom] = useState(12);
+  const [cardInfoBulletGap, setCardInfoBulletGap] = useState(4);
+  const [cardInfoErrorRaise, setCardInfoErrorRaise] = useState(8);
   const cardInfoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [round, setRound] = useState(1);
   const [aiPlayers, setAiPlayers] = useState<AIPlayer[]>([]);
@@ -1390,7 +1401,6 @@ export default function TarotGamePage() {
 
     setMasterVolume(2);
     setMusicVolume(0.25);
-    setSoundMuted(false);
     setShowAllOpponentBoards(false);
     setPlayerCount(4);
     setDeckCount(1);
@@ -2720,7 +2730,8 @@ export default function TarotGamePage() {
             </div>
             {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button prize-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(false); setDeckViewerCards(shuffle(deck)); setDeckViewer(true); }} aria-label={"Open deck, " + deck.length + " cards remaining"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{deck.length} cards</small></button><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setDeckViewer(false); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button></div>}
           {phase === "building" && !showAllOpponentBoards && <>
-            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information"><strong>{selectedInfoCard ? displayCardTitle(selectedInfoCard.name) : "CARD INFO"}</strong>{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><div className="card-information-overview"><CardFace card={selectedInfoCard} small /><p>{riderWaiteDescription(selectedInfoCard)}</p></div><strong className="card-connections-heading">CARD CONNECTIONS</strong><ul className="card-connections-list">{formatCardConnections(selectedInfoCard).map((name) => <li key={name}>{name}</li>)}</ul></div> : null}<div className="card-information-divider" /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} role="status">{invalidPlacementMessage ?? ""}</p></section>
+            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information"><strong>{selectedInfoCard ? displayCardTitle(selectedInfoCard.name) : "CARD INFO"}</strong>{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><div className="card-information-overview"><CardFace card={selectedInfoCard} small /><p>{riderWaiteDescription(selectedInfoCard)}</p></div>{selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:cardInfoHeadingTop,marginBottom:cardInfoHeadingBottom}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:cardInfoHeadingTop,marginBottom:cardInfoHeadingBottom}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:cardInfoBulletGap}}>{formatCardConnections(selectedInfoCard).map((name) => <li key={name}>{name}</li>)}</ul></>}</div> : null}<div className="card-information-divider" /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} style={{transform:`translateY(-${cardInfoErrorRaise}px)`}} role="status">{invalidPlacementMessage ?? ""}</p></section>
+            <details className="layout-debugger card-info-debugger"><summary>Card info spacing debugger</summary><label>Above CARD CONNECTIONS: {cardInfoHeadingTop}px<input type="range" min="0" max="28" value={cardInfoHeadingTop} onChange={(event) => setCardInfoHeadingTop(Number(event.target.value))} /></label><label>Below CARD CONNECTIONS: {cardInfoHeadingBottom}px<input type="range" min="0" max="28" value={cardInfoHeadingBottom} onChange={(event) => setCardInfoHeadingBottom(Number(event.target.value))} /></label><label>Between bullets: {cardInfoBulletGap}px<input type="range" min="0" max="14" value={cardInfoBulletGap} onChange={(event) => setCardInfoBulletGap(Number(event.target.value))} /></label><label>Raise invalid message: {cardInfoErrorRaise}px<input type="range" min="0" max="32" value={cardInfoErrorRaise} onChange={(event) => setCardInfoErrorRaise(Number(event.target.value))} /></label></details>
             <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>
           </>}
           </section>
