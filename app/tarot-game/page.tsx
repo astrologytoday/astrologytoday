@@ -225,42 +225,36 @@ function canConnect(a: TarotCardData, b: TarotCardData): boolean {
 
 function formatCardConnections(card: TarotCardData): string[] {
   const connected = buildSingleDeck().filter((candidate) => candidate.kind === "SC" && candidate.name !== "The Fool" && canConnect(card, candidate));
-  const suits = ["Pentacles", "Cups", "Wands", "Swords"];
-  const roman = (n: number) => ({2:"II",3:"III",4:"IV",5:"V",6:"VI",7:"VII",8:"VIII",9:"IX",10:"X"} as Record<number,string>)[n];
-  const numeric = connected.filter((candidate) => /^([2-9]|10) of /.test(candidate.name));
-  const suitRanges = new Map<string, number[]>();
-  for (const suit of suits) {
-    suitRanges.set(suit, numeric.filter((candidate) => candidate.suit === suit).map((candidate) => Number(candidate.name.match(/^(\\d+)/)?.[1])).sort((a,b)=>a-b));
-  }
-  const runs = (values: number[]) => {
+  const suitOrder = ["Swords", "Wands", "Cups", "Pentacles"];
+  const numerals = connected.filter((candidate) => /^(?:[2-9]|10) of /.test(candidate.name));
+  const getRuns = (values: number[]) => {
     const result: number[][] = [];
-    for (const value of values) {
+    for (const value of [...new Set(values)].sort((a,b) => a-b)) {
       const last = result[result.length - 1];
       if (last && value === last[last.length - 1] + 1) last.push(value);
       else result.push([value]);
     }
     return result;
   };
-  const runGroups = new Map<string, string[]>();
-  for (const suit of suits) for (const run of runs(suitRanges.get(suit) ?? [])) {
-    const key = run.join(",");
-    runGroups.set(key, [...(runGroups.get(key) ?? []), suit]);
+  const roman: Record<number,string> = {2:"II",3:"III",4:"IV",5:"V",6:"VI",7:"VII",8:"VIII",9:"IX",10:"X"};
+  const rangesBySuit = new Map(suitOrder.map((suit) => [suit, getRuns(numerals.filter((candidate) => candidate.suit === suit).map((candidate) => Number(candidate.name.match(/^(\\d+)/)?.[1] ?? 0)))]));
+  const groupedRanges = new Map<string,string[]>();
+  for (const suit of suitOrder) for (const run of rangesBySuit.get(suit) ?? []) {
+    const key = run.join("-");
+    groupedRanges.set(key,[...(groupedRanges.get(key) ?? []),suit]);
   }
-  const numericLines = [...runGroups.entries()].map(([key, groupedSuits]) => {
-    const values = key.split(",").map(Number);
-    const label = values.length > 1 && values.every((value, index) => index === 0 || value === values[index-1] + 1)
-      ? roman(values[0]) + "-" + roman(values[values.length-1])
-      : values.map(roman).join(", ");
-    return label + " of " + groupedSuits.join(" or ");
+  const numericLines = [...groupedRanges.entries()].map(([key,suits]) => {
+    const values = key.split("-").map(Number);
+    const range = values.length > 1 ? roman[values[0]] + "-" + roman[values[values.length-1]] : roman[values[0]];
+    return range + " of " + suits.join(" / ");
   });
-  const royalRanks = ["Knight", "Queen", "King"];
   const royalLines: string[] = [];
-  for (const rank of royalRanks) {
-    const groupedSuits = suits.filter((suit) => connected.some((candidate) => candidate.name === rank + " of " + suit));
-    if (groupedSuits.length) royalLines.push(rank + " of " + groupedSuits.join(" or "));
+  for (const rank of ["Knight","Queen","King"]) {
+    const suits = suitOrder.filter((suit) => connected.some((candidate) => candidate.name === rank + " of " + suit));
+    if (suits.length) royalLines.push(rank + " of " + suits.join(" / "));
   }
   const majorLines = connected.filter((candidate) => candidate.major || candidate.kind === "PC").map((candidate) => candidate.name);
-  return [...numericLines, ...royalLines, ...majorLines];
+  return [...numericLines,...royalLines,...majorLines];
 }
 
 function displayCardTitle(name: string): string {
@@ -2737,7 +2731,7 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {showRules && <div className="game-modal-backdrop rules-backdrop"><section className="game-modal rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-rules-title"><p className="panel-kicker">TAROCCHI</p><h2 id="tarot-rules-title">CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div><button className="gold-button" onClick={() => setShowRules(false)}>Close</button></section></div>}
+      {showRules && <div className="game-modal-backdrop rules-backdrop"><section className="game-modal rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-rules-title"><p className="panel-kicker">TAROCCHI</p><h2 id="tarot-rules-title">GAMEPLAY</h2><div className="rules-text"><ol><li>Roll dice to determine the game’s turn order, with the highest number going first.</li><li>Seven cards are dealt to each player at the start of each round, except for the first round when nine cards are dealt.</li><li>Start the timer and place cards on your grid to form connections, which are written on the back of the cards. Connections are formed either vertically or horizontally.</li><li>Once everyone has placed their desired cards on their grids or the timer runs out, players can connect their cards with one another to form teams. Players must follow a turn order when asking another player or team to form an alliance. Each player can choose to form a team or remain alone.</li><li>The person or team who has the string of cards with the highest points wins the round.</li><li>Grids are cleared, and all cards from the grids are shuffled and distributed to the winners in turn order, then placed in each winner’s prize pile.</li><li>Rounds continue until only one person has cards left in their hand, at which point the game is over.</li><li>At the end of the game, each player counts the number of points in their prize pile. The person with the highest number of points is declared the winner.</li></ol><h2>RULES</h2><ol><li>Cards are dealt in turn order until the deck runs out.</li><li>You can talk or make inquiries to one another at any point during the game.</li><li>You can look in the deck at any time, but must shuffle the deck afterwards.</li><li>Cards can be placed on the grid or put back in the hand any time before the timer runs out. Once the timer runs out, all cards must stay on the grid.</li><li>You cannot put the Hanged Man or The Last Judgement cards on your grid unless they are the only cards in your hand.</li><li>A string of cards can be any number of connected cards, including a single card.</li><li>Cards can connect with up to four other cards, one for each side of the card, except for The Fool, which can only connect two cards.</li><li>Cards can connect to themselves except for: Aces, Pages, The Sun, The Empress, The Magician, The High Priestess, The World, Wheel of Fortune, and The Tower.</li><li>Aces and Pages can connect to any card of the same suit.</li><li>Cards can be arranged in any way on a grid, but only the string of cards with the highest points counts towards the player’s or team’s final score for each round. Unconnected cards and strings with lower point values are not counted towards the player’s or team’s final score.</li><li>Cards can be rearranged at any point during the game to form a string, including after forming an alliance with other players.</li><li>If a player has already formed an alliance by the time their turn comes around, any decision to form further alliances must be approved by a majority vote of the team members.</li><li>If two or more players have the same amount of points at the end of a round, the round ends in a tie and all prize cards go to the trash pile.</li><li>Prize cards are dealt to winners in turn order until they run out.</li></ol><h2>WILD CARDS</h2><ul><li><strong>The Fool:</strong> The Fool cannot connect to more than two cards, but can connect any two cards.</li><li><strong>The Hanged Man:</strong> After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile.</li><li><strong>The Last Judgement:</strong> If rejected from joining an alliance, the holder can enact this card to force the alliance.</li></ul><h2>CARD CONNECTIONS</h2><ol><li>Numerically, cards are grouped by II, III, IV, versus V, VI, VII, versus VIII, IX, X.</li><li>Suits are grouped by Swords and Wands versus Cups and Pentacles. For example, the Knight of Swords can connect with the Knight of Wands.</li><li>Any card that is a II, III, or IV of Swords or Wands can be matched with any other card that is a II, III, or IV of Swords or Wands.</li><li>The Major Arcana cards are grouped by sign and planet. Any card that represents a planet will connect with a sign that belongs to the same planet, and vice versa.</li><li>Any card that represents a sign will connect to a card that represents its own sign or its sister sign. For example, Libra cards will match with Aries cards.</li></ol><h2>CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div></div><button className="gold-button" onClick={() => setShowRules(false)}>Close</button></section></div>}
       {showResetConfirm && <div className="game-modal-backdrop reset-confirm-backdrop"><section className="game-modal reset-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="reset-confirm-title"><h2 id="reset-confirm-title">Are you sure you want to reset the game?</h2><div className="reset-confirm-actions"><button className="gold-button" onClick={resetGame}>YES</button><button className="quiet-button" onClick={() => setShowResetConfirm(false)}>NO</button></div></section></div>}
 
       {(allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer || deckViewer) && <div className="game-modal-backdrop">
