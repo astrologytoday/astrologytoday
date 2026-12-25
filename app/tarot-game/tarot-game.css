@@ -1802,13 +1802,15 @@
   font-size:.76rem;
   line-height:1.42;
 }
+.game-activity > strong,
 .card-information-panel .card-connections-heading {
-  margin:14px 0 5px;
-  font-family:inherit;
-  font-size:inherit;
-  font-weight:800;
-  letter-spacing:.08em;
-  color:#8a6332;
+  display:block;
+  margin:0 0 2px;
+  color:#8d6b37;
+  font-size:.62rem;
+  font-weight:inherit;
+  letter-spacing:.13em;
+  text-transform:uppercase;
 }
 .card-connections-list {
   display:grid;
@@ -1870,13 +1872,15 @@
 /* Card info header and dense, non-scrollable connections list */
 .card-information-panel .card-connections-heading {
   display:block;
-  margin:20px 0 12px!important;
+  margin:0 0 2px!important;
   padding:0;
-  font:inherit!important;
-  font-size:inherit!important;
+  font-family:inherit!important;
+  font-size:.62rem!important;
   font-weight:inherit!important;
-  letter-spacing:inherit!important;
-  color:inherit!important;
+  letter-spacing:.13em!important;
+  line-height:inherit;
+  color:#8d6b37!important;
+  text-transform:uppercase;
 }
 .card-information-panel .card-connections-list {
   display:flex;
