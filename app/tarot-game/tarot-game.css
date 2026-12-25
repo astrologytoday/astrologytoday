@@ -2004,3 +2004,58 @@
   0%,72% { opacity:1; }
   100% { opacity:0; }
 }
+
+
+/* Card info symbol overlay and unrestricted positioning controls. */
+.card-information-overview .tarot-card-inner {
+  position:relative;
+}
+.card-information-overview .card-info-symbol {
+  position:absolute;
+  z-index:3;
+  display:block;
+  color:#6f4e25;
+  font-family:"Times New Roman",serif;
+  font-weight:600;
+  line-height:1;
+  letter-spacing:.02em;
+  white-space:pre;
+  text-shadow:0 1px 1px rgba(255,248,225,.9),0 0 2px rgba(255,248,225,.85);
+  pointer-events:none;
+}
+.card-symbol-debugger {
+  position:absolute!important;
+  z-index:20;
+  top:505px;
+  right:47px;
+  width:190px!important;
+  padding:7px 9px!important;
+  border:1px solid rgba(184,151,100,.45);
+  border-radius:7px;
+  background:rgba(248,243,232,.97);
+  color:#6e5838;
+  font-size:10px;
+}
+.card-symbol-debugger summary {
+  cursor:pointer;
+  font-size:9px;
+  font-weight:700;
+  letter-spacing:.08em;
+}
+.card-symbol-debugger label {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:6px;
+  margin-top:5px;
+}
+.card-symbol-debugger input {
+  width:82px;
+  min-width:0;
+  padding:3px 5px;
+  border:1px solid rgba(125,100,62,.35);
+  border-radius:3px;
+  background:#fffdf8;
+  color:#55432b;
+  font:inherit;
+}
