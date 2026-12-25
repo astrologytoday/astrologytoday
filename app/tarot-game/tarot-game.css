@@ -2063,3 +2063,40 @@
   text-shadow:0 1px 1px rgba(255,248,225,.95),0 0 3px rgba(255,248,225,.95);
   pointer-events:none;
 }
+
+
+/* Card Info remains fixed in place; its connection bullets use the available
+   space down to the divider without creating an inner or outer scrollbar. */
+.card-information-panel {
+  overflow:hidden!important;
+}
+.card-information-panel .card-information-details {
+  flex:1 1 auto!important;
+  min-height:0!important;
+  overflow:hidden!important;
+}
+.card-information-panel .card-information-overview {
+  flex:0 0 auto!important;
+}
+.card-information-panel .card-connections-heading {
+  flex:none!important;
+  margin:4px 0!important;
+}
+.card-information-panel .card-connections-list {
+  flex:1 1 auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  overflow:hidden!important;
+  gap:1px!important;
+  margin:0!important;
+  padding-bottom:0!important;
+  font-size:.69rem!important;
+  line-height:1.12!important;
+}
+.card-information-panel .card-connections-list li {
+  line-height:1.12!important;
+}
+.deck-inspect-card,
+.trash-inspect-card {
+  cursor:pointer;
+}
