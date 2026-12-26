@@ -2083,3 +2083,63 @@
   max-height:none!important;
   overflow:visible!important;
 }
+
+
+/* Lock every Card Info section to its original coordinates.
+   Card-specific text and symbols may change, but content height must never
+   push the divider, placement message, or following sections out of position. */
+.card-information-panel.building-activity {
+  height:407px!important;
+  min-height:407px!important;
+  max-height:407px!important;
+  box-sizing:border-box!important;
+}
+.card-information-panel .card-information-details {
+  display:flex!important;
+  flex:0 0 324px!important;
+  height:324px!important;
+  min-height:324px!important;
+  max-height:324px!important;
+  overflow:visible!important;
+  transform:none!important;
+  transition:opacity .28s ease!important;
+}
+.card-information-panel .card-information-details.is-visible {
+  transform:none!important;
+}
+.card-information-panel .card-information-title {
+  flex:0 0 auto!important;
+}
+.card-information-panel .card-information-overview {
+  flex:0 0 132px!important;
+  height:132px!important;
+  min-height:132px!important;
+  max-height:132px!important;
+  overflow:visible!important;
+}
+.card-information-panel .card-information-overview p {
+  flex:1 1 auto!important;
+  min-height:0!important;
+  overflow:visible!important;
+}
+.card-information-panel .card-connections-heading {
+  flex:0 0 auto!important;
+}
+.card-information-panel .card-connections-list {
+  flex:0 0 auto!important;
+  max-height:none!important;
+  overflow:visible!important;
+}
+.card-information-panel .card-information-divider {
+  flex:0 0 1px!important;
+  height:1px!important;
+  min-height:1px!important;
+  max-height:1px!important;
+  margin-top:auto!important;
+}
+.card-information-panel .card-placement-error {
+  flex:0 0 52px!important;
+  height:52px!important;
+  min-height:52px!important;
+  max-height:52px!important;
+}
