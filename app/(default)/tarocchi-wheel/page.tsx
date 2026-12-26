@@ -191,15 +191,17 @@ export default function TarocchiWheelPage() {
 
       <section className="connection-section">
         <h2>NUMERICAL GROUPS</h2>
-        <p>Numerical cards can be connected simply by remembering that Swords connect with Wands (Air + Fire) and Pentacles connect with Cups (Earth + Water) and that the numbers of three numerical groups connect: II-IV, V-VII, and VIII-X.\n\nThese numerical groups represent the sign’s modalities.</p>
+        <p>Numerical cards can be connected simply by remembering that Swords connect with Wands (Air + Fire) and Pentacles connect with Cups (Earth + Water) and that the numbers of three numerical groups connect: II-IV, V-VII, and VIII-X.</p>
+        <p>These numerical groups represent the sign’s modalities.</p>
         <div className="modality-grid"><div><span>CARDINAL</span><strong>II · III · IV</strong><small>KINGS</small></div><div><span>FIXED</span><strong>V · VI · VII</strong><small>QUEENS</small></div><div><span>MUTABLE</span><strong>VIII · IX · X</strong><small>KNIGHTS</small></div></div>
-        <p>Any card with a Wands or Swords suit that has one of the three Fixed numbers (5-7) can connect.</p>
         <div className="planet-example fixed-example">
-          <div><span>EXAMPLE · FIXED SET</span><p>Cards in the Fixed numerical group connect across Wands and Swords.</p></div>
+          <div><span>EXAMPLE · FIXED SET</span><p>Cards in a Fixed set numerical group can connect across complementary suits or the same suit if they are V, VI or VII.</p></div>
           <div className="fixed-example-options">
-            <div><CardImage name="V of Wands" /><span className="plus-symbol">+</span><CardImage name="VII of Wands" /></div>
-            <span className="fixed-or">OR</span>
-            <div><CardImage name="VI of Wands" /><span className="plus-symbol">+</span><CardImage name="VI of Swords" /></div>
+            <div><CardImage name="VI of Wands" /><CardImage name="VI of Swords" /></div>
+            <span className="plus-symbol">+</span>
+            <div><CardImage name="V of Cups" /></div>
+            <span className="plus-symbol">+</span>
+            <div><CardImage name="VII of Pentacles" /></div>
           </div>
         </div>
       </section>
