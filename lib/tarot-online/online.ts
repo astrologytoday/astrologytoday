@@ -18,7 +18,6 @@ import {
   runTransaction,
   serverTimestamp,
   Timestamp,
-  updateDoc,
   where,
   query,
   type Unsubscribe,
@@ -135,7 +134,7 @@ function roomFromSnapshot(id: string, data: Record<string, unknown>): TarotOnlin
  * claim ownership; client transactions alone are not a security boundary.
  */
 export async function claimTarotUsername(input: string) {
-  const { auth, db } = getOnlineFirebase();
+  const { db } = getOnlineFirebase();
   const user = await getTarotOnlineUser();
   const normalized = normalizeTarotUsername(input);
   if (!normalized.valid) throw new Error("Enter a username with 1–12 characters.");
@@ -309,8 +308,11 @@ export async function joinTarotRoom(roomId: string, username: string, role: "PLA
         connected: true,
         joinedAt: serverTimestamp(),
       });
+      const nextPlayerCount = Number(room.playerCount ?? 0) + 1;
       transaction.update(roomRef, {
-        playerCount: Number(room.playerCount ?? 0) + 1,
+        playerCount: nextPlayerCount,
+        status: nextPlayerCount >= settings.playerCount ? "ACTIVE" : "WAITING",
+        startedAt: nextPlayerCount >= settings.playerCount ? serverTimestamp() : null,
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -370,4 +372,38 @@ export function attachTarotUsernameExitCleanup(username: string) {
   };
   window.addEventListener("pagehide", handler);
   return () => window.removeEventListener("pagehide", handler);
+}
+
+
+/** Refreshes the username lease and room presence while the player is on the site. */
+export function startTarotPresenceHeartbeat(roomId: string, username: string) {
+  const { db } = getOnlineFirebase();
+  let stopped = false;
+
+  const beat = async () => {
+    if (stopped) return;
+    try {
+      const user = await getTarotOnlineUser();
+      await refreshTarotUsernameLease(username);
+      const playerRef = doc(db, ROOM_COLLECTION, roomId, "players", user.uid);
+      await runTransaction(db, async (transaction) => {
+        const player = await transaction.get(playerRef);
+        if (player.exists()) {
+          transaction.update(playerRef, {
+            connected: true,
+            lastSeenAt: serverTimestamp(),
+          });
+        }
+      });
+    } catch {
+      // A later heartbeat can recover from transient network interruptions.
+    }
+  };
+
+  void beat();
+  const interval = window.setInterval(() => void beat(), 30_000);
+  return () => {
+    stopped = true;
+    window.clearInterval(interval);
+  };
 }
