@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
+  attachTarotUsernameExitCleanup,
   joinTarotRoom,
   startTarotPresenceHeartbeat,
   watchTarotRoom,
@@ -36,7 +37,12 @@ export default function TarotOnlineRoomPage() {
 
   useEffect(() => {
     if (!joined || !username) return;
-    return startTarotPresenceHeartbeat(roomId, username);
+    const stopHeartbeat = startTarotPresenceHeartbeat(roomId, username);
+    const detachExitCleanup = attachTarotUsernameExitCleanup(username);
+    return () => {
+      stopHeartbeat();
+      detachExitCleanup();
+    };
   }, [joined, roomId, username]);
 
   async function enter(role: "PLAYER" | "SPECTATOR") {
