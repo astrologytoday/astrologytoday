@@ -22,14 +22,17 @@ export default function TarocchiWheelPage() {
       image.src = src;
     });
 
-    const firstCycleTimer = window.setTimeout(() => setActiveImage(1), 7000);
-    const cycleTimer = window.setInterval(() => {
-      setActiveImage((current) => current === 0 || current === wheelImages.length - 1 ? 1 : current + 1);
-    }, 10000);
+    let cycleTimer: number | undefined;
+    const firstCycleTimer = window.setTimeout(() => {
+      setActiveImage(1);
+      cycleTimer = window.setInterval(() => {
+        setActiveImage((current) => current === wheelImages.length - 1 ? 1 : current + 1);
+      }, 3000);
+    }, 7000);
 
     return () => {
       window.clearTimeout(firstCycleTimer);
-      window.clearInterval(cycleTimer);
+      if (cycleTimer !== undefined) window.clearInterval(cycleTimer);
     };
   }, []);
 
