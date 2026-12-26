@@ -1169,10 +1169,10 @@ export default function TarotGamePage() {
   const invalidPlacementTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [selectedInfoCard, setSelectedInfoCard] = useState<TarotCardData | null>(null);
   const [cardInfoVisible, setCardInfoVisible] = useState(false);
-  const [cardInfoFooterOffset, setCardInfoFooterOffset] = useState(-18);
-  const [cardInfoMessageOffset, setCardInfoMessageOffset] = useState(-8);
-  const [cardInfoSymbolX, setCardInfoSymbolX] = useState(1);
-  const [cardInfoSymbolY, setCardInfoSymbolY] = useState(-1);
+  const cardInfoFooterOffset = -18;
+  const cardInfoMessageOffset = -8;
+  const cardInfoSymbolX = 1;
+  const cardInfoSymbolY = -1;
   const cardInfoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [round, setRound] = useState(1);
   const [aiPlayers, setAiPlayers] = useState<AIPlayer[]>([]);
