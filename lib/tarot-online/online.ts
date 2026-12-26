@@ -407,3 +407,17 @@ export function startTarotPresenceHeartbeat(roomId: string, username: string) {
     window.clearInterval(interval);
   };
 }
+
+
+export function watchTarotRoom(
+  roomId: string,
+  callback: (room: TarotOnlineRoom | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const { db } = getOnlineFirebase();
+  return onSnapshot(
+    doc(db, ROOM_COLLECTION, roomId),
+    (snapshot) => callback(snapshot.exists() ? roomFromSnapshot(snapshot.id, snapshot.data()) : null),
+    (error) => onError?.(error),
+  );
+}
