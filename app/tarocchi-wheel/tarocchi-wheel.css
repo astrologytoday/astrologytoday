@@ -563,3 +563,13 @@
 @media(prefers-reduced-motion:reduce) {
   .connection-card-glowing img { transition-duration:.01ms; }
 }
+
+.glowing-inline-text {
+  color:#f3d99f;
+  font-weight:700;
+  text-shadow:0 0 5px rgba(255,220,157,.9),0 0 12px rgba(235,174,82,.75),0 0 22px rgba(235,174,82,.48);
+}
+.connection-card img { transition:filter 1s ease-in-out; }
+.connection-card-glowing img {
+  filter:drop-shadow(0 0 7px rgba(255,211,119,.95)) drop-shadow(0 0 17px rgba(245,177,72,.78)) drop-shadow(0 0 30px rgba(245,177,72,.5));
+}
