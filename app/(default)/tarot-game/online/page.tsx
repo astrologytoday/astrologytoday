@@ -73,7 +73,7 @@ export default function TarotOnlineLobbyPage() {
             placeholder="Enter your name"
             autoComplete="nickname"
           />
-          <button className="tarot-online-create" onClick={() => router.push("/tarot-game")}>CREATE A ROOM</button>
+          <button className="tarot-online-create" onClick={() => router.push("/tarot-game?online=create")}>CREATE A ROOM</button>
           {error && <p className="tarot-online-error" role="alert">{error}</p>}
         </div>
 
