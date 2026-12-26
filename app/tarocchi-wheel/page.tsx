@@ -96,8 +96,8 @@ function CardRow({ cards, size = "medium" }: { cards: string[]; size?: "medium" 
   return <div className="connection-card-row">{cards.map((name, index) => <CardImage key={name + "-" + index} name={name} size={size} />)}</div>;
 }
 
-function PlanetCardRow({ major, cards }: { major: string; cards: string[] }) {
-  return <div className="major-plus-row"><CardImage name={major} large /><span className="plus-symbol">+</span><CardRow cards={cards} /></div>;
+function PlanetCardRow({ major, cards, symbol = "+" }: { major: string; cards: string[]; symbol?: string }) {
+  return <div className="major-plus-row"><CardImage name={major} large /><span className="plus-symbol">{symbol}</span><CardRow cards={cards} size="small" /></div>;
 }
 
 function getMajorConnections(sign: string) {
@@ -133,7 +133,6 @@ function getMajorConnections(sign: string) {
 
 export default function TarocchiWheelPage() {
   const [activeImage, setActiveImage] = useState(0);
-  const [activeGlowPair, setActiveGlowPair] = useState(0);
 
   useEffect(() => {
     wheelImages.slice(1).forEach(({ src }) => { const image = new Image(); image.src = src; });
@@ -145,10 +144,6 @@ export default function TarocchiWheelPage() {
     return () => { window.clearTimeout(firstCycleTimer); if (cycleTimer !== undefined) window.clearInterval(cycleTimer); };
   }, []);
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setActiveGlowPair((current) => (current + 1) % signGlowPairs.length), 4000);
-    return () => window.clearInterval(timer);
-  }, []);
 
   return <main className="tarocchi-wheel-page">
     <header className="tarocchi-wheel-topbar">
@@ -156,28 +151,27 @@ export default function TarocchiWheelPage() {
     </header>
 
     <article className="card-connections-document">
-      <p className="connections-eyebrow">TAROCCHI GAME</p>
       <h1>HOW TO CONNECT CARDS</h1>
       <p className="connections-intro">The cards connect through the elements, modalities, zodiac signs, and planetary rulers. Use the relationships below to understand how the Tarot forms a connected astrological system.</p>
 
       <section className="connection-section">
         <h2>ACES AND PAGES</h2>
-        <p>All Aces and Pages represent <span className="glowing-inline-text">the 4 elements</span>, and can connect with any card that matches their suit.</p>
-        <div className="element-pair"><div className="element-copy"><span>FIRE 🜂 + AIR 🜁</span><p>Wands represent Fire and connect with Swords, which represent Air.</p></div><CardRow cards={["Ace of Wands", "Page of Wands", "Ace of Swords", "Page of Swords"]} size="small" /></div>
-        <div className="element-pair"><div className="element-copy"><span>EARTH 🜃 + WATER 🜄</span><p>Pentacles represent Earth and connect with Cups, which represent Water.</p></div><CardRow cards={["Ace of Pentacles", "Page of Pentacles", "Ace of Cups", "Page of Cups"]} size="small" /></div>
+        <p>All Aces and Pages represent the 4 elements, and can connect with any card that matches their suit.</p>
+        <div className="element-pair"><div className="element-copy"><span>FIRE 🜂 + AIR 🜁</span><p>Wands represent Fire and connect with Swords, which represent Air.</p></div><CardRow cards={["Ace of Wands", "Page of Wands", "Ace of Swords", "Page of Swords"]} /></div>
+        <div className="element-pair"><div className="element-copy"><span>EARTH 🜃 + WATER 🜄</span><p>Pentacles represent Earth and connect with Cups, which represent Water.</p></div><CardRow cards={["Ace of Pentacles", "Page of Pentacles", "Ace of Cups", "Page of Cups"]} /></div>
       </section>
 
       <section className="connection-section">
-        <h2>THE THREE MODALITIES</h2>
-        <p>Numerical cards can be connected simply by remembering that Swords connect with Wands (Fire 🜂 connects with Air 🜁) and Pentacles connect with Cups (Earth 🜃 connects with Water 🜄) and that the numbers of three numerical groups connect: 2-4, 5-7, and 8-10. These numerical groups represent the sign’s modalities.</p>
+        <h2>NUMERICAL GROUPS</h2>
+        <p>Numerical cards can be connected simply by remembering that Swords connect with Wands (Air + Fire) and Pentacles connect with Cups (Earth + Water) and that the numbers of three numerical groups connect: 2-4, 5-7, and 8-10. These numerical groups represent the sign’s modalities.</p>
         <div className="modality-grid"><div><span>CARDINAL</span><strong>II · III · IV</strong><small>KINGS</small></div><div><span>FIXED</span><strong>V · VI · VII</strong><small>QUEENS</small></div><div><span>MUTABLE</span><strong>VIII · IX · X</strong><small>KNIGHTS</small></div></div>
-        <h3>EXAMPLE · FIXED FIRE</h3>
-        <p>Any card with a fire or air sign that has one of the three Cardinal numbers can connect.</p>
+        <h3>FIXED SET</h3>
+        <p>Any card with a Wands or Swords suit that has one of the three Fixed numbers (5-7) can connect.</p>
         <div className="example-visual"><CardRow cards={["V of Wands", "VII of Wands"]} /><span>OR</span><CardRow cards={["VI of Wands", "VI of Swords"]} /></div>
       </section>
 
       <section className="connection-section">
-        <h2>THE TWELVE SIGNS</h2>
+        <h2>SIGN CARDS</h2>
         <p>The card connections are divided by the 12 signs and their sister signs.</p>
         <div className="zodiac-card-grid">{signData.map(({ sign, major }) => {
           const pairIndex = signGlowPairs.findIndex((pair) => pair.includes(sign));
@@ -190,7 +184,7 @@ export default function TarocchiWheelPage() {
       </section>
 
       <section className="connection-section">
-        <h2>THE SEVEN PLANETS</h2>
+        <h2>PLANETARY CARDS</h2>
         <p>Each of a planet’s cards will connect with cards associated with that planet.</p>
         <div className="planet-card-grid">{[["Sun", "The Sun"], ["Venus", "The Empress"], ["Mercury", "The Magician"], ["Moon", "The High Priestess"], ["Saturn", "The World"], ["Jupiter", "Wheel of Fortune"], ["Mars", "The Tower"]].map(([planet, card]) => <div className="planet-card-item" key={planet}><CardImage name={card} /><span>{planet.toUpperCase()}</span></div>)}</div>
         <div className="planet-example"><div><span>EXAMPLE · THE SUN</span><p>The Sun is ruled by Leo, so all of Leo’s cards connect with the Sun.</p></div><PlanetCardRow major="The Sun" cards={["Strength", "Queen of Wands", "V of Wands", "VI of Wands", "VII of Wands"]} /></div>
@@ -215,8 +209,8 @@ export default function TarocchiWheelPage() {
       </section>
 
       <section className="connection-section planetary-lists-section">
-        <h2>PLANET CARD CONNECTIONS</h2>
-        <p>Each planet’s Major Arcana card with its corresponding sign and decan cards.</p>
+        <h2>MAJOR ARCANA CONNECTIONS</h2>
+        <p>Each Major Arcana card with its corresponding card connections.</p>
         {planetSections.map(({ planet, major, cards }) => <div className="planetary-list" key={planet}><h3>{planet}</h3><PlanetCardRow major={major} cards={cards} /></div>)}
       </section>
 
