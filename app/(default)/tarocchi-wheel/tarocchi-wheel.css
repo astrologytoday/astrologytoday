@@ -1110,3 +1110,13 @@
     padding:0 12px;
   }
 }
+
+
+/* Spacing refinements for the Numerical Groups and Sign Cards sections. */
+.modality-grid + .fixed-example {
+  margin-top:32px;
+}
+.sign-cards-divider {
+  width:72px;
+  margin:30px auto 24px;
+}
