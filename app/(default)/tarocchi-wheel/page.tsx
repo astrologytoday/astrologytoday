@@ -197,11 +197,9 @@ export default function TarocchiWheelPage() {
         <div className="planet-example fixed-example">
           <div><span>EXAMPLE · FIXED SET</span><p>Cards in a Fixed set numerical group can connect across complementary suits or the same suit if they are V, VI or VII.</p></div>
           <div className="fixed-example-options">
-            <div><CardImage name="VI of Wands" /><CardImage name="VI of Swords" /></div>
-            <span className="plus-symbol">+</span>
-            <div><CardImage name="V of Cups" /></div>
-            <span className="plus-symbol">+</span>
-            <div><CardImage name="VII of Pentacles" /></div>
+            <div className="fixed-example-pair"><CardImage name="VI of Wands" /><span className="plus-symbol">+</span><CardImage name="VI of Swords" /></div>
+            <span className="fixed-example-or">OR</span>
+            <div className="fixed-example-pair"><CardImage name="V of Cups" /><span className="plus-symbol">+</span><CardImage name="VII of Cups" /></div>
           </div>
         </div>
       </section>
