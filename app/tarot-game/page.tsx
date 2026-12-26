@@ -1169,7 +1169,7 @@ export default function TarotGamePage() {
   const invalidPlacementTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [selectedInfoCard, setSelectedInfoCard] = useState<TarotCardData | null>(null);
   const [cardInfoVisible, setCardInfoVisible] = useState(false);
-  const [moonPosition, setMoonPosition] = useState({ x: 0, y: 0, size: 44 });
+  const [moonPosition, setMoonPosition] = useState({ x: -5, y: 4, size: 53 });
   const [moonDebuggerMinimized, setMoonDebuggerMinimized] = useState(false);
   const [moonDebuggerPosition, setMoonDebuggerPosition] = useState({ x: 22, y: 94 });
   const moonDebuggerDragRef = useRef<{ pointerX: number; pointerY: number; x: number; y: number } | null>(null);
@@ -3023,7 +3023,7 @@ export default function TarotGamePage() {
           <input type="range" min="-100" max="160" step="1" value={moonPosition.y} onChange={(event) => setMoonPosition((value) => ({ ...value, y: Number(event.target.value) }))} />
           <label>Moon size <output>{moonPosition.size}px</output></label>
           <input type="range" min="24" max="90" step="1" value={moonPosition.size} onChange={(event) => setMoonPosition((value) => ({ ...value, size: Number(event.target.value) }))} />
-          <button type="button" className="moon-debugger-reset" onClick={() => setMoonPosition({ x: 0, y: 0, size: 44 })}>Reset moon</button>
+          <button type="button" className="moon-debugger-reset" onClick={() => setMoonPosition({ x: -5, y: 4, size: 53 })}>Reset moon</button>
         </div>}
       </aside>
       <footer className="tarot-footer"><span>ASTROLOGY TODAY</span><span>THE TAROT GAME · EARLY PLAYABLE BUILD</span></footer>
