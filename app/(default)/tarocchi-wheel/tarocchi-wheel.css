@@ -840,31 +840,6 @@
   border-top:1px solid rgba(219,188,131,.15);
   padding-top:20px;
 }
-.planet-example .major-plus-row {
-  display:flex;
-  flex-wrap:nowrap;
-  align-items:center;
-  justify-content:flex-start;
-  gap:15px;
-}
-.planet-example .major-plus-row > .connection-card-large {
-  width:138px;
-  flex:0 0 138px;
-  align-self:center;
-}
-.planet-example .major-plus-row > .connection-card-row {
-  display:flex;
-  flex:1 1 auto;
-  flex-wrap:wrap;
-  justify-content:flex-start;
-  gap:12px;
-}
-.planet-example .major-plus-row .connection-card {
-  width:94px;
-  flex:0 0 94px;
-}
-.planet-example .major-plus-row .connection-card figcaption { font-size:.68rem; }
-.planet-example .major-plus-row > .plus-symbol { display:none; }
 @media(max-width:900px) {
   .decan-section .tarocchi-wheel-animation .tarocchi-wheel-image-stack {
     width:min(100%,820px);
@@ -889,9 +864,6 @@
   .decan-example-content .major-plus-row { justify-content:flex-start; }
   .decan-example-content .major-plus-row .connection-card { width:64px; flex-basis:64px; }
   .decan-example-content .major-plus-row > .connection-card-large { width:94px; flex-basis:94px; }
-  .planet-example .major-plus-row { justify-content:flex-start; }
-  .planet-example .major-plus-row .connection-card { width:64px; flex-basis:64px; }
-  .planet-example .major-plus-row > .connection-card-large { width:94px; flex-basis:94px; }
 }
 
 /* Remove the moon hover animation and tile while retaining its link. */
@@ -915,35 +887,6 @@
 .moon-position-debugger { display:none!important; }
 
 
-/* Restore the original fab81a5 planetary example layout for Sun, Saturn, and Emperor. */
-.planet-example .major-plus-row {
-  display:flex;
-  flex-wrap:wrap;
-  align-items:center;
-  justify-content:flex-start;
-  gap:15px;
-  width:100%;
-}
-.planet-example .major-plus-row > .connection-card-large {
-  width:138px;
-  flex:0 0 138px;
-  align-self:center;
-}
-.planet-example .major-plus-row > .plus-symbol { display:none; }
-.planet-example .major-plus-row > .connection-card-row {
-  display:flex;
-  flex:1 1 65%;
-  flex-wrap:wrap;
-  justify-content:flex-start;
-  align-items:flex-start;
-  gap:12px;
-  min-width:0;
-}
-.planet-example .major-plus-row .connection-card {
-  width:94px;
-  flex:0 0 94px;
-}
-.planet-example .major-plus-row .connection-card figcaption { font-size:.68rem; }
 .decan-example-card {
   grid-template-columns:minmax(160px,.7fr) minmax(0,1.6fr);
   padding:18px;
