@@ -4,9 +4,7 @@ import {
   collection, doc, onSnapshot, runTransaction, serverTimestamp, Timestamp,
   type Unsubscribe,
 } from "firebase/firestore";
-import { getTarotOnlineUser } from "./online";
-import { getFirebaseApp } from "../firebase/config";
-import { getFirestore } from "firebase/firestore";
+import { getTarotOnlineUser, getTarotOnlineFirestore } from "./online";
 
 export type OnlineTarotCard = {
   id: string; name: string; kind: "PC" | "SC" | "EC" | "WC"; points: number;
@@ -33,9 +31,7 @@ export type OnlineGameState = {
 const GAME_COLLECTION = "tarotGames";
 
 function getDb() {
-  const app = getFirebaseApp();
-  if (!app) throw new Error("Firebase is not configured.");
-  return getFirestore(app);
+  return getTarotOnlineFirestore();
 }
 
 function makeDeck(deckCount: number): OnlineTarotCard[] {
