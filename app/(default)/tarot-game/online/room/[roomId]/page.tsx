@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   attachTarotUsernameExitCleanup,
+  getTarotOnlineUser,
   joinTarotRoom,
   startTarotPresenceHeartbeat,
   watchTarotRoom,
@@ -11,6 +12,7 @@ import {
   type TarotOnlinePlayer,
   type TarotOnlineRoom,
 } from "../../../../../../lib/tarot-online/online";
+import { initializeTarotOnlineGame, placeTarotOnlineCard, watchTarotOnlineGame, watchTarotOnlineHand, type OnlineGameState, type OnlineTarotCard } from "../../../../../../lib/tarot-online/game";
 import "../../online.css";
 
 export default function TarotOnlineRoomPage() {
@@ -23,6 +25,11 @@ export default function TarotOnlineRoomPage() {
   const [joined, setJoined] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [userUid, setUserUid] = useState("");
+  const [game, setGame] = useState<OnlineGameState | null>(null);
+  const [myHand, setMyHand] = useState<OnlineTarotCard[]>([]);
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [gameError, setGameError] = useState("");
 
   useEffect(() => {
     const saved = window.sessionStorage.getItem("tarot-online-username-v1");
@@ -60,7 +67,7 @@ export default function TarotOnlineRoomPage() {
     }
   }
 
-  const activePlayers = players.filter((player) => player.role === "PLAYER");
+  useEffect(() => {\n    if (!room || room.status !== "ACTIVE") return;\n    return watchTarotOnlineGame(roomId, setGame, (watchError) => setGameError(watchError.message));\n  }, [room?.status, roomId]);\n\n  useEffect(() => {\n    if (!userUid || !joined || !room || room.status !== "ACTIVE") return;\n    return watchTarotOnlineHand(roomId, userUid, setMyHand, (watchError) => setGameError(watchError.message));\n  }, [userUid, joined, room?.status, roomId]);\n\n  useEffect(() => {\n    if (!room || room.status !== "ACTIVE" || !userUid || room.creatorUid !== userUid) return;\n    const seated = players.filter((player) => player.role === "PLAYER");\n    if (seated.length !== room.settings.playerCount) return;\n    void initializeTarotOnlineGame({ roomId, creatorUid: userUid, settings: room.settings, players: seated.map((player) => ({ uid: player.uid, username: player.username, role: player.role })) }).catch((initError) => setGameError(initError instanceof Error ? initError.message : "Unable to initialize game."));\n  }, [room, players, userUid, roomId]);\n\n  async function playCard(cell: number) {\n    if (!selectedCardId) return;\n    try {\n      await placeTarotOnlineCard(roomId, cell, selectedCardId);\n      setSelectedCardId(null);\n      setGameError("");\n    } catch (playError) {\n      setGameError(playError instanceof Error ? playError.message : "Unable to play that card.");\n    }\n  }\n\n  const activePlayers = players.filter((player) => player.role === "PLAYER");
   const spectators = players.filter((player) => player.role === "SPECTATOR");
 
   return (
@@ -100,10 +107,50 @@ export default function TarotOnlineRoomPage() {
               <p className="tarot-online-waiting-message">
                 {room.status === "WAITING" ? <>Waiting to start<span className="tarot-online-dots"><i>.</i><i>.</i><i>.</i></span></> : "The room is full."}
               </p>
-              <p>{room.status === "WAITING" ? "The game will begin automatically when all player seats are filled." : "The multiplayer game board will be connected in the next development stage."}</p>
+              <p>{room.status === "WAITING" ? "The game will begin automatically when all player seats are filled." : "Preparing the shared game board…"}</p>
             </div>
           )}
 
+          {room.status === "ACTIVE" && joined && (
+            <section className="tarot-online-game">
+              <div className="tarot-online-game-heading">
+                <span>ROUND {game?.round ?? 1}</span>
+                <span>{game?.phase === "building" ? "BUILD YOUR BOARD" : game?.phase?.toUpperCase() ?? "INITIALIZING"}</span>
+                <span>{game?.secondsRemaining ?? room.settings.timerMinutes * 60}s</span>
+              </div>
+              {!game ? <p className="tarot-online-presence">Initializing the shared game…</p> : (
+                <>
+                  <div className="tarot-online-boards">
+                    {game.playerOrder.map((uid) => (
+                      <div className="tarot-online-player-board" key={uid}>
+                        <h3>{game.playerNames[uid]}{uid === userUid ? " (YOU)" : ""} · {game.handCounts[uid] ?? 0} cards</h3>
+                        <div className="tarot-online-grid">
+                          {Array.from({ length: 35 }, (_, cell) => {
+                            const placed = (game.boards[uid] ?? []).find((item) => item.cell === cell);
+                            return <button key={cell} type="button" disabled={uid !== userUid || game.phase !== "building" || !!placed || !selectedCardId} onClick={() => void playCard(cell)} title={placed?.card.name ?? (uid === userUid ? "Place selected card" : "Opponent board")}>
+                              {placed ? <><span>{placed.card.glyph}</span><small>{placed.card.name}</small></> : ""}
+                            </button>;
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {activePlayers.some((player) => player.uid === userUid) && (
+                    <div className="tarot-online-hand">
+                      <h3>YOUR HAND</h3>
+                      <div className="tarot-online-hand-cards">
+                        {myHand.map((card) => <button type="button" key={card.id} className={selectedCardId === card.id ? "is-selected" : ""} onClick={() => setSelectedCardId(selectedCardId === card.id ? null : card.id)}>
+                          <span>{card.glyph}</span><small>{card.name}</small><small>{card.points} pts</small>
+                        </button>)}
+                      </div>
+                      <p>Select a card, then choose an empty space on your board.</p>
+                    </div>
+                  )}
+                </>
+              )}
+              {gameError && <p className="tarot-online-error" role="alert">{gameError}</p>}
+            </section>
+          )}
           <div className="tarot-online-member-list">
             <div><h3>PLAYERS</h3><span>{activePlayers.length}/{room.settings.playerCount}</span></div>
             {activePlayers.map((player) => <p key={player.uid}><span>{player.username}</span><small>{player.connected ? "CONNECTED" : "DISCONNECTED"}</small></p>)}
