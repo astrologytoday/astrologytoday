@@ -43,14 +43,21 @@ export default function TarocchiWheelPage() {
       </header>
       <section className="tarocchi-wheel-stage" aria-label="Animated astrological wheel showing sister signs">
         <div className="tarocchi-wheel-image-stack">
-          {wheelImages.map((image, index) => (
+          <img
+            className="tarocchi-wheel-image tarocchi-wheel-base"
+            src={wheelImages[0].src}
+            alt={wheelImages[0].alt}
+            draggable={false}
+            fetchPriority="high"
+          />
+          {wheelImages.slice(1).map((image, index) => (
             <img
               key={image.src}
-              className={`tarocchi-wheel-image${activeImage === index ? " is-active" : ""}`}
+              className={`tarocchi-wheel-image tarocchi-wheel-highlight${activeImage === index + 1 ? " is-active" : ""}`}
               src={image.src}
               alt={image.alt}
               draggable={false}
-              fetchPriority={index === 0 || index === 1 ? "high" : "auto"}
+              fetchPriority={index === 0 ? "high" : "auto"}
             />
           ))}
         </div>
