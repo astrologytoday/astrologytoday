@@ -1169,10 +1169,6 @@ export default function TarotGamePage() {
   const invalidPlacementTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [selectedInfoCard, setSelectedInfoCard] = useState<TarotCardData | null>(null);
   const [cardInfoVisible, setCardInfoVisible] = useState(false);
-  const [moonPosition, setMoonPosition] = useState({ x: -5, y: 4, size: 53 });
-  const [moonDebuggerMinimized, setMoonDebuggerMinimized] = useState(false);
-  const [moonDebuggerPosition, setMoonDebuggerPosition] = useState({ x: 22, y: 94 });
-  const moonDebuggerDragRef = useRef<{ pointerX: number; pointerY: number; x: number; y: number } | null>(null);
   const cardInfoFooterOffset = -17;
   const cardInfoMessageOffset = -9;
   const cardInfoSymbolX = 1;
@@ -2727,7 +2723,7 @@ export default function TarotGamePage() {
       {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
       <audio ref={musicRef} src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/Tarocchi%20Music.mp3" loop preload="auto" />
       <header className="tarot-topbar">
-        <a className="tarot-moon-logo tarot-dharma-link" href="/tarocchi-wheel" aria-label="Open the Tarocchi card connections page" title="Card connections" style={{ width: moonPosition.size, height: moonPosition.size, fontSize: moonPosition.size * 0.78, transform: `translate(${moonPosition.x}px, ${moonPosition.y}px)` }} onClick={(event) => event.stopPropagation()}>☽</a>
+        <a className="tarot-moon-logo tarot-dharma-link" href="/tarocchi-wheel" aria-label="Open the Tarocchi card connections page" title="Card connections" style={{ width: 53, height: 53, fontSize: 41.34, transform: "translate(-5px, 4px)" }} onClick={(event) => event.stopPropagation()}>☽</a>
         <h1 className="tarot-header-title">TAROCCHI</h1>
         <button type="button" className="tarot-round-label rules-trigger" onClick={() => setShowRules(true)}>RULES</button>
       </header>
@@ -3002,30 +2998,6 @@ export default function TarotGamePage() {
         </section>
       </div>}
       {phase === "results" && roundResultsMinimized && <button className="round-results-restore" onClick={() => setRoundResultsMinimized(false)}>Round complete · View results</button>}
-      <aside className="moon-position-debugger" style={{ left: moonDebuggerPosition.x, top: moonDebuggerPosition.y }}>
-        <div className="moon-debugger-heading" onPointerDown={(event) => {
-          if ((event.target as HTMLElement).closest("button")) return;
-          event.preventDefault();
-          event.currentTarget.setPointerCapture(event.pointerId);
-          moonDebuggerDragRef.current = { pointerX: event.clientX, pointerY: event.clientY, x: moonDebuggerPosition.x, y: moonDebuggerPosition.y };
-        }} onPointerMove={(event) => {
-          const drag = moonDebuggerDragRef.current;
-          if (!drag || !(event.buttons & 1)) return;
-          setMoonDebuggerPosition({ x: Math.max(0, drag.x + event.clientX - drag.pointerX), y: Math.max(0, drag.y + event.clientY - drag.pointerY) });
-        }} onPointerUp={() => { moonDebuggerDragRef.current = null; }} onPointerCancel={() => { moonDebuggerDragRef.current = null; }}>
-          <span>MOON POSITION DEBUGGER</span>
-          <button type="button" onClick={() => setMoonDebuggerMinimized((value) => !value)} aria-label={moonDebuggerMinimized ? "Expand moon debugger" : "Minimize moon debugger"}>{moonDebuggerMinimized ? "+" : "−"}</button>
-        </div>
-        {!moonDebuggerMinimized && <div className="moon-debugger-controls">
-          <label>Horizontal position <output>{moonPosition.x}px</output></label>
-          <input type="range" min="-180" max="180" step="1" value={moonPosition.x} onChange={(event) => setMoonPosition((value) => ({ ...value, x: Number(event.target.value) }))} />
-          <label>Vertical position <output>{moonPosition.y}px</output></label>
-          <input type="range" min="-100" max="160" step="1" value={moonPosition.y} onChange={(event) => setMoonPosition((value) => ({ ...value, y: Number(event.target.value) }))} />
-          <label>Moon size <output>{moonPosition.size}px</output></label>
-          <input type="range" min="24" max="90" step="1" value={moonPosition.size} onChange={(event) => setMoonPosition((value) => ({ ...value, size: Number(event.target.value) }))} />
-          <button type="button" className="moon-debugger-reset" onClick={() => setMoonPosition({ x: -5, y: 4, size: 53 })}>Reset moon</button>
-        </div>}
-      </aside>
       <footer className="tarot-footer"><span>ASTROLOGY TODAY</span><span>THE TAROT GAME · EARLY PLAYABLE BUILD</span></footer>
     </main>
   );
