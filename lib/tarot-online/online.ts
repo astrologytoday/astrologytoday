@@ -63,7 +63,7 @@ export function getTarotOnlineFirestore() {
 
 function getOnlineFirebase() {
   const defaultApp = getFirebaseApp();
-  if (!defaultApp) throw new Error("Firebase is not configured for Tarot Game online play.");
+  if (!defaultApp) throw new Error("Firebase is not configured for Tarocchi online play.");
 
   const existing = getApps().find((app) => app.name === "tarot-online-session");
   const app = existing ?? initializeApp(defaultApp.options, "tarot-online-session");
@@ -116,7 +116,7 @@ function roomFromSnapshot(id: string, data: Record<string, unknown>): TarotOnlin
   const settings = (data.settings ?? {}) as Partial<TarotRoomSettings>;
   return {
     id,
-    name: String(data.name ?? "Tarot Game Room"),
+    name: String(data.name ?? "Tarocchi Room"),
     creatorUid: String(data.creatorUid ?? ""),
     creatorUsername: String(data.creatorUsername ?? ""),
     settings: {
