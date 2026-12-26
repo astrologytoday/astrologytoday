@@ -1014,3 +1014,99 @@
     flex:0 0 64px;
   }
 }
+
+
+/* Fit all five connecting cards beside the Sun while keeping every card 5% smaller. */
+.sun-example .major-plus-row {
+  grid-template-columns:131.1px 30px minmax(0,1fr);
+  gap:18px;
+}
+.sun-example .major-plus-row > .connection-card-large {
+  width:131.1px;
+  flex-basis:131.1px;
+}
+.sun-example .major-plus-row > .connection-card-row {
+  display:flex;
+  flex-wrap:nowrap;
+  gap:12px;
+}
+.sun-example .major-plus-row > .connection-card-row .connection-card {
+  box-sizing:border-box;
+  width:89.3px;
+  min-width:89.3px;
+  max-width:89.3px;
+  flex:0 0 89.3px;
+}
+.scroll-to-top {
+  position:fixed;
+  right:24px;
+  bottom:24px;
+  z-index:1000;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-width:54px;
+  height:48px;
+  padding:0 15px;
+  border:1px solid rgba(219,188,131,.48);
+  border-radius:7px;
+  background:rgba(19,17,14,.94);
+  color:#e6cb96;
+  font-family:Avenir,"Avenir Next",Arial,sans-serif;
+  font-size:1.2rem;
+  cursor:pointer;
+  box-shadow:0 4px 16px rgba(0,0,0,.28);
+  transition:background .2s ease,border-color .2s ease;
+}
+.scroll-to-top span {
+  font-size:.58rem;
+  letter-spacing:.14em;
+}
+.scroll-to-top:hover {
+  background:rgba(42,35,25,.98);
+  border-color:rgba(219,188,131,.8);
+}
+@media(max-width:900px) {
+  .sun-example .major-plus-row {
+    grid-template-columns:106.4px 22px minmax(0,1fr);
+    gap:12px;
+  }
+  .sun-example .major-plus-row > .connection-card-large {
+    width:106.4px;
+    flex-basis:106.4px;
+  }
+  .sun-example .major-plus-row > .connection-card-row {
+    flex-wrap:wrap;
+    gap:9px;
+  }
+  .sun-example .major-plus-row > .connection-card-row .connection-card {
+    width:74.1px;
+    min-width:74.1px;
+    max-width:74.1px;
+    flex-basis:74.1px;
+  }
+}
+@media(max-width:700px) {
+  .sun-example .major-plus-row {
+    grid-template-columns:89.3px 20px minmax(0,1fr);
+    gap:8px;
+  }
+  .sun-example .major-plus-row > .connection-card-large {
+    width:89.3px;
+    flex-basis:89.3px;
+  }
+  .sun-example .major-plus-row > .connection-card-row .connection-card {
+    width:60.8px;
+    min-width:60.8px;
+    max-width:60.8px;
+    flex-basis:60.8px;
+  }
+  .scroll-to-top {
+    right:14px;
+    bottom:14px;
+    min-width:48px;
+    height:44px;
+    padding:0 12px;
+  }
+}
