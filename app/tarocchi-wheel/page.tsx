@@ -127,7 +127,8 @@ function getMajorConnections(sign: string) {
     }
   });
   const planetMajor: Record<string, string> = { Mercury: "The Magician", Moon: "The High Priestess", Venus: "The Empress", Jupiter: "Wheel of Fortune", Mars: "The Tower", Sun: "The Sun", Saturn: "The World" };
-  if (planetMajor[major.ruler]) connected.push(planetMajor[major.ruler]);\n  return [...new Set(connected)];
+  if (planetMajor[major.ruler]) connected.push(planetMajor[major.ruler]);
+  return [...new Set(connected)];
 }
 
 export default function TarocchiWheelPage() {
