@@ -126,7 +126,8 @@ function getMajorConnections(sign: string) {
       if (isSameOrSister || (!disallowed && (cardPlanet === major.ruler || signData.find((s) => s.sign === cardSign)?.ruler === major.ruler))) connected.push(["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][index] + " of " + suit.suit);
     }
   });
-  const planetMajor: Record<string, string> = { Mercury: "The Magician", Moon: "The High Priestess", Venus: "The Empress", Jupiter: "Wheel of Fortune", Mars: "The Tower", Sun: "The Sun", Saturn: "The World" };\n  if (planetMajor[major.ruler]) connected.push(planetMajor[major.ruler]);\n  return [...new Set(connected)];
+  const planetMajor: Record<string, string> = { Mercury: "The Magician", Moon: "The High Priestess", Venus: "The Empress", Jupiter: "Wheel of Fortune", Mars: "The Tower", Sun: "The Sun", Saturn: "The World" };
+  if (planetMajor[major.ruler]) connected.push(planetMajor[major.ruler]);\n  return [...new Set(connected)];
 }
 
 export default function TarocchiWheelPage() {
