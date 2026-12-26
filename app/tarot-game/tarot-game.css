@@ -2282,3 +2282,27 @@
 @media(max-width:760px) {
   .moon-position-debugger { width:240px; }
 }
+
+
+/* Keep the lunar navigation glow on the glyph only, with no hover tile. */
+.tarot-topbar .tarot-moon-logo.tarot-dharma-link {
+  background:transparent!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  filter:none;
+  text-shadow:0 0 0 rgba(255,211,119,0);
+  transition:color .2s ease,text-shadow .2s ease;
+}
+.tarot-topbar .tarot-moon-logo.tarot-dharma-link:hover,
+.tarot-topbar .tarot-moon-logo.tarot-dharma-link:focus-visible {
+  color:#ffe8ae;
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+  filter:none!important;
+  text-shadow:0 0 5px rgba(255,211,119,.95),0 0 12px rgba(255,211,119,.8),0 0 20px rgba(255,211,119,.55);
+  translate:0 0!important;
+  scale:1!important;
+  outline:none;
+}
