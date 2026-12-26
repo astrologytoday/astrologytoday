@@ -1,0 +1,373 @@
+"use client";
+
+import { getApp, getApps, initializeApp } from "firebase/app";
+import {
+  browserSessionPersistence,
+  getAuth,
+  setPersistence,
+  signInAnonymously,
+  type User,
+} from "firebase/auth";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getFirestore,
+  onSnapshot,
+  runTransaction,
+  serverTimestamp,
+  Timestamp,
+  updateDoc,
+  where,
+  query,
+  type Unsubscribe,
+} from "firebase/firestore";
+import { getFirebaseApp } from "../firebase/config";
+
+export type TarotRoomStatus = "WAITING" | "ACTIVE" | "COMPLETED";
+export type TarotRoomSettings = {
+  playerCount: number;
+  timerMinutes: number;
+  deckCount: number;
+};
+export type TarotOnlinePlayer = {
+  uid: string;
+  username: string;
+  usernameLower: string;
+  role: "PLAYER" | "SPECTATOR";
+  joinedAt: Timestamp | null;
+  connected: boolean;
+};
+export type TarotOnlineRoom = {
+  id: string;
+  name: string;
+  creatorUid: string;
+  creatorUsername: string;
+  settings: TarotRoomSettings;
+  status: TarotRoomStatus;
+  playerCount: number;
+  spectatorCount: number;
+  createdAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+};
+
+const USERNAME_LEASE_MS = 90_000;
+const ROOM_COLLECTION = "tarotRooms";
+const USERNAME_COLLECTION = "tarotActiveUsernames";
+
+let onlineAuthReady: Promise<User> | null = null;
+
+function getOnlineFirebase() {
+  const defaultApp = getFirebaseApp();
+  if (!defaultApp) throw new Error("Firebase is not configured for Tarot Game online play.");
+
+  const existing = getApps().find((app) => app.name === "tarot-online-session");
+  const app = existing ?? initializeApp(defaultApp.options, "tarot-online-session");
+  return {
+    auth: getAuth(app),
+    db: getFirestore(app),
+  };
+}
+
+/** Uses a separate Firebase app so Practice/LIFESPACE authentication persistence is not changed. */
+export async function getTarotOnlineUser() {
+  const { auth } = getOnlineFirebase();
+  if (auth.currentUser) return auth.currentUser;
+
+  if (!onlineAuthReady) {
+    onlineAuthReady = (async () => {
+      await setPersistence(auth, browserSessionPersistence);
+      const credential = await signInAnonymously(auth);
+      return credential.user;
+    })().catch((error) => {
+      onlineAuthReady = null;
+      throw error;
+    });
+  }
+
+  return onlineAuthReady;
+}
+
+export function normalizeTarotUsername(input: string) {
+  const words = input
+    .trim()
+    .replace(/\\s+/g, " ")
+    .slice(0, 12)
+    .toLocaleLowerCase()
+    .split(" ")
+    .filter(Boolean);
+
+  const username = words
+    .map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1))
+    .join(" ");
+
+  return {
+    username,
+    usernameLower: username.toLocaleLowerCase(),
+    valid: username.length > 0 && username.length <= 12,
+  };
+}
+
+function roomFromSnapshot(id: string, data: Record<string, unknown>): TarotOnlineRoom {
+  const settings = (data.settings ?? {}) as Partial<TarotRoomSettings>;
+  return {
+    id,
+    name: String(data.name ?? "Tarot Game Room"),
+    creatorUid: String(data.creatorUid ?? ""),
+    creatorUsername: String(data.creatorUsername ?? ""),
+    settings: {
+      playerCount: Number(settings.playerCount ?? 4),
+      timerMinutes: Number(settings.timerMinutes ?? 3),
+      deckCount: Number(settings.deckCount ?? 1),
+    },
+    status: (data.status as TarotRoomStatus) ?? "WAITING",
+    playerCount: Number(data.playerCount ?? 0),
+    spectatorCount: Number(data.spectatorCount ?? 0),
+    createdAt: data.createdAt instanceof Timestamp ? data.createdAt : null,
+    updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt : null,
+  };
+}
+
+/**
+ * Claims a globally unique username using a short lease.
+ * Firestore Security Rules must restrict writes to authenticated owners and validate
+ * claim ownership; client transactions alone are not a security boundary.
+ */
+export async function claimTarotUsername(input: string) {
+  const { auth, db } = getOnlineFirebase();
+  const user = await getTarotOnlineUser();
+  const normalized = normalizeTarotUsername(input);
+  if (!normalized.valid) throw new Error("Enter a username with 1–12 characters.");
+
+  const claimRef = doc(db, USERNAME_COLLECTION, normalized.usernameLower);
+  const now = Date.now();
+
+  await runTransaction(db, async (transaction) => {
+    const existing = await transaction.get(claimRef);
+    const existingData = existing.data();
+    const expiresAtMs = Number(existingData?.expiresAtMs ?? 0);
+    const existingUid = String(existingData?.uid ?? "");
+
+    if (existing.exists() && expiresAtMs > now && existingUid !== user.uid) {
+      throw new Error("That username is already in use. Please choose another.");
+    }
+
+    transaction.set(claimRef, {
+      uid: user.uid,
+      username: normalized.username,
+      usernameLower: normalized.usernameLower,
+      createdAt: existingData?.createdAt ?? serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      expiresAtMs: now + USERNAME_LEASE_MS,
+    });
+  });
+
+  return { uid: user.uid, ...normalized };
+}
+
+export async function refreshTarotUsernameLease(username: string) {
+  const { db } = getOnlineFirebase();
+  const user = await getTarotOnlineUser();
+  const normalized = normalizeTarotUsername(username);
+  if (!normalized.valid) return;
+
+  const claimRef = doc(db, USERNAME_COLLECTION, normalized.usernameLower);
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(claimRef);
+    if (!snapshot.exists() || snapshot.data().uid !== user.uid) {
+      throw new Error("Your username session has expired. Please claim your username again.");
+    }
+    transaction.update(claimRef, {
+      updatedAt: serverTimestamp(),
+      expiresAtMs: Date.now() + USERNAME_LEASE_MS,
+    });
+  });
+}
+
+export async function releaseTarotUsername(username: string) {
+  const { db } = getOnlineFirebase();
+  const user = await getTarotOnlineUser();
+  const normalized = normalizeTarotUsername(username);
+  if (!normalized.valid) return;
+
+  const claimRef = doc(db, USERNAME_COLLECTION, normalized.usernameLower);
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(claimRef);
+    if (snapshot.exists() && snapshot.data().uid === user.uid) {
+      transaction.delete(claimRef);
+    }
+  });
+}
+
+export function watchTarotRooms(
+  callback: (rooms: TarotOnlineRoom[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const { db } = getOnlineFirebase();
+  const roomsQuery = query(
+    collection(db, ROOM_COLLECTION),
+    where("status", "in", ["WAITING", "ACTIVE"]),
+  );
+
+  return onSnapshot(
+    roomsQuery,
+    (snapshot) => callback(snapshot.docs.map((item) => roomFromSnapshot(item.id, item.data()))),
+    (error) => onError?.(error),
+  );
+}
+
+export async function createTarotRoom(input: {
+  username: string;
+  playerCount: number;
+  timerMinutes: number;
+  deckCount: number;
+}) {
+  const { db } = getOnlineFirebase();
+  const user = await getTarotOnlineUser();
+  const normalized = await claimTarotUsername(input.username);
+
+  if (![3, 4, 5, 6, 7, 8].includes(input.playerCount)) {
+    throw new Error("Choose between 3 and 8 players.");
+  }
+  if (![1, 2, 3, 4, 5].includes(input.timerMinutes)) {
+    throw new Error("Choose a timer between 1 and 5 minutes.");
+  }
+  if (![1, 2, 3, 4].includes(input.deckCount)) {
+    throw new Error("Choose between 1 and 4 decks.");
+  }
+
+  const roomRef = doc(collection(db, ROOM_COLLECTION));
+  const creatorRef = doc(db, ROOM_COLLECTION, roomRef.id, "players", user.uid);
+
+  await runTransaction(db, async (transaction) => {
+    const claimRef = doc(db, USERNAME_COLLECTION, normalized.usernameLower);
+    const claim = await transaction.get(claimRef);
+    if (!claim.exists() || claim.data().uid !== user.uid) {
+      throw new Error("Your username reservation expired. Please try again.");
+    }
+
+    transaction.set(roomRef, {
+      name: normalized.username + "'s Room",
+      creatorUid: user.uid,
+      creatorUsername: normalized.username,
+      settings: {
+        playerCount: input.playerCount,
+        timerMinutes: input.timerMinutes,
+        deckCount: input.deckCount,
+      },
+      status: "WAITING" satisfies TarotRoomStatus,
+      playerCount: 1,
+      spectatorCount: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    transaction.set(creatorRef, {
+      uid: user.uid,
+      username: normalized.username,
+      usernameLower: normalized.usernameLower,
+      role: "PLAYER",
+      connected: true,
+      joinedAt: serverTimestamp(),
+    });
+  });
+
+  return { roomId: roomRef.id, username: normalized.username, uid: user.uid };
+}
+
+export async function joinTarotRoom(roomId: string, username: string, role: "PLAYER" | "SPECTATOR" = "PLAYER") {
+  const { db } = getOnlineFirebase();
+  const user = await getTarotOnlineUser();
+  const normalized = await claimTarotUsername(username);
+  const roomRef = doc(db, ROOM_COLLECTION, roomId);
+  const playerRef = doc(db, ROOM_COLLECTION, roomId, "players", user.uid);
+
+  await runTransaction(db, async (transaction) => {
+    const [roomSnapshot, playerSnapshot] = await Promise.all([
+      transaction.get(roomRef),
+      transaction.get(playerRef),
+    ]);
+
+    if (!roomSnapshot.exists()) throw new Error("This room no longer exists.");
+    const room = roomSnapshot.data();
+    const status = room.status as TarotRoomStatus;
+    const settings = room.settings as TarotRoomSettings;
+
+    if (playerSnapshot.exists()) {
+      transaction.update(playerRef, { connected: true, lastSeenAt: serverTimestamp() });
+      return;
+    }
+
+    if (role === "PLAYER") {
+      if (status !== "WAITING") throw new Error("This game has already started. You can watch instead.");
+      if (Number(room.playerCount ?? 0) >= settings.playerCount) throw new Error("This room is full.");
+      transaction.set(playerRef, {
+        uid: user.uid,
+        username: normalized.username,
+        usernameLower: normalized.usernameLower,
+        role,
+        connected: true,
+        joinedAt: serverTimestamp(),
+      });
+      transaction.update(roomRef, {
+        playerCount: Number(room.playerCount ?? 0) + 1,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      if (status !== "ACTIVE") throw new Error("This room is not currently active.");
+      if (Number(room.spectatorCount ?? 0) >= 20) throw new Error("This room has reached its spectator limit.");
+      transaction.set(playerRef, {
+        uid: user.uid,
+        username: normalized.username,
+        usernameLower: normalized.usernameLower,
+        role,
+        connected: true,
+        joinedAt: serverTimestamp(),
+      });
+      transaction.update(roomRef, {
+        spectatorCount: Number(room.spectatorCount ?? 0) + 1,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  });
+
+  return { roomId, username: normalized.username, uid: user.uid, role };
+}
+
+export function watchTarotRoomPlayers(
+  roomId: string,
+  callback: (players: TarotOnlinePlayer[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const { db } = getOnlineFirebase();
+  return onSnapshot(
+    collection(db, ROOM_COLLECTION, roomId, "players"),
+    (snapshot) => callback(snapshot.docs.map((item) => {
+      const data = item.data();
+      return {
+        uid: item.id,
+        username: String(data.username ?? ""),
+        usernameLower: String(data.usernameLower ?? ""),
+        role: data.role === "SPECTATOR" ? "SPECTATOR" : "PLAYER",
+        joinedAt: data.joinedAt instanceof Timestamp ? data.joinedAt : null,
+        connected: Boolean(data.connected),
+      };
+    })),
+    (error) => onError?.(error),
+  );
+}
+
+export async function getTarotRoom(roomId: string) {
+  const { db } = getOnlineFirebase();
+  const snapshot = await getDoc(doc(db, ROOM_COLLECTION, roomId));
+  return snapshot.exists() ? roomFromSnapshot(snapshot.id, snapshot.data()) : null;
+}
+
+/** Best-effort page-exit cleanup; the lease expiry is the fallback if the browser is terminated. */
+export function attachTarotUsernameExitCleanup(username: string) {
+  const handler = () => {
+    void releaseTarotUsername(username).catch(() => undefined);
+  };
+  window.addEventListener("pagehide", handler);
+  return () => window.removeEventListener("pagehide", handler);
+}
