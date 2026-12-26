@@ -2177,3 +2177,107 @@
 
 
 
+
+
+/* Clickable lunar navigation and its adjustable on-screen debugger. */
+.tarot-topbar .tarot-moon-logo.tarot-dharma-link {
+  position:relative;
+  z-index:8;
+  flex:0 0 auto;
+  cursor:pointer!important;
+  pointer-events:auto!important;
+  color:#f0dfbd;
+  border-color:rgba(217,179,108,.78);
+  text-shadow:0 0 0 rgba(239,207,139,0);
+  transition:color .2s ease,filter .2s ease,box-shadow .2s ease, transform .2s ease;
+  user-select:none;
+}
+.tarot-topbar .tarot-moon-logo.tarot-dharma-link:hover,
+.tarot-topbar .tarot-moon-logo.tarot-dharma-link:focus-visible {
+  color:#ffe8ae;
+  filter:drop-shadow(0 0 8px rgba(255,211,119,.9));
+  box-shadow:0 0 10px rgba(255,211,119,.45),inset 0 0 12px rgba(255,211,119,.16);
+  transform:translate(var(--moon-hover-x,0),var(--moon-hover-y,0)) translateY(-4px) scale(1.08)!important;
+  outline:none;
+}
+.tarot-topbar .tarot-moon-logo.tarot-dharma-link:active {
+  transform:translateY(-1px) scale(.98)!important;
+}
+.moon-position-debugger {
+  position:fixed;
+  z-index:90;
+  width:270px;
+  max-width:calc(100vw - 24px);
+  border:1px solid rgba(222,190,133,.72);
+  border-radius:10px;
+  overflow:hidden;
+  color:#ead9b9;
+  background:rgba(35,29,23,.96);
+  box-shadow:0 12px 34px rgba(0,0,0,.38);
+  font-family:Arial,sans-serif;
+  font-size:12px;
+  touch-action:none;
+}
+.moon-debugger-heading {
+  min-height:34px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:0 10px;
+  background:rgba(174,132,67,.22);
+  color:#e9c98e;
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.12em;
+  cursor:move;
+  user-select:none;
+  touch-action:none;
+}
+.moon-debugger-heading button {
+  width:25px;
+  height:25px;
+  border:1px solid rgba(230,205,159,.3);
+  border-radius:5px;
+  background:rgba(255,255,255,.07);
+  color:#f5e5c8;
+  font-size:17px;
+  line-height:1;
+  cursor:pointer;
+}
+.moon-debugger-controls {
+  display:grid;
+  gap:6px;
+  padding:12px;
+}
+.moon-debugger-controls label {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  color:#e7d7bb;
+  font-size:11px;
+}
+.moon-debugger-controls output {
+  color:#d7b477;
+  font-variant-numeric:tabular-nums;
+}
+.moon-debugger-controls input[type="range"] {
+  width:100%;
+  margin:0 0 5px;
+  accent-color:#d1a65f;
+  cursor:ew-resize;
+}
+.moon-debugger-controls .moon-debugger-reset {
+  margin:3px 0 0;
+  padding:7px 10px;
+  border:1px solid rgba(226,193,135,.4);
+  border-radius:6px;
+  background:rgba(208,167,97,.14);
+  color:#f0dfbd;
+  font-size:11px;
+  cursor:pointer;
+}
+@media(max-width:760px) {
+  .moon-position-debugger { width:240px; }
+}
