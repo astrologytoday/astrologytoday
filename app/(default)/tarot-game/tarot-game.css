@@ -2306,3 +2306,53 @@
   scale:1!important;
   outline:none;
 }
+
+
+/* Online mode entry controls */
+.online-mode-toggle {
+  width:100%;
+  min-height:38px;
+  margin-top:9px;
+  border:1px solid rgba(102,164,220,.72);
+  border-radius:7px;
+  background:linear-gradient(180deg,#347fc0,#21639f);
+  color:#fff;
+  font:700 .72rem/1 Avenir,"Avenir Next",Arial,sans-serif;
+  letter-spacing:.12em;
+  cursor:pointer;
+  transition:background .18s ease,border-color .18s ease,filter .18s ease;
+}
+.online-mode-toggle:hover { filter:brightness(1.12); }
+.online-mode-toggle.is-practice {
+  border-color:rgba(222,112,103,.85);
+  background:linear-gradient(180deg,#bd514b,#963a36);
+}
+.online-entry-modal { width:min(390px,92vw); }
+.online-entry-modal h2 { margin:0 0 20px; }
+.online-entry-actions,.online-create-form {
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+.online-entry-actions .gold-button,
+.online-create-form .gold-button { width:100%; }
+.online-create-form { text-align:left; }
+.online-create-form input,
+.online-create-form select {
+  width:100%;
+  min-height:39px;
+  box-sizing:border-box;
+  padding:8px 11px;
+  border:1px solid #c9b995;
+  border-radius:6px;
+  background:#fffdf7;
+  color:#3e3427;
+  font:inherit;
+}
+.online-form-error {
+  margin:0;
+  color:#bd3934;
+  font-size:.78rem;
+  line-height:1.35;
+}
+.online-entry-modal > .quiet-button { margin-top:15px; }
