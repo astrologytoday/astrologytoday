@@ -10,6 +10,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        source: "/tarot-game",
+        destination: "/tarocchi",
+        permanent: true,
+      },
+      {
         source: "/en",
         destination: "/",
         permanent: true,
