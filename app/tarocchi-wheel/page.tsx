@@ -43,10 +43,10 @@ const suitData = [
 ] as const;
 
 const planetSections = [
-  { planet: "THE SUN", major: "The Sun", cards: ["Strength", "Queen of Wands", "V of Wands", "VI of Wands", "VII of Wands", "IV of Pentacles", "VI of Cups", "VIII of Pentacles", "X of Swords", "III of Wands"] },
+  { planet: "SUN", major: "The Sun", cards: ["Strength", "Queen of Wands", "V of Wands", "VI of Wands", "VII of Wands", "IV of Pentacles", "VI of Cups", "VIII of Pentacles", "X of Swords", "III of Wands"] },
   { planet: "VENUS", major: "The Empress", cards: ["Justice", "King of Swords", "II of Swords", "III of Swords", "IV of Swords", "The Hierophant", "Queen of Pentacles", "V of Pentacles", "VI of Pentacles", "VII of Pentacles", "VII of Cups", "IX of Pentacles", "II of Cups", "IV of Wands", "V of Swords"] },
   { planet: "MERCURY", major: "The Magician", cards: ["The Hermit", "Knight of Pentacles", "VIII of Pentacles", "IX of Pentacles", "X of Pentacles", "The Lovers", "Knight of Swords", "VIII of Swords", "IX of Swords", "X of Swords", "VIII of Wands", "III of Cups", "V of Pentacles", "VI of Swords"] },
-  { planet: "THE MOON", major: "The High Priestess", cards: ["The Chariot", "King of Cups", "II of Cups", "III of Cups", "IV of Cups", "IX of Wands", "II of Swords", "VI of Pentacles", "VII of Swords"] },
+  { planet: "MOON", major: "The High Priestess", cards: ["The Chariot", "King of Cups", "II of Cups", "III of Cups", "IV of Cups", "IX of Wands", "II of Swords", "VI of Pentacles", "VII of Swords"] },
   { planet: "SATURN", major: "The World", cards: ["The Devil", "King of Pentacles", "II of Pentacles", "III of Pentacles", "IV of Pentacles", "The Star", "Queen of Swords", "V of Swords", "VI of Swords", "VII of Swords", "X of Wands", "III of Swords", "V of Wands", "VII of Pentacles", "VIII of Cups"] },
   { planet: "JUPITER", major: "Wheel of Fortune", cards: ["Temperance", "Knight of Wands", "VIII of Wands", "IX of Wands", "X of Wands", "The Moon", "Knight of Cups", "VIII of Cups", "IX of Cups", "X of Cups", "II of Pentacles", "IV of Swords", "VI of Wands", "VIII of Swords"] },
   { planet: "MARS", major: "The Tower", cards: ["The Emperor", "King of Wands", "II of Wands", "III of Wands", "IV of Wands", "Death", "Queen of Cups", "V of Cups", "VI of Cups", "VII of Cups", "III of Pentacles", "VII of Wands", "IX of Swords", "X of Cups"] },
@@ -96,8 +96,8 @@ function CardRow({ cards, size = "medium" }: { cards: string[]; size?: "medium" 
   return <div className="connection-card-row">{cards.map((name, index) => <CardImage key={name + "-" + index} name={name} size={size} />)}</div>;
 }
 
-function PlanetCardRow({ major, cards, symbol = "+" }: { major: string; cards: string[]; symbol?: string }) {
-  return <div className="major-plus-row"><CardImage name={major} large /><span className="plus-symbol">{symbol}</span><CardRow cards={cards} size="small" /></div>;
+function PlanetCardRow({ major, cards, symbol = "+", size = "medium" }: { major: string; cards: string[]; symbol?: string; size?: "medium" | "small" }) {
+  return <div className="major-plus-row"><CardImage name={major} large /><span className="plus-symbol">{symbol}</span><CardRow cards={cards} size={size} /></div>;
 }
 
 function getMajorConnections(sign: string) {
@@ -134,6 +134,9 @@ function getMajorConnections(sign: string) {
   });
   numericals.sort((a, b) => a.rank - b.rank || a.suit - b.suit || a.index - b.index);
   const planetMajor: Record<string, string> = { Mercury: "The Magician", Moon: "The High Priestess", Venus: "The Empress", Jupiter: "Wheel of Fortune", Mars: "The Tower", Sun: "The Sun", Saturn: "The World" };
+  if (sign === "Aries") {
+    return ["The Tower", "Justice", "King of Wands", "King of Swords", "II of Wands", "II of Swords", "III of Wands", "III of Swords", "IV of Wands", "IV of Swords", "VI of Wands", "IX of Swords", "X of Cups"];
+  }
   const ordered = [
     planetMajor[major.ruler],
     sisterMajor,
@@ -230,8 +233,8 @@ export default function TarocchiWheelPage() {
       <section className="connection-section planetary-lists-section">
         <h2>MAJOR ARCANA CONNECTIONS</h2>
         <p>Each Major Arcana card with its corresponding card connections.</p>
-        {planetSections.map(({ planet, major, cards }) => <div className="planetary-list" key={planet}><h3>{planet} · {major.toUpperCase()}</h3><PlanetCardRow major={major} cards={cards} /></div>)}
-        {signData.map(({ sign, major }) => <div className="planetary-list" key={sign}><h3>{sign.toUpperCase()} · {major.toUpperCase()}</h3><PlanetCardRow major={major} cards={getMajorConnections(sign)} /></div>)}
+        {planetSections.map(({ planet, major, cards }) => <div className="planetary-list" key={planet}><h3>{planet} · {major.toUpperCase()}</h3><PlanetCardRow major={major} cards={cards} size="small" /></div>)}
+        {signData.map(({ sign, major }) => <div className="planetary-list" key={sign}><h3>{sign.toUpperCase()} · {major.toUpperCase()}</h3><PlanetCardRow major={major} cards={getMajorConnections(sign)} size="small" /></div>)}
       </section>
     </article>
   </main>;
