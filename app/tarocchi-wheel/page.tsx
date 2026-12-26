@@ -108,27 +108,40 @@ function getMajorConnections(sign: string) {
     Libra: ["Pisces", "Taurus"], Scorpio: ["Aries", "Gemini"], Sagittarius: ["Taurus", "Cancer"],
     Capricorn: ["Gemini", "Leo"], Aquarius: ["Cancer", "Virgo"], Pisces: ["Libra", "Leo"],
   };
-  const connected: string[] = [];
   const otherSignAllowed = (other: typeof major) => {
     if (other.sign === sign || other.sign === major.sister) return true;
     if (excluded[sign]?.includes(other.sign)) return false;
     if (major.modality === other.modality && major.element !== other.element) return false;
     return other.ruler === major.ruler;
   };
-  signData.filter((other) => other.sign !== sign && otherSignAllowed(other)).forEach((other) => connected.push(other.major));
-  signData.filter((other) => otherSignAllowed(other)).forEach((other) => connected.push(royalBySign[other.sign]));
-  suitData.forEach((suit) => {
+  const sisterMajor = signData.find((other) => other.sign === major.sister)?.major;
+  const otherMajors = signData
+    .filter((other) => other.sign !== sign && other.sign !== major.sister && otherSignAllowed(other))
+    .map((other) => other.major);
+  const royals = signData.filter(otherSignAllowed).map((other) => royalBySign[other.sign]);
+  const numericals: { name: string; rank: number; suit: number; index: number }[] = [];
+  const rankOrder = ["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+  suitData.forEach((suit, suitIndex) => {
     for (let index = 0; index < 9; index++) {
       const cardSign = suit.signs[Math.floor(index / 3)];
       const cardPlanet = suit.decans[index];
       const isSameOrSister = cardSign === sign || cardSign === major.sister;
       const disallowed = excluded[sign]?.includes(cardSign) || (major.modality === signData.find((s) => s.sign === cardSign)?.modality && major.element !== suit.element);
-      if (isSameOrSister || (!disallowed && (cardPlanet === major.ruler || signData.find((s) => s.sign === cardSign)?.ruler === major.ruler))) connected.push(["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][index] + " of " + suit.suit);
+      if (isSameOrSister || (!disallowed && (cardPlanet === major.ruler || signData.find((s) => s.sign === cardSign)?.ruler === major.ruler))) {
+        numericals.push({ name: rankOrder[index] + " of " + suit.suit, rank: index, suit: suitIndex, index });
+      }
     }
   });
+  numericals.sort((a, b) => a.rank - b.rank || a.suit - b.suit || a.index - b.index);
   const planetMajor: Record<string, string> = { Mercury: "The Magician", Moon: "The High Priestess", Venus: "The Empress", Jupiter: "Wheel of Fortune", Mars: "The Tower", Sun: "The Sun", Saturn: "The World" };
-  if (planetMajor[major.ruler]) connected.push(planetMajor[major.ruler]);
-  return [...new Set(connected)];
+  const ordered = [
+    planetMajor[major.ruler],
+    sisterMajor,
+    ...otherMajors,
+    ...royals,
+    ...numericals.map((card) => card.name),
+  ].filter((card): card is string => Boolean(card));
+  return [...new Set(ordered)];
 }
 
 export default function TarocchiWheelPage() {
@@ -152,7 +165,7 @@ export default function TarocchiWheelPage() {
 
     <article className="card-connections-document">
       <h1>HOW TO CONNECT CARDS</h1>
-      <p className="connections-intro">The cards connect through the elements, modalities, zodiac signs, and planetary rulers. Use the relationships below to understand how the Tarot forms a connected astrological system.</p>
+      <p className="connections-intro">Use the relationships below to understand Tarocchi’s card connection system.</p>
 
       <section className="connection-section">
         <h2>ACES AND PAGES</h2>
@@ -163,16 +176,15 @@ export default function TarocchiWheelPage() {
 
       <section className="connection-section">
         <h2>NUMERICAL GROUPS</h2>
-        <p>Numerical cards can be connected simply by remembering that Swords connect with Wands (Air + Fire) and Pentacles connect with Cups (Earth + Water) and that the numbers of three numerical groups connect: 2-4, 5-7, and 8-10. These numerical groups represent the sign’s modalities.</p>
+        <p>Numerical cards can be connected simply by remembering that Swords connect with Wands (Air + Fire) and Pentacles connect with Cups (Earth + Water) and that the numbers of three numerical groups connect: II-IV, V-VII, and VIII-X.\n\nThese numerical groups represent the sign’s modalities.</p>
         <div className="modality-grid"><div><span>CARDINAL</span><strong>II · III · IV</strong><small>KINGS</small></div><div><span>FIXED</span><strong>V · VI · VII</strong><small>QUEENS</small></div><div><span>MUTABLE</span><strong>VIII · IX · X</strong><small>KNIGHTS</small></div></div>
-        <h3>FIXED SET</h3>
         <p>Any card with a Wands or Swords suit that has one of the three Fixed numbers (5-7) can connect.</p>
         <div className="planet-example fixed-example">
-          <div><span>FIXED SET · WANDS + SWORDS</span><p>Cards in the Fixed numerical group connect across Wands and Swords.</p></div>
+          <div><span>EXAMPLE · FIXED SET</span><p>Cards in the Fixed numerical group connect across Wands and Swords.</p></div>
           <div className="fixed-example-options">
-            <div><CardImage name="V of Wands" size="small" /><span className="plus-symbol">+</span><CardImage name="VII of Wands" size="small" /></div>
+            <div><CardImage name="V of Wands" /><span className="plus-symbol">+</span><CardImage name="VII of Wands" /></div>
             <span className="fixed-or">OR</span>
-            <div><CardImage name="VI of Wands" size="small" /><span className="plus-symbol">+</span><CardImage name="VI of Swords" size="small" /></div>
+            <div><CardImage name="VI of Wands" /><span className="plus-symbol">+</span><CardImage name="VI of Swords" /></div>
           </div>
         </div>
       </section>
@@ -203,16 +215,23 @@ export default function TarocchiWheelPage() {
         <h3 className="section-subheading">DECAN CARD SETS</h3>
         <p>Each Major Arcana planet or sign card will connect with decans associated with the ruling planet.</p>
         {decanCardGroups.map((group) => <div className="decan-example-card" key={group.title}>
-          <h4>{group.title}</h4><p>{group.description}</p><PlanetCardRow major={group.cards[0]} cards={group.cards.slice(1)} />
-          {group.excluded && <><p className="excluded-description">{group.excluded}</p><PlanetCardRow major={group.excludedCards![0]} cards={group.excludedCards!.slice(1)} symbol="≠" /></>}
+          <h4>{group.title}</h4>
+          <div className="decan-example-content">
+            <p>{group.description}</p>
+            <PlanetCardRow major={group.cards[0]} cards={group.cards.slice(1)} size="medium" />
+          </div>
+          {group.excluded && <div className="decan-example-content excluded-example-content">
+            <p>{group.excluded}</p>
+            <PlanetCardRow major={group.excludedCards![0]} cards={group.excludedCards!.slice(1)} symbol="≠" size="medium" />
+          </div>}
         </div>)}
       </section>
 
       <section className="connection-section planetary-lists-section">
         <h2>MAJOR ARCANA CONNECTIONS</h2>
         <p>Each Major Arcana card with its corresponding card connections.</p>
-        {planetSections.map(({ planet, major, cards }) => <div className="planetary-list" key={planet}><h3>{planet}</h3><PlanetCardRow major={major} cards={cards} /></div>)}
-        {signData.map(({ sign, major }) => <div className="planetary-list" key={sign}><h3>{major.toUpperCase()}</h3><PlanetCardRow major={major} cards={getMajorConnections(sign)} /></div>)}
+        {planetSections.map(({ planet, major, cards }) => <div className="planetary-list" key={planet}><h3>{planet} · {major.toUpperCase()}</h3><PlanetCardRow major={major} cards={cards} /></div>)}
+        {signData.map(({ sign, major }) => <div className="planetary-list" key={sign}><h3>{sign.toUpperCase()} · {major.toUpperCase()}</h3><PlanetCardRow major={major} cards={getMajorConnections(sign)} /></div>)}
       </section>
     </article>
   </main>;
