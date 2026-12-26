@@ -32,15 +32,21 @@ export default function TarotOnlineRoomPage() {
   const [gameError, setGameError] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+    void getTarotOnlineUser().then((user) => { if (!cancelled) setUserUid(user.uid); }).catch((authError) => { if (!cancelled) setError(authError instanceof Error ? authError.message : "Unable to connect."); });
     const saved = window.sessionStorage.getItem("tarot-online-username-v1");
-    if (saved) {
-      setUsername(saved);
-      setJoined(true);
-    }
+    if (saved) setUsername(saved);
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => watchTarotRoom(roomId, setRoom, (watchError) => setError(watchError.message)), [roomId]);
   useEffect(() => watchTarotRoomPlayers(roomId, setPlayers, (watchError) => setError(watchError.message)), [roomId]);
+
+  useEffect(() => {
+    if (!userUid) return;
+    const me = players.find((player) => player.uid === userUid);
+    if (me) { setJoined(true); setUsername(me.username); }
+  }, [players, userUid]);
 
   useEffect(() => {
     if (!joined || !username) return;
@@ -67,7 +73,35 @@ export default function TarotOnlineRoomPage() {
     }
   }
 
-  useEffect(() => {\n    if (!room || room.status !== "ACTIVE") return;\n    return watchTarotOnlineGame(roomId, setGame, (watchError) => setGameError(watchError.message));\n  }, [room?.status, roomId]);\n\n  useEffect(() => {\n    if (!userUid || !joined || !room || room.status !== "ACTIVE") return;\n    return watchTarotOnlineHand(roomId, userUid, setMyHand, (watchError) => setGameError(watchError.message));\n  }, [userUid, joined, room?.status, roomId]);\n\n  useEffect(() => {\n    if (!room || room.status !== "ACTIVE" || !userUid || room.creatorUid !== userUid) return;\n    const seated = players.filter((player) => player.role === "PLAYER");\n    if (seated.length !== room.settings.playerCount) return;\n    void initializeTarotOnlineGame({ roomId, creatorUid: userUid, settings: room.settings, players: seated.map((player) => ({ uid: player.uid, username: player.username, role: player.role })) }).catch((initError) => setGameError(initError instanceof Error ? initError.message : "Unable to initialize game."));\n  }, [room, players, userUid, roomId]);\n\n  async function playCard(cell: number) {\n    if (!selectedCardId) return;\n    try {\n      await placeTarotOnlineCard(roomId, cell, selectedCardId);\n      setSelectedCardId(null);\n      setGameError("");\n    } catch (playError) {\n      setGameError(playError instanceof Error ? playError.message : "Unable to play that card.");\n    }\n  }\n\n  const activePlayers = players.filter((player) => player.role === "PLAYER");
+  useEffect(() => {
+    if (!room || room.status !== "ACTIVE") return;
+    return watchTarotOnlineGame(roomId, setGame, (watchError) => setGameError(watchError.message));
+  }, [room?.status, roomId]);
+
+  useEffect(() => {
+    if (!userUid || !joined || !room || room.status !== "ACTIVE") return;
+    return watchTarotOnlineHand(roomId, userUid, setMyHand, (watchError) => setGameError(watchError.message));
+  }, [userUid, joined, room?.status, roomId]);
+
+  useEffect(() => {
+    if (!room || room.status !== "ACTIVE" || !userUid || room.creatorUid !== userUid) return;
+    const seated = players.filter((player) => player.role === "PLAYER");
+    if (seated.length !== room.settings.playerCount) return;
+    void initializeTarotOnlineGame({ roomId, creatorUid: userUid, settings: room.settings, players: seated.map((player) => ({ uid: player.uid, username: player.username, role: player.role })) }).catch((initError) => setGameError(initError instanceof Error ? initError.message : "Unable to initialize game."));
+  }, [room, players, userUid, roomId]);
+
+  async function playCard(cell: number) {
+    if (!selectedCardId) return;
+    try {
+      await placeTarotOnlineCard(roomId, cell, selectedCardId);
+      setSelectedCardId(null);
+      setGameError("");
+    } catch (playError) {
+      setGameError(playError instanceof Error ? playError.message : "Unable to play that card.");
+    }
+  }
+
+  const activePlayers = players.filter((player) => player.role === "PLAYER");
   const spectators = players.filter((player) => player.role === "SPECTATOR");
 
   return (
