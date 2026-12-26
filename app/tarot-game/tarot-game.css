@@ -2165,10 +2165,9 @@
   z-index:30;
   top:503px;
   right:47px;
-  display:grid;
-  grid-template-columns:1fr auto;
-  align-items:center;
-  gap:5px 10px;
+  display:flex;
+  flex-direction:column;
+  gap:5px;
   width:282px;
   box-sizing:border-box;
   padding:8px 10px;
@@ -2180,18 +2179,36 @@
   font-size:10px;
   letter-spacing:.08em;
 }
+.card-info-debugger-title {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-weight:700;
+  margin-bottom:2px;
+}
+.card-info-debugger-symbol {
+  min-height:14px;
+  font-size:14px;
+  line-height:1;
+  letter-spacing:0;
+}
 .card-info-position-debugger label {
-  grid-column:1 / -1;
   font-weight:700;
 }
-.card-info-position-debugger input {
+.card-info-debugger-control {
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-items:center;
+  gap:10px;
+}
+.card-info-debugger-control input {
   width:100%;
   min-width:0;
   margin:0;
   accent-color:#8d6b37;
   cursor:pointer;
 }
-.card-info-position-debugger output {
+.card-info-debugger-control output {
   min-width:42px;
   text-align:right;
   font-variant-numeric:tabular-nums;
