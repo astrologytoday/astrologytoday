@@ -2723,7 +2723,7 @@ export default function TarotGamePage() {
       {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
       <audio ref={musicRef} src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/Tarocchi%20Music.mp3" loop preload="auto" />
       <header className="tarot-topbar">
-        <a className="tarot-moon-logo tarot-dharma-link" href="/tarocchi-wheel" aria-label="Open the Tarocchi zodiac wheel">☸</a>
+        <a className="tarot-moon-logo tarot-dharma-link" href="/tarocchi-wheel" aria-label="Open the Tarocchi zodiac wheel">◎</a>
         <h1 className="tarot-header-title">TAROCCHI</h1>
         <button type="button" className="tarot-round-label rules-trigger" onClick={() => setShowRules(true)}>RULES</button>
       </header>
