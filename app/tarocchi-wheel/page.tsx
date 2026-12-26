@@ -13,158 +13,216 @@ const wheelImages = [
   { src: "https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/%E2%99%8C%EF%B8%8E%20%E2%99%92%EF%B8%8E%20.png", alt: "Leo and Aquarius highlighted on the astrological wheel" },
 ];
 
-const zodiacCards = [
-  ["Aries", "The Emperor"], ["Taurus", "The Hierophant"], ["Gemini", "The Lovers"],
-  ["Cancer", "The Chariot"], ["Leo", "Strength"], ["Virgo", "The Hermit"],
-  ["Libra", "Justice"], ["Scorpio", "Death"], ["Sagittarius", "Temperance"],
-  ["Capricorn", "The Devil"], ["Aquarius", "The Star"], ["Pisces", "The Moon"],
+const signData = [
+  { sign: "Aries", major: "The Emperor", element: "Fire", modality: "Cardinal", ruler: "Mars", sister: "Libra" },
+  { sign: "Taurus", major: "The Hierophant", element: "Earth", modality: "Fixed", ruler: "Venus", sister: "Scorpio" },
+  { sign: "Gemini", major: "The Lovers", element: "Air", modality: "Mutable", ruler: "Mercury", sister: "Sagittarius" },
+  { sign: "Cancer", major: "The Chariot", element: "Water", modality: "Cardinal", ruler: "Moon", sister: "Capricorn" },
+  { sign: "Leo", major: "Strength", element: "Fire", modality: "Fixed", ruler: "Sun", sister: "Aquarius" },
+  { sign: "Virgo", major: "The Hermit", element: "Earth", modality: "Mutable", ruler: "Mercury", sister: "Pisces" },
+  { sign: "Libra", major: "Justice", element: "Air", modality: "Cardinal", ruler: "Venus", sister: "Aries" },
+  { sign: "Scorpio", major: "Death", element: "Water", modality: "Fixed", ruler: "Mars", sister: "Taurus" },
+  { sign: "Sagittarius", major: "Temperance", element: "Fire", modality: "Mutable", ruler: "Jupiter", sister: "Gemini" },
+  { sign: "Capricorn", major: "The Devil", element: "Earth", modality: "Cardinal", ruler: "Saturn", sister: "Cancer" },
+  { sign: "Aquarius", major: "The Star", element: "Air", modality: "Fixed", ruler: "Saturn", sister: "Leo" },
+  { sign: "Pisces", major: "The Moon", element: "Water", modality: "Mutable", ruler: "Jupiter", sister: "Virgo" },
 ] as const;
 
-const planetCards = [
-  ["Sun", "The Sun"], ["Venus", "The Empress"], ["Mercury", "The Magician"],
-  ["Moon", "The High Priestess"], ["Saturn", "The World"], ["Jupiter", "Wheel of Fortune"],
-  ["Mars", "The Tower"],
+const royalBySign: Record<string, string> = {
+  Aries: "King of Wands", Taurus: "Queen of Pentacles", Gemini: "Knight of Swords",
+  Cancer: "King of Cups", Leo: "Queen of Wands", Virgo: "Knight of Pentacles",
+  Libra: "King of Swords", Scorpio: "Queen of Cups", Sagittarius: "Knight of Wands",
+  Capricorn: "King of Pentacles", Aquarius: "Queen of Swords", Pisces: "Knight of Cups",
+};
+
+const suitData = [
+  { suit: "Wands", element: "Fire", signs: ["Aries", "Leo", "Sagittarius"], decans: ["Mars", "Sun", "Venus", "Saturn", "Jupiter", "Mars", "Mercury", "Moon", "Saturn"] },
+  { suit: "Swords", element: "Air", signs: ["Libra", "Aquarius", "Gemini"], decans: ["Moon", "Saturn", "Jupiter", "Venus", "Mercury", "Moon", "Jupiter", "Mars", "Sun"] },
+  { suit: "Cups", element: "Water", signs: ["Cancer", "Scorpio", "Pisces"], decans: ["Venus", "Mercury", "Moon", "Mars", "Sun", "Venus", "Saturn", "Jupiter", "Mars"] },
+  { suit: "Pentacles", element: "Earth", signs: ["Capricorn", "Taurus", "Virgo"], decans: ["Jupiter", "Mars", "Sun", "Mercury", "Moon", "Saturn", "Sun", "Venus", "Mercury"] },
 ] as const;
 
-const planetaryConnections = [
-  { planet: "SUN", major: "The Sun", cards: ["Strength", "5 of Wands", "6 of Wands", "7 of Wands", "4 of Pentacles", "6 of Cups", "8 of Pentacles", "10 of Swords", "3 of Wands"] },
-  { planet: "VENUS", major: "The Empress", cards: ["Justice", "2 of Swords", "3 of Swords", "4 of Swords", "The Hierophant", "5 of Pentacles", "6 of Pentacles", "7 of Pentacles", "7 of Cups", "9 of Pentacles", "2 of Cups", "4 of Wands", "5 of Swords"] },
-  { planet: "MERCURY", major: "The Magician", cards: ["The Hermit", "8 of Pentacles", "9 of Pentacles", "10 of Pentacles", "The Lovers", "8 of Swords", "9 of Swords", "10 of Swords", "8 of Wands", "3 of Cups", "5 of Pentacles", "6 of Swords"] },
-  { planet: "MOON", major: "The High Priestess", cards: ["The Chariot", "2 of Cups", "3 of Cups", "4 of Cups", "9 of Wands", "2 of Swords", "6 of Pentacles", "7 of Swords"] },
-  { planet: "SATURN", major: "The World", cards: ["The Devil", "2 of Pentacles", "3 of Pentacles", "4 of Pentacles", "The Star", "5 of Swords", "6 of Swords", "7 of Swords", "10 of Wands", "3 of Swords", "5 of Wands", "7 of Pentacles", "8 of Cups"] },
-  { planet: "JUPITER", major: "Wheel of Fortune", cards: ["Temperance", "8 of Wands", "9 of Wands", "10 of Wands", "The Moon", "8 of Cups", "9 of Cups", "10 of Cups", "2 of Pentacles", "4 of Swords", "6 of Wands", "8 of Swords"] },
-  { planet: "MARS", major: "The Tower", cards: ["The Emperor", "2 of Wands", "3 of Wands", "4 of Wands", "Death", "5 of Cups", "6 of Cups", "7 of Cups", "3 of Pentacles", "7 of Wands", "9 of Swords", "10 of Cups"] },
+const planetSections = [
+  { planet: "THE SUN", major: "The Sun", cards: ["Strength", "Queen of Wands", "V of Wands", "VI of Wands", "VII of Wands", "IV of Pentacles", "VI of Cups", "VIII of Pentacles", "X of Swords", "III of Wands"] },
+  { planet: "VENUS", major: "The Empress", cards: ["Justice", "King of Swords", "II of Swords", "III of Swords", "IV of Swords", "The Hierophant", "Queen of Pentacles", "V of Pentacles", "VI of Pentacles", "VII of Pentacles", "VII of Cups", "IX of Pentacles", "II of Cups", "IV of Wands", "V of Swords"] },
+  { planet: "MERCURY", major: "The Magician", cards: ["The Hermit", "Knight of Pentacles", "VIII of Pentacles", "IX of Pentacles", "X of Pentacles", "The Lovers", "Knight of Swords", "VIII of Swords", "IX of Swords", "X of Swords", "VIII of Wands", "III of Cups", "V of Pentacles", "VI of Swords"] },
+  { planet: "THE MOON", major: "The High Priestess", cards: ["The Chariot", "King of Cups", "II of Cups", "III of Cups", "IV of Cups", "IX of Wands", "II of Swords", "VI of Pentacles", "VII of Swords"] },
+  { planet: "SATURN", major: "The World", cards: ["The Devil", "King of Pentacles", "II of Pentacles", "III of Pentacles", "IV of Pentacles", "The Star", "Queen of Swords", "V of Swords", "VI of Swords", "VII of Swords", "X of Wands", "III of Swords", "V of Wands", "VII of Pentacles", "VIII of Cups"] },
+  { planet: "JUPITER", major: "Wheel of Fortune", cards: ["Temperance", "Knight of Wands", "VIII of Wands", "IX of Wands", "X of Wands", "The Moon", "Knight of Cups", "VIII of Cups", "IX of Cups", "X of Cups", "II of Pentacles", "IV of Swords", "VI of Wands", "VIII of Swords"] },
+  { planet: "MARS", major: "The Tower", cards: ["The Emperor", "King of Wands", "II of Wands", "III of Wands", "IV of Wands", "Death", "Queen of Cups", "V of Cups", "VI of Cups", "VII of Cups", "III of Pentacles", "VII of Wands", "IX of Swords", "X of Cups"] },
 ];
 
-const signSets = [
-  { sign: "CANCER", cards: ["The Chariot", "2 of Cups", "3 of Cups", "4 of Cups"] },
-  { sign: "CAPRICORN", cards: ["The Devil", "2 of Pentacles", "3 of Pentacles", "4 of Pentacles"] },
+const sisterSets = [
+  { sign: "CANCER", cards: ["The Chariot", "King of Cups", "II of Cups", "III of Cups", "IV of Cups"] },
+  { sign: "CAPRICORN", cards: ["The Devil", "King of Pentacles", "II of Pentacles", "III of Pentacles", "IV of Pentacles"] },
+  { sign: "LIBRA", cards: ["Justice", "King of Swords", "II of Swords", "III of Swords", "IV of Swords"] },
+  { sign: "ARIES", cards: ["The Emperor", "King of Wands", "II of Wands", "III of Wands", "IV of Wands"] },
+  { sign: "SCORPIO", cards: ["Death", "Queen of Cups", "V of Cups", "VI of Cups", "VII of Cups"] },
+  { sign: "TAURUS", cards: ["The Hierophant", "Queen of Pentacles", "V of Pentacles", "VI of Pentacles", "VII of Pentacles"] },
+  { sign: "AQUARIUS", cards: ["The Star", "Queen of Swords", "V of Swords", "VI of Swords", "VII of Swords"] },
+  { sign: "LEO", cards: ["Strength", "Queen of Wands", "V of Wands", "VI of Wands", "VII of Wands"] },
+  { sign: "PISCES", cards: ["The Moon", "Knight of Cups", "VIII of Cups", "IX of Cups", "X of Cups"] },
+  { sign: "VIRGO", cards: ["The Hermit", "Knight of Pentacles", "VIII of Pentacles", "IX of Pentacles", "X of Pentacles"] },
+  { sign: "GEMINI", cards: ["The Lovers", "Knight of Swords", "VIII of Swords", "IX of Swords", "X of Swords"] },
+  { sign: "SAGITTARIUS", cards: ["Temperance", "Knight of Wands", "VIII of Wands", "IX of Wands", "X of Wands"] },
+];
+
+const signGlowPairs = [["Aries", "Libra"], ["Taurus", "Scorpio"], ["Gemini", "Sagittarius"], ["Cancer", "Capricorn"], ["Leo", "Aquarius"], ["Virgo", "Pisces"]];
+
+const decanCardGroups = [
+  { title: "EXAMPLE · SATURN", description: "Libra, Leo, Taurus and Sagittarius all have decans in Saturn, so all of these cards will connect with Saturn.", cards: ["The World", "III of Swords", "V of Wands", "VII of Pentacles", "X of Wands"] },
+  { title: "EXAMPLE · THE EMPEROR", description: "If a decan shares the same element, has a harmonized element, or is directly to the left or right of a sign AND shares the planet of a Major Arcana sign card, then that decan can connect. For example, Fire and Air signs Leo and Gemini have decans in Mars which is the ruling planet of The Emperor (Aries), so these cards can connect. Pisces also has a Mars decan and is directly beside Aries in the Zodiac, so this card will also connect.", cards: ["The Emperor", "VII of Wands", "IX of Swords", "X of Cups"], excluded: "Scorpio and Capricorn have decans in Mars, but do not have the correct element nor are they directly beside Aries, so these cards cannot connect.", excludedCards: ["The Emperor", "V of Cups", "III of Pentacles"] },
 ];
 
 function cardImageUrl(name: string) {
-  const words: Record<string, string> = { "2": "Two", "3": "Three", "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Nine", "10": "Ten" };
-  const artworkName = name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => words[rank] + " of ");
-  const commonsName = name === "Ace of Pentacles" ? "One of Pentacles" : name === "Ace of Swords" ? "One of Swords" : artworkName;
+  const words: Record<string, string> = { II: "Two", III: "Three", IV: "Four", V: "Five", VI: "Six", VII: "Seven", VIII: "Eight", IX: "Nine", X: "Ten" };
+  const artworkName = name.replace(/^(II|III|IV|V|VI|VII|VIII|IX|X) of /, (_, rank: string) => words[rank] + " of ");
+  const commonsName = artworkName === "Ace of Pentacles" ? "One of Pentacles" : artworkName === "Ace of Swords" ? "One of Swords" : artworkName;
   return "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(commonsName + " (Rider-Waite Smith tarot deck).png") + "?width=500";
 }
 
-function CardImage({ name, size = "medium" }: { name: string; size?: "medium" | "small" }) {
-  return (
-    <figure className={"connection-card " + (size === "small" ? "connection-card-small" : "")}>
-      <img src={cardImageUrl(name)} alt={name} loading="lazy" />
-      <figcaption>{name.toUpperCase()}</figcaption>
-    </figure>
-  );
+function displayCardName(name: string) {
+  return name.replace(/^(II|III|IV|V|VI|VII|VIII|IX|X) of /, "$1 OF ").toUpperCase();
+}
+
+function CardImage({ name, size = "medium", glowing = false, large = false }: { name: string; size?: "medium" | "small"; glowing?: boolean; large?: boolean }) {
+  return <figure className={"connection-card" + (size === "small" ? " connection-card-small" : "") + (large ? " connection-card-large" : "") + (glowing ? " connection-card-glowing" : "")}>
+    <img src={cardImageUrl(name)} alt={name} loading="lazy" />
+    <figcaption>{displayCardName(name)}</figcaption>
+  </figure>;
 }
 
 function CardRow({ cards, size = "medium" }: { cards: string[]; size?: "medium" | "small" }) {
   return <div className="connection-card-row">{cards.map((name, index) => <CardImage key={name + "-" + index} name={name} size={size} />)}</div>;
 }
 
+function PlanetCardRow({ major, cards }: { major: string; cards: string[] }) {
+  return <div className="major-plus-row"><CardImage name={major} large /><span className="plus-symbol">+</span><CardRow cards={cards} /></div>;
+}
+
+function getMajorConnections(sign: string) {
+  const major = signData.find((item) => item.sign === sign)!;
+  const excluded: Record<string, string[]> = {
+    Aries: ["Virgo", "Scorpio"], Taurus: ["Libra", "Sagittarius"], Gemini: ["Scorpio", "Capricorn"],
+    Cancer: ["Sagittarius", "Aquarius"], Leo: ["Capricorn", "Pisces"], Virgo: ["Aries", "Aquarius"],
+    Libra: ["Pisces", "Taurus"], Scorpio: ["Aries", "Gemini"], Sagittarius: ["Taurus", "Cancer"],
+    Capricorn: ["Gemini", "Leo"], Aquarius: ["Cancer", "Virgo"], Pisces: ["Libra", "Leo"],
+  };
+  const connected: string[] = [];
+  const otherSignAllowed = (other: typeof major) => {
+    if (other.sign === sign || other.sign === major.sister) return true;
+    if (excluded[sign]?.includes(other.sign)) return false;
+    if (major.modality === other.modality && major.element !== other.element) return false;
+    return other.ruler === major.ruler;
+  };
+  signData.filter((other) => other.sign !== sign && otherSignAllowed(other)).forEach((other) => connected.push(other.major));
+  signData.filter((other) => other.sign === sign || other.sign === major.sister || other.ruler === major.ruler).forEach((other) => connected.push(royalBySign[other.sign]));
+  suitData.forEach((suit) => {
+    for (let index = 0; index < 9; index++) {
+      const cardSign = suit.signs[Math.floor(index / 3)];
+      const cardPlanet = suit.decans[index];
+      const isSameOrSister = cardSign === sign || cardSign === major.sister;
+      const disallowed = excluded[sign]?.includes(cardSign) || (major.modality === signData.find((s) => s.sign === cardSign)?.modality && major.element !== suit.element);
+      if (isSameOrSister || (!disallowed && cardPlanet === major.ruler)) connected.push(["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][index] + " of " + suit.suit);
+    }
+  });
+  return [...new Set(connected)];
+}
+
 export default function TarocchiWheelPage() {
   const [activeImage, setActiveImage] = useState(0);
+  const [activeGlowPair, setActiveGlowPair] = useState(0);
 
   useEffect(() => {
-    wheelImages.slice(1).forEach(({ src }) => {
-      const image = new Image();
-      image.src = src;
-    });
+    wheelImages.slice(1).forEach(({ src }) => { const image = new Image(); image.src = src; });
     let cycleTimer: number | undefined;
     const firstCycleTimer = window.setTimeout(() => {
       setActiveImage(1);
-      cycleTimer = window.setInterval(() => {
-        setActiveImage((current) => current === wheelImages.length - 1 ? 1 : current + 1);
-      }, 3000);
+      cycleTimer = window.setInterval(() => setActiveImage((current) => current === wheelImages.length - 1 ? 1 : current + 1), 3000);
     }, 7000);
-    return () => {
-      window.clearTimeout(firstCycleTimer);
-      if (cycleTimer !== undefined) window.clearInterval(cycleTimer);
-    };
+    return () => { window.clearTimeout(firstCycleTimer); if (cycleTimer !== undefined) window.clearInterval(cycleTimer); };
   }, []);
 
-  return (
-    <main className="tarocchi-wheel-page">
-      <header className="tarocchi-wheel-topbar">
-        <a className="tarocchi-wheel-back" href="/tarot-game" aria-label="Back to Tarocchi game">←</a>
-        <span className="tarocchi-wheel-brand">TAROCCHI</span>
-      </header>
+  useEffect(() => {
+    const timer = window.setInterval(() => setActiveGlowPair((current) => (current + 1) % signGlowPairs.length), 4000);
+    return () => window.clearInterval(timer);
+  }, []);
 
-      <article className="card-connections-document">
-        <p className="connections-eyebrow">THE TAROCCHI SYSTEM</p>
-        <h1>CARD CONNECTIONS</h1>
-        <p className="connections-intro">The cards connect through the elements, modalities, zodiac signs, and planetary rulers. Use the relationships below to understand how the Tarot forms a connected astrological system.</p>
+  return <main className="tarocchi-wheel-page">
+    <header className="tarocchi-wheel-topbar">
+      <a className="tarocchi-wheel-back" href="/tarot-game">← <span>BACK TO TAROCCHI</span></a>
+    </header>
 
-        <section className="connection-section">
-          <h2>THE FOUR ELEMENTS</h2>
-          <p>All Aces and Pages represent the four elements, and can connect with any card that matches their suit.</p>
-          <div className="element-pair">
-            <div className="element-copy"><span>FIRE <i>🜂</i> + AIR <i>🜁</i></span><p>Wands represent Fire and connect with Swords, which represent Air.</p></div>
-            <CardRow cards={["Ace of Wands", "Page of Wands", "Ace of Swords", "Page of Swords"]} />
-          </div>
-          <div className="element-pair">
-            <div className="element-copy"><span>EARTH <i>🜃</i> + WATER <i>🜄</i></span><p>Pentacles represent Earth and connect with Cups, which represent Water.</p></div>
-            <CardRow cards={["Ace of Pentacles", "Page of Pentacles", "Ace of Cups", "Page of Cups"]} />
-          </div>
-        </section>
+    <article className="card-connections-document">
+      <p className="connections-eyebrow">TAROCCHI GAME</p>
+      <h1>HOW TO CONNECT CARDS</h1>
+      <p className="connections-intro">The cards connect through the elements, modalities, zodiac signs, and planetary rulers. Use the relationships below to understand how the Tarot forms a connected astrological system.</p>
 
-        <section className="connection-section">
-          <h2>THE THREE MODALITIES</h2>
-          <p>Numerical cards connect through their elemental pairings: Swords with Wands, and Pentacles with Cups. Their numbers are grouped into three sets representing the zodiac's modalities.</p>
-          <div className="modality-grid">
-            <div><span>CARDINAL</span><strong>II · III · IV</strong><small>Initiation and beginnings</small></div>
-            <div><span>FIXED</span><strong>V · VI · VII</strong><small>Stability and persistence</small></div>
-            <div><span>MUTABLE</span><strong>VIII · IX · X</strong><small>Adaptation and transition</small></div>
-          </div>
-        </section>
+      <section className="connection-section">
+        <h2>ACES AND PAGES</h2>
+        <p>All Aces and Pages represent the four elements, and can connect with any card that matches their suit.</p>
+        <div className="element-pair"><div className="element-copy"><span>FIRE 🜂 + AIR 🜁</span><p>Wands represent Fire and connect with Swords, which represent Air.</p></div><CardRow cards={["Ace of Wands", "Page of Wands", "Ace of Swords", "Page of Swords"]} size="small" /></div>
+        <div className="element-pair"><div className="element-copy"><span>EARTH 🜃 + WATER 🜄</span><p>Pentacles represent Earth and connect with Cups, which represent Water.</p></div><CardRow cards={["Ace of Pentacles", "Page of Pentacles", "Ace of Cups", "Page of Cups"]} size="small" /></div>
+      </section>
 
-        <section className="connection-section">
-          <h2>THE TWELVE SIGNS</h2>
-          <p>The card connections are divided by the twelve zodiac signs and their sister signs. Each sign has a set containing one Major Arcana card and three numerical cards corresponding to its element and modality.</p>
-          <div className="zodiac-card-grid">
-            {zodiacCards.map(([sign, card]) => <div className="zodiac-card-item" key={sign}><CardImage name={card} size="small" /><span>{sign}</span></div>)}
-          </div>
-          <p className="connection-note">Opposite signs are sister signs. Each pair connects with the other: Cancer with Capricorn, Sagittarius with Gemini, Scorpio with Taurus, Aries with Libra, Pisces with Virgo, and Leo with Aquarius.</p>
-          <h3>EXAMPLE: SISTER-SIGN CARD SETS</h3>
-          <p>Cancer and Capricorn each have their own sets of cards, and the two sets connect with one another.</p>
-          <div className="sign-set-grid">
-            {signSets.map(({ sign, cards }) => <div className="sign-set" key={sign}><h4>{sign}</h4><CardRow cards={cards} size="small" /></div>)}
-          </div>
-        </section>
+      <section className="connection-section">
+        <h2>THE THREE MODALITIES</h2>
+        <p>Numerical cards can be connected simply by remembering that Swords connect with Wands (Fire 🜂 connects with Air 🜁) and Pentacles connect with Cups (Earth 🜃 connects with Water 🜄) and that the numbers of three numerical groups connect: 2-4, 5-7, and 8-10. These numerical groups represent the sign’s modalities.</p>
+        <div className="modality-grid"><div><span>CARDINAL</span><strong>II · III · IV</strong><small>KINGS</small></div><div><span>FIXED</span><strong>V · VI · VII</strong><small>QUEENS</small></div><div><span>MUTABLE</span><strong>VIII · IX · X</strong><small>KNIGHTS</small></div></div>
+        <h3>EXAMPLE · FIXED FIRE</h3>
+        <p>Any card with a fire or air sign that has one of the three Fixed numbers can connect.</p>
+        <div className="example-visual"><CardRow cards={["V of Wands", "VII of Wands"]} /><span>OR</span><CardRow cards={["VI of Wands", "VI of Swords"]} /></div>
+      </section>
 
-        <section className="connection-section">
-          <h2>THE SEVEN PLANETS</h2>
-          <p>The cards are also divided by the seven planets. Each Planet Card connects with the cards associated with that planet.</p>
-          <div className="planet-card-grid">
-            {planetCards.map(([planet, card]) => <div className="planet-card-item" key={planet}><CardImage name={card} size="small" /><span>{planet.toUpperCase()}</span></div>)}
-          </div>
-          <div className="planet-example">
-            <div><span>EXAMPLE · THE SUN</span><p>The Sun is ruled by Leo, so all of Leo's cards connect with the Sun.</p></div>
-            <CardRow cards={["Strength", "5 of Wands", "6 of Wands", "7 of Wands"]} size="small" />
-          </div>
-        </section>
+      <section className="connection-section">
+        <h2>THE TWELVE SIGNS</h2>
+        <p>The card connections are divided by the 12 signs and their sister signs.</p>
+        <div className="zodiac-card-grid">{signData.map(({ sign, major }) => {
+          const pairIndex = signGlowPairs.findIndex((pair) => pair.includes(sign));
+          return <div className="zodiac-card-item" key={sign}><CardImage name={major} glowing={pairIndex === activeGlowPair} /><span>{sign.toUpperCase()}</span></div>;
+        })}</div>
+        <p className="connection-note">Each sign has a set containing 1 Major Arcana card, 1 Royal and 3 numerical cards corresponding to its element and modality. Sister signs share the same modality, so they will have the same Royal and numerical cards.</p>
+        <h3>SISTER-SIGN CARD SETS</h3>
+        <p>The Water sign Cancer and the Earth sign Capricorn each have their own sets of cards, and the two sets connect with one another. Both have the same modality so will have the same numbers (II, III, and IV) while having harmonized elements (Cups and Pentacles.)</p>
+        <div className="sign-set-grid">{sisterSets.map(({ sign, cards }) => <div className="sign-set" key={sign}><h4>{sign}</h4><CardRow cards={cards} /></div>)}</div>
+      </section>
 
-        <section className="connection-section">
-          <h2>ASTROLOGICAL DECANS</h2>
-          <p>The Zodiac is divided into twelve sections of 30°, representing the twelve signs. Each sign is further divided into three 10° subsections called decans. Every Tarot decan card represents one sign and one planet.</p>
-          <div className="tarocchi-wheel-animation">
-            <div className="tarocchi-wheel-image-stack">
-              <img className="tarocchi-wheel-image tarocchi-wheel-base" src={wheelImages[0].src} alt={wheelImages[0].alt} draggable={false} fetchPriority="high" />
-              {wheelImages.slice(1).map((image, index) => <img key={image.src} className={"tarocchi-wheel-image tarocchi-wheel-highlight" + (activeImage === index + 1 ? " is-active" : "")} src={image.src} alt={image.alt} draggable={false} />)}
-            </div>
-            <span>THE TWELVE SIGNS AND THEIR SISTER-SIGN AXES</span>
-          </div>
-          <p>Astrological decans associated with the Sun, such as the Six of Cups (Scorpio Sun), connect with the Sun cards. Venus cards connect with decans ruled by Venus, and the same principle applies to the other planets.</p>
-        </section>
+      <section className="connection-section">
+        <h2>THE SEVEN PLANETS</h2>
+        <p>Each of a planet’s cards will connect with cards associated with that planet.</p>
+        <div className="planet-card-grid">{[["Sun", "The Sun"], ["Venus", "The Empress"], ["Mercury", "The Magician"], ["Moon", "The High Priestess"], ["Saturn", "The World"], ["Jupiter", "Wheel of Fortune"], ["Mars", "The Tower"]].map(([planet, card]) => <div className="planet-card-item" key={planet}><CardImage name={card} /><span>{planet.toUpperCase()}</span></div>)}</div>
+        <div className="planet-example"><div><span>EXAMPLE · THE SUN</span><p>The Sun is ruled by Leo, so all of Leo’s cards connect with the Sun.</p></div><PlanetCardRow major="The Sun" cards={["Strength", "Queen of Wands", "V of Wands", "VI of Wands", "VII of Wands"]} /></div>
+      </section>
 
-        <section className="connection-section planetary-lists-section">
-          <h2>PLANETARY CARD CONNECTIONS</h2>
-          <p>Each Planet Card connects with its corresponding Major Arcana sign cards and the decan cards ruled by that planet.</p>
-          {planetaryConnections.map(({ planet, major, cards }) => <div className="planetary-list" key={planet}>
-            <div className="planetary-list-heading"><span>{planet} CARDS</span><CardImage name={major} size="small" /></div>
-            <CardRow cards={cards} size="small" />
-          </div>)}
-        </section>
-      </article>
-    </main>
-  );
+      <section className="connection-section decan-section">
+        <h2>ASTROLOGICAL DECANS</h2>
+        <p>The Zodiac is divided into twelve sections of 30°, representing the twelve signs. Each sign is further divided into three 10° subsections called decans. Every Tarot card represents a decan containing 1 sign and 1 planet.</p>
+      </section>
+
+      <div className="tarocchi-wheel-animation"><div className="tarocchi-wheel-image-stack">
+        <img className="tarocchi-wheel-image tarocchi-wheel-base" src={wheelImages[0].src} alt={wheelImages[0].alt} draggable={false} fetchPriority="high" />
+        {wheelImages.slice(1).map((image, index) => <img key={image.src} className={"tarocchi-wheel-image tarocchi-wheel-highlight" + (activeImage === index + 1 ? " is-active" : "")} src={image.src} alt={image.alt} draggable={false} />)}
+      </div></div>
+
+      <section className="connection-section decan-card-sets">
+        <h2>DECAN CARD SETS</h2>
+        <p>Each Major Arcana planet or sign card will connect with decans associated with the ruling planet.</p>
+        {decanCardGroups.map((group) => <div className="decan-example" key={group.title}><h3>{group.title}</h3><p>{group.description}</p><PlanetCardRow major={group.cards[0]} cards={group.cards.slice(1)} />
+          {group.excluded && <><p className="excluded-description">{group.excluded}</p><PlanetCardRow major={group.excludedCards![0]} cards={group.excludedCards!.slice(1)} /></>}
+        </div>)}
+      </section>
+
+      <section className="connection-section planetary-lists-section">
+        <h2>PLANET CARD CONNECTIONS</h2>
+        <p>Each planet’s Major Arcana card with its corresponding sign and decan cards.</p>
+        {planetSections.map(({ planet, major, cards }) => <div className="planetary-list" key={planet}><h3>{planet}</h3><PlanetCardRow major={major} cards={cards} /></div>)}
+      </section>
+
+      <section className="connection-section star-card-connections">
+        <h2>STAR CARD CONNECTIONS</h2>
+        <p>Each sign’s Major Arcana card is shown with the cards that can connect to it under the Tarocchi game rules.</p>
+        {signData.map(({ sign, major }) => <div className="planetary-list" key={sign}><h3>{sign.toUpperCase()}</h3><PlanetCardRow major={major} cards={getMajorConnections(sign)} /></div>)}
+      </section>
+    </article>
+  </main>;
 }
