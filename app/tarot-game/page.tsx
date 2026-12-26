@@ -244,6 +244,9 @@ function formatCardConnections(card: TarotCardData): string[] {
     return result;
   };
   const roman: Record<number, string> = { 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X" };
+  const formatRuns = (runs: number[][]) => runs.map((run) =>
+    run.length > 1 ? roman[run[0]] + "-" + roman[run[run.length - 1]] : roman[run[0]]
+  ).join(", ");
   const rangesBySuit = new Map(suitOrder.map((suit) => [
     suit,
     getRuns(numerals
@@ -251,26 +254,39 @@ function formatCardConnections(card: TarotCardData): string[] {
       .map((candidate) => Number(candidate.name.match(/^(\d+)/)?.[1] ?? 0))
       .filter((value) => value >= 2 && value <= 10)),
   ]));
-  const formatRuns = (runs: number[][]) => runs.map((run) =>
-    run.length > 1 ? roman[run[0]] + "-" + roman[run[run.length - 1]] : roman[run[0]]
-  ).join(", ");
-  const groupedRanges = new Map<string, string[]>();
+  const numericGroups = new Map<string, { suits: string[]; ranges: string }>();
   for (const suit of suitOrder) {
     const runs = rangesBySuit.get(suit) ?? [];
     if (!runs.length) continue;
-    const key = formatRuns(runs);
-    groupedRanges.set(key, [...(groupedRanges.get(key) ?? []), suit]);
+    const ranges = formatRuns(runs);
+    const existing = numericGroups.get(ranges);
+    if (existing) existing.suits.push(suit);
+    else numericGroups.set(ranges, { suits: [suit], ranges });
   }
-  const numericLines = [...groupedRanges.entries()].map(([ranges, matchingSuits]) =>
-    ranges + " of " + matchingSuits.join(" / ")
-  );
-  const royalLines: string[] = [];
+  const royalGroups = new Map<string, { suits: string[]; ranks: string[] }>();
   for (const rank of ["Knight", "Queen", "King"]) {
     const matchingSuits = suitOrder.filter((suit) =>
       connected.some((candidate) => candidate.name === rank + " of " + suit)
     );
-    if (matchingSuits.length) royalLines.push(rank + " of " + matchingSuits.join(" / "));
+    if (!matchingSuits.length) continue;
+    const key = matchingSuits.join("|");
+    const existing = royalGroups.get(key);
+    if (existing) existing.ranks.push(rank);
+    else royalGroups.set(key, { suits: matchingSuits, ranks: [rank] });
   }
+  const usedRoyalGroups = new Set<string>();
+  const numericLines = [...numericGroups.values()].map(({ suits, ranges }) => {
+    const key = suits.join("|");
+    const matchingRoyals = royalGroups.get(key);
+    if (matchingRoyals) {
+      usedRoyalGroups.add(key);
+      return ranges + ", " + matchingRoyals.ranks.join(", ") + " of " + suits.join(" / ");
+    }
+    return ranges + " of " + suits.join(" / ");
+  });
+  const royalLines = [...royalGroups.entries()]
+    .filter(([key]) => !usedRoyalGroups.has(key))
+    .map(([, group]) => group.ranks.join(", ") + " of " + group.suits.join(" / "));
   const majorLines = connected
     .filter((candidate) => candidate.major || candidate.kind === "PC")
     .map((candidate) => candidate.name);
@@ -1153,6 +1169,7 @@ export default function TarotGamePage() {
   const [selectedInfoCard, setSelectedInfoCard] = useState<TarotCardData | null>(null);
   const [cardInfoVisible, setCardInfoVisible] = useState(false);
   const [cardInfoFooterOffset, setCardInfoFooterOffset] = useState(0);
+  const [cardInfoMessageOffset, setCardInfoMessageOffset] = useState(0);
   const cardInfoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [round, setRound] = useState(1);
   const [aiPlayers, setAiPlayers] = useState<AIPlayer[]>([]);
@@ -2813,8 +2830,8 @@ export default function TarotGamePage() {
             </div>
             {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button prize-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(false); setDeckViewerCards(shuffle(deck)); setDeckViewer(true); }} aria-label={"Open deck, " + deck.length + " cards remaining"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{deck.length} cards</small></button><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setDeckViewer(false); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button></div>}
           {phase === "building" && !showAllOpponentBoards && <>
-            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information">{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><strong className="card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong><div className="card-information-overview"><div className="card-info-card-wrap"><CardFace card={selectedInfoCard} small />{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)] && <span className="card-info-symbol" style={{right:-166,bottom:-176,fontSize:13}} aria-hidden="true">{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)]}</span>}</div><p>{riderWaiteDescription(selectedInfoCard)}</p></div>{selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard).map((name) => <li key={name}>{name}</li>)}</ul></>}</div> : null}<div className="card-information-footer-position" style={{transform:`translateY(${cardInfoFooterOffset}px)`}}><div className="card-information-divider" style={{transform:"translateY(25px)"}} /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} style={{transform:"translateY(20px)"}} role="status">{invalidPlacementMessage ?? ""}</p></div></section>
-            <div className="card-info-position-debugger"><label htmlFor="card-info-footer-offset">DIVIDER + MESSAGE POSITION</label><input id="card-info-footer-offset" type="range" min="-80" max="120" step="1" value={cardInfoFooterOffset} onChange={(event) => setCardInfoFooterOffset(Number(event.target.value))} /><output>{cardInfoFooterOffset > 0 ? "+" : ""}{cardInfoFooterOffset}px</output></div>
+            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information">{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><strong className="card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong><div className="card-information-overview"><div className="card-info-card-wrap"><CardFace card={selectedInfoCard} small />{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)] && <span className="card-info-symbol" style={{right:-166,bottom:-176,fontSize:13}} aria-hidden="true">{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)]}</span>}</div><p>{riderWaiteDescription(selectedInfoCard)}</p></div>{selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard).map((name) => <li key={name}>{name}</li>)}</ul></>}</div> : null}<div className="card-information-footer-position"><div className="card-information-divider" style={{transform:`translateY(${25 + cardInfoFooterOffset}px)`}} /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} style={{transform:`translateY(${20 + cardInfoMessageOffset}px)`}} role="status">{invalidPlacementMessage ?? ""}</p></div></section>
+            <div className="card-info-position-debugger"><div className="card-info-debugger-title"><span>POSITION DEBUGGER</span><span className="card-info-debugger-symbol" aria-hidden="true">{selectedInfoCard ? cardInfoSymbols[normalizeCardName(selectedInfoCard.name)] ?? "" : ""}</span></div><label htmlFor="card-info-divider-offset">DIVIDER POSITION</label><div className="card-info-debugger-control"><input id="card-info-divider-offset" type="range" min="-80" max="120" step="1" value={cardInfoFooterOffset} onChange={(event) => setCardInfoFooterOffset(Number(event.target.value))} /><output>{cardInfoFooterOffset > 0 ? "+" : ""}{cardInfoFooterOffset}px</output></div><label htmlFor="card-info-message-offset">INVALID CONNECTION MESSAGE POSITION</label><div className="card-info-debugger-control"><input id="card-info-message-offset" type="range" min="-80" max="120" step="1" value={cardInfoMessageOffset} onChange={(event) => setCardInfoMessageOffset(Number(event.target.value))} /><output>{cardInfoMessageOffset > 0 ? "+" : ""}{cardInfoMessageOffset}px</output></div></div>
             <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>
           </>}
           </section>
