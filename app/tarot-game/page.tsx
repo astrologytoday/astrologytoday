@@ -1169,10 +1169,10 @@ export default function TarotGamePage() {
   const invalidPlacementTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [selectedInfoCard, setSelectedInfoCard] = useState<TarotCardData | null>(null);
   const [cardInfoVisible, setCardInfoVisible] = useState(false);
-  const cardInfoFooterOffset = -18;
-  const cardInfoMessageOffset = -8;
+  const cardInfoFooterOffset = -17;
+  const cardInfoMessageOffset = -9;
   const cardInfoSymbolX = 1;
-  const cardInfoSymbolY = -1;
+  const cardInfoSymbolY = 1;
   const cardInfoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [round, setRound] = useState(1);
   const [aiPlayers, setAiPlayers] = useState<AIPlayer[]>([]);
@@ -2699,10 +2699,17 @@ export default function TarotGamePage() {
     resolvePrize(name, teamNames);
   }
 
+  function showCardInfo(card: TarotCardData) {
+    if (cardInfoTimerRef.current) clearTimeout(cardInfoTimerRef.current);
+    setCardInfoVisible(false);
+    setSelectedInfoCard(card);
+    cardInfoTimerRef.current = setTimeout(() => setCardInfoVisible(true), 20);
+  }
+
   const opponentNames = ["North Star", "Moon Garden", "The Seeker", "Sun Keeper", "Wild Rose", "The Oracle", "Stargazer"];
 
   return (
-    <main className="tarot-game-shell" onClick={(event) => { const target = event.target; if (!(target instanceof HTMLElement)) return; if (target.closest(".card-information-overview")) return; if (target.closest(".tarot-card") && !target.closest(".hand-cards")) playGameSound("card"); else if (target.closest("button") && !target.closest(".tarot-card")) playGameSound(target.closest(".game-modal") ? "click" : "button"); }}>
+    <main className="tarot-game-shell" onClick={(event) => { const target = event.target; if (!(target instanceof HTMLElement)) return; if (target.closest(".card-information-overview")) return; if (target.closest(".prize-pile-gallery")) return; if (target.closest(".tarot-card") && !target.closest(".hand-cards")) playGameSound("card"); else if (target.closest("button") && !target.closest(".tarot-card")) playGameSound(target.closest(".game-modal") ? "click" : "button"); }}>
       {firstAskingNoticeOpen && <div className="game-modal-backdrop first-asking-backdrop">
         <section className="game-modal first-asking-modal" role="dialog" aria-modal="true" aria-labelledby="first-asking-title">
           <p className="panel-kicker">THE FIRST MOVE</p>
@@ -2833,7 +2840,7 @@ export default function TarotGamePage() {
             </div>
             {phase === "building" && !showAllOpponentBoards && <div className="table-decks"><button type="button" className="table-deck-button prize-deck" onClick={() => { setPrizePileViewer(null); setTrashPileViewer(false); setDeckViewerCards(shuffle(deck)); setDeckViewer(true); }} aria-label={"Open deck, " + deck.length + " cards remaining"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{deck.length} cards</small></button><button type="button" className="table-deck-button trash-deck" onClick={() => { setPrizePileViewer(null); setDeckViewer(false); setTrashPileViewer(true); }} aria-label={"Open trash pile, " + trashPile.length + " cards"}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{trashPile.length} cards</small></button></div>}
           {phase === "building" && !showAllOpponentBoards && <>
-            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information">{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><strong className="card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong><div className="card-information-overview"><div className="card-info-card-wrap"><CardFace card={selectedInfoCard} small />{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)] && <span className="card-info-symbol" style={{right:-166,bottom:-176,fontSize:13,transform:`translate(${cardInfoSymbolX}px, ${cardInfoSymbolY}px)`}} aria-hidden="true">{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)]}</span>}</div><p>{riderWaiteDescription(selectedInfoCard)}</p></div>{selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard).map((name) => <li key={name}>{name}</li>)}</ul></>}</div> : null}<div className="card-information-footer-position"><div className="card-information-divider" style={{transform:`translateY(${25 + cardInfoFooterOffset}px)`}} /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} style={{transform:`translateY(${20 + cardInfoMessageOffset}px)`}} role="status">{invalidPlacementMessage ?? ""}</p></div></section>
+            <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none",zIndex:deckViewer || trashPileViewer ? 51 : undefined}} aria-live="polite" aria-label="Card information">{selectedInfoCard ? <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}><strong className="card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong><div className="card-information-overview"><div className="card-info-card-wrap"><CardFace card={selectedInfoCard} small />{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)] && <span className="card-info-symbol" style={{right:-166,bottom:-176,fontSize:13,transform:`translate(${cardInfoSymbolX}px, ${cardInfoSymbolY}px)`}} aria-hidden="true">{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)]}</span>}</div><p>{riderWaiteDescription(selectedInfoCard)}</p></div>{selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard).map((name) => <li key={name}>{name}</li>)}</ul></>}</div> : null}<div className="card-information-footer-position"><div className="card-information-divider" style={{transform:`translateY(${25 + cardInfoFooterOffset}px)`}} /><p className={"card-placement-error" + (invalidPlacementMessage ? " is-visible" : "")} style={{transform:`translateY(${20 + cardInfoMessageOffset}px)`}} role="status">{invalidPlacementMessage ?? ""}</p></div></section>
             <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.slice(0,4).map((id) => id === "You" ? ({ id: "You", name: "You", field: placed }) : (() => { const player = aiPlayers.find((item) => item.id === id)!; return { id: player.id, name: player.name, field: visibleAIField(player) }; })()).map(({ id, name, field }) => <span className="preview-mini-board" key={id}><b>{name}</b><i>{Array.from({ length: 12 }, (_, cell) => <em key={cell}>{field.some((item) => item.cell === cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>
           </>}
           </section>
@@ -2915,13 +2922,13 @@ export default function TarotGamePage() {
           {deckViewer && <>
             <p className="panel-kicker">DECK</p><h2>Cards remaining</h2>
             <p>{deck.length} cards remaining in the deck</p>
-            <div className="prize-pile-gallery">{deckViewerCards.map((card, index) => <div key={card.id + "-deck-" + index}><CardFace card={card} /><small>{card.name} · {card.points} pts</small></div>)}</div>
+            <div className="prize-pile-gallery">{deckViewerCards.map((card, index) => <div key={card.id + "-deck-" + index}><CardFace card={card} onClick={() => showCardInfo(card)} /><small>{card.name} · {card.points} pts</small></div>)}</div>
             <button className="quiet-button" onClick={() => { setDeckViewer(false); setDeckViewerCards([]); }}>Close deck</button>
           </>}
           {trashPileViewer && <>
             <p className="panel-kicker">TRASH PILE</p><h2>Discarded cards</h2>
             <p>{trashPile.length} cards · {trashPile.reduce((sum, card) => sum + card.points, 0)} points</p>
-            <div className="prize-pile-gallery">{trashPile.map((card, index) => <div key={card.id + "-trash-" + index}><CardFace card={card} /><small>{card.name} · {card.points} pts</small></div>)}</div>
+            <div className="prize-pile-gallery">{trashPile.map((card, index) => <div key={card.id + "-trash-" + index}><CardFace card={card} onClick={() => showCardInfo(card)} /><small>{card.name} · {card.points} pts</small></div>)}</div>
             <button className="quiet-button" onClick={() => setTrashPileViewer(false)}>Close trash pile</button>
           </>}
           {prizePileViewer && <>
