@@ -95,7 +95,7 @@ export async function getTarotOnlineUser() {
 export function normalizeTarotUsername(input: string) {
   const words = input
     .trim()
-    .replace(/\\s+/g, " ")
+    .replace(/\s+/g, " ")
     .slice(0, 12)
     .toLocaleLowerCase()
     .split(" ")
