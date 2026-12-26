@@ -2197,7 +2197,8 @@
   color:#ffe8ae;
   filter:drop-shadow(0 0 8px rgba(255,211,119,.9));
   box-shadow:0 0 10px rgba(255,211,119,.45),inset 0 0 12px rgba(255,211,119,.16);
-  transform:translate(var(--moon-hover-x,0),var(--moon-hover-y,0)) translateY(-4px) scale(1.08)!important;
+  translate:0 -4px;
+  scale:1.08;
   outline:none;
 }
 .tarot-topbar .tarot-moon-logo.tarot-dharma-link:active {
