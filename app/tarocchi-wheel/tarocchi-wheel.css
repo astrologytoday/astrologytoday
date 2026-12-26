@@ -1,0 +1,82 @@
+.tarocchi-wheel-page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 0 34px 36px;
+  color: #f0dfbd;
+  background: radial-gradient(ellipse at 50% 38%, rgba(231,207,157,.16), transparent 48%), linear-gradient(180deg,#211b17 0,#33261e 52%,#211b17 100%);
+}
+.tarocchi-wheel-topbar {
+  width: min(100%, 1600px);
+  height: 78px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid rgba(226,195,137,.2);
+}
+.tarocchi-wheel-back {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  color: #f0dfbd;
+  text-decoration: none;
+  font-family: Arial, sans-serif;
+  font-size: 34px;
+  line-height: 1;
+  transition: color .2s ease, transform .2s ease;
+}
+.tarocchi-wheel-back:hover {
+  color: #d9b36c;
+  transform: translateX(-3px);
+}
+.tarocchi-wheel-stage {
+  width: 100%;
+  min-height: calc(100vh - 115px);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.tarocchi-wheel-image-stack {
+  position: relative;
+  width: min( min(78vw, 820px), calc(100vh - 145px) );
+  aspect-ratio: 1;
+  flex: none;
+}
+.tarocchi-wheel-image {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 1s ease-in-out;
+  user-select: none;
+  pointer-events: none;
+}
+.tarocchi-wheel-image.is-active {
+  opacity: 1;
+}
+.tarot-dharma-link {
+  display: grid;
+  place-items: center;
+  color: #f0dfbd;
+  text-decoration: none;
+  font-family: "Apple Symbols", "Noto Sans Symbols 2", serif;
+  font-size: 34px;
+  line-height: 1;
+  transition: color .2s ease, transform .2s ease;
+}
+.tarot-dharma-link:hover {
+  color: #d9b36c;
+  transform: translateY(9px) scale(1.06);
+}
+@media (max-width: 760px) {
+  .tarocchi-wheel-page { padding: 0 13px 22px; }
+  .tarocchi-wheel-topbar { height: 60px; }
+  .tarocchi-wheel-image-stack { width: min(90vw, calc(100vh - 110px)); }
+  .tarocchi-wheel-back { width: 40px; height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tarocchi-wheel-image { transition-duration: .01ms; }
+}
