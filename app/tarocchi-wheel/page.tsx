@@ -167,44 +167,43 @@ export default function TarocchiWheelPage() {
         <div className="modality-grid"><div><span>CARDINAL</span><strong>II · III · IV</strong><small>KINGS</small></div><div><span>FIXED</span><strong>V · VI · VII</strong><small>QUEENS</small></div><div><span>MUTABLE</span><strong>VIII · IX · X</strong><small>KNIGHTS</small></div></div>
         <h3>FIXED SET</h3>
         <p>Any card with a Wands or Swords suit that has one of the three Fixed numbers (5-7) can connect.</p>
-        <div className="example-visual"><CardRow cards={["V of Wands", "VII of Wands"]} /><span>OR</span><CardRow cards={["VI of Wands", "VI of Swords"]} /></div>
+        <div className="planet-example fixed-example">
+          <div><span>FIXED SET · WANDS + SWORDS</span><p>Cards in the Fixed numerical group connect across Wands and Swords.</p></div>
+          <div className="fixed-example-options">
+            <div><CardImage name="V of Wands" size="small" /><span className="plus-symbol">+</span><CardImage name="VII of Wands" size="small" /></div>
+            <span className="fixed-or">OR</span>
+            <div><CardImage name="VI of Wands" size="small" /><span className="plus-symbol">+</span><CardImage name="VI of Swords" size="small" /></div>
+          </div>
+        </div>
       </section>
 
       <section className="connection-section">
         <h2>SIGN CARDS</h2>
         <p>The card connections are divided by the 12 signs and their sister signs.</p>
-        <div className="zodiac-card-grid">{signData.map(({ sign, major }) => {
-          const pairIndex = signGlowPairs.findIndex((pair) => pair.includes(sign));
-          return <div className="zodiac-card-item" key={sign}><CardImage name={major} glowing={pairIndex === activeGlowPair} /><span>{sign.toUpperCase()}</span></div>;
-        })}</div>
-        <p className="connection-note">Each sign has a set containing 1 Major Arcana card, 1 Royal and 3 numerical cards corresponding to its element and modality. Sister signs share the same modality, so they will have the same Royal and numerical cards.</p>
+        <div className="zodiac-card-grid">{signData.map(({ sign, major }) => <div className="zodiac-card-item" key={sign}><CardImage name={major} /><span>{sign.toUpperCase()}</span></div>)}</div>
         <h3>SISTER-SIGN CARD SETS</h3>
-        <p>The Water sign Cancer and the Earth sign Capricorn each have their own sets of cards, and the two sets connect with one another. Both have the same modality so will have the same numbers (II, III, and IV) while having harmonized elements (Cups and Pentacles.)</p>
+        <p>Each sign has a set containing 1 Major Arcana card, 1 Royal and 3 numerical cards corresponding to its element and modality. These sets connect with their sister sign’s sets which share the same Royal and numerical cards with a complementary suit.</p>
         <div className="sign-set-grid">{sisterSets.map(({ sign, cards }) => <div className="sign-set" key={sign}><h4>{sign}</h4><CardRow cards={cards} /></div>)}</div>
       </section>
 
       <section className="connection-section">
         <h2>PLANETARY CARDS</h2>
-        <p>Each of a planet’s cards will connect with cards associated with that planet.</p>
         <div className="planet-card-grid">{[["Sun", "The Sun"], ["Venus", "The Empress"], ["Mercury", "The Magician"], ["Moon", "The High Priestess"], ["Saturn", "The World"], ["Jupiter", "Wheel of Fortune"], ["Mars", "The Tower"]].map(([planet, card]) => <div className="planet-card-item" key={planet}><CardImage name={card} /><span>{planet.toUpperCase()}</span></div>)}</div>
-        <div className="planet-example"><div><span>EXAMPLE · THE SUN</span><p>The Sun is ruled by Leo, so all of Leo’s cards connect with the Sun.</p></div><PlanetCardRow major="The Sun" cards={["Strength", "Queen of Wands", "V of Wands", "VI of Wands", "VII of Wands"]} /></div>
+        <p>Each of a planet’s cards will connect with cards associated with that planet.</p>
       </section>
 
       <section className="connection-section decan-section">
         <h2>ASTROLOGICAL DECANS</h2>
         <p>The Zodiac is divided into twelve sections of 30°, representing the twelve signs. Each sign is further divided into three 10° subsections called decans. Every Tarot card represents a decan containing 1 sign and 1 planet.</p>
-      </section>
-
-      <div className="tarocchi-wheel-animation"><div className="tarocchi-wheel-image-stack">
-        <img className="tarocchi-wheel-image tarocchi-wheel-base" src={wheelImages[0].src} alt={wheelImages[0].alt} draggable={false} fetchPriority="high" />
-        {wheelImages.slice(1).map((image, index) => <img key={image.src} className={"tarocchi-wheel-image tarocchi-wheel-highlight" + (activeImage === index + 1 ? " is-active" : "")} src={image.src} alt={image.alt} draggable={false} />)}
-      </div></div>
-
-      <section className="connection-section decan-card-sets">
-        <h2>DECAN CARD SETS</h2>
+        <div className="tarocchi-wheel-animation"><div className="tarocchi-wheel-image-stack">
+          <img className="tarocchi-wheel-image tarocchi-wheel-base" src={wheelImages[0].src} alt={wheelImages[0].alt} draggable={false} fetchPriority="high" />
+          {wheelImages.slice(1).map((image, index) => <img key={image.src} className={"tarocchi-wheel-image tarocchi-wheel-highlight" + (activeImage === index + 1 ? " is-active" : "")} src={image.src} alt={image.alt} draggable={false} />)}
+        </div></div>
+        <h3 className="section-subheading">DECAN CARD SETS</h3>
         <p>Each Major Arcana planet or sign card will connect with decans associated with the ruling planet.</p>
-        {decanCardGroups.map((group) => <div className="decan-example" key={group.title}><h3>{group.title}</h3><p>{group.description}</p><PlanetCardRow major={group.cards[0]} cards={group.cards.slice(1)} />
-          {group.excluded && <><p className="excluded-description">{group.excluded}</p><PlanetCardRow major={group.excludedCards![0]} cards={group.excludedCards!.slice(1)} /></>}
+        {decanCardGroups.map((group) => <div className="decan-example-card" key={group.title}>
+          <h4>{group.title}</h4><p>{group.description}</p><PlanetCardRow major={group.cards[0]} cards={group.cards.slice(1)} />
+          {group.excluded && <><p className="excluded-description">{group.excluded}</p><PlanetCardRow major={group.excludedCards![0]} cards={group.excludedCards!.slice(1)} symbol="≠" /></>}
         </div>)}
       </section>
 
@@ -212,12 +211,7 @@ export default function TarocchiWheelPage() {
         <h2>MAJOR ARCANA CONNECTIONS</h2>
         <p>Each Major Arcana card with its corresponding card connections.</p>
         {planetSections.map(({ planet, major, cards }) => <div className="planetary-list" key={planet}><h3>{planet}</h3><PlanetCardRow major={major} cards={cards} /></div>)}
-      </section>
-
-      <section className="connection-section star-card-connections">
-        <h2>STAR CARD CONNECTIONS</h2>
-        <p>Each sign’s Major Arcana card is shown with the cards that can connect to it under the Tarocchi game rules.</p>
-        {signData.map(({ sign, major }) => <div className="planetary-list" key={sign}><h3>{sign.toUpperCase()}</h3><PlanetCardRow major={major} cards={getMajorConnections(sign)} /></div>)}
+        {signData.map(({ sign, major }) => <div className="planetary-list" key={sign}><h3>{major.toUpperCase()}</h3><PlanetCardRow major={major} cards={getMajorConnections(sign)} /></div>)}
       </section>
     </article>
   </main>;
