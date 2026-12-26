@@ -770,6 +770,10 @@
 
 
 /* Current requested Card Connections refinements. */
+.decan-section .tarocchi-wheel-animation {
+  max-width:1100px;
+}
+
 .fixed-example-options .connection-card {
   width:94px;
   flex:0 0 94px;
