@@ -2,6 +2,7 @@
 
 import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import "./tarot-game.css";
+import { createTarotRoom } from "../../../lib/tarot-online/online";
 
 type CardKind = "PC" | "SC" | "EC" | "WC";
 type TarotCardData = {
@@ -1065,6 +1066,38 @@ export default function TarotGamePage() {
   const [showAllOpponentBoards, setShowAllOpponentBoards] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [onlineMode, setOnlineMode] = useState(false);
+  const [onlineEntryOpen, setOnlineEntryOpen] = useState(false);
+  const [onlineCreateOpen, setOnlineCreateOpen] = useState(false);
+  const [onlineUsername, setOnlineUsername] = useState("");
+  const [onlinePlayerCount, setOnlinePlayerCount] = useState(4);
+  const [onlineTimerMinutes, setOnlineTimerMinutes] = useState(3);
+  const [onlineDeckCount, setOnlineDeckCount] = useState(1);
+  const [onlineUsernameError, setOnlineUsernameError] = useState("");
+  const [onlineCreateBusy, setOnlineCreateBusy] = useState(false);
+
+  async function handleCreateOnlineRoom() {
+    if (!onlineUsername.trim()) {
+      setOnlineUsernameError("Please create a username.");
+      return;
+    }
+    setOnlineCreateBusy(true);
+    setOnlineUsernameError("");
+    try {
+      const room = await createTarotRoom({
+        username: onlineUsername,
+        playerCount: onlinePlayerCount,
+        timerMinutes: onlineTimerMinutes,
+        deckCount: onlineDeckCount,
+      });
+      window.sessionStorage.setItem("tarot-online-username-v1", room.username);
+      window.location.assign("/tarot-game/online/room/" + room.roomId);
+    } catch (error) {
+      setOnlineUsernameError(error instanceof Error ? error.message : "Unable to create the room. Please try again.");
+    } finally {
+      setOnlineCreateBusy(false);
+    }
+  }
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
@@ -2746,7 +2779,7 @@ export default function TarotGamePage() {
             <select id="deck-count" value={deckCount} onChange={(event) => setDeckCount(Number(event.target.value))} disabled={started}>
               {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} {count === 1 ? "deck" : "decks"}</option>)}
             </select>
-            <button className="gold-button" onClick={() => startRound(1)} disabled={started}>START</button>
+            <button className="gold-button" onClick={() => onlineMode ? setOnlineEntryOpen(true) : startRound(1)} disabled={started}>START</button>\n            <button type="button" className={"online-mode-toggle" + (onlineMode ? " is-practice" : "")} onClick={() => setOnlineMode((value) => !value)} disabled={started}>{onlineMode ? "PRACTICE" : "PLAY ONLINE"}</button>
           </div>
 
           <div className="tarot-panel tarot-score-panel">
@@ -2871,7 +2904,7 @@ export default function TarotGamePage() {
       </section>
 
       {showRules && <div className="game-modal-backdrop rules-backdrop"><section className="game-modal rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-rules-title"><div className="rules-text"><h2 id="tarot-rules-title">GAMEPLAY</h2><ol><li>Seven cards are dealt to each player at the start of each round, except for the first round when nine cards are dealt.</li><li>Each player places cards on their grid to form connections. Connections are formed either vertically or horizontally.</li><li>Once everyone has placed their desired cards on their grids or the timer runs out, players can now connect their cards with one another to form teams. Players must follow a turn order when asking another player or team to form an alliance. Each player can choose to form a team or remain alone.</li><li>The person or team who has the string of cards with the highest points wins the round.</li><li>Grids are cleared, and all cards from the grids are shuffled and distributed to the winners as prize cards.</li><li>Rounds continue until only one person has cards left in their hand, at which point the game is over.</li><li>At the end of the game, each player counts the number of points in their prize pile. The person with the highest number of points is declared the winner.</li></ol><h2>CARD CONNECTIONS</h2><ol><li>Numerically, cards are grouped by II, III, IV, versus V, VI, VII, versus VIII, IX, X.</li><li>Suits are grouped by Swords &amp; Wands versus Cups &amp; Pentacles, e.g., the Knight of Swords can connect with the Knight of Wands.</li><li>Any card that is a II, III, or IV of Swords or Wands can be matched with any other card that is a II, III, or IV of Swords or Wands.</li><li>The Major Arcana cards are grouped by sign and planet. Any card that represents a planet will connect with a sign that belongs to the same planet and vice versa.</li><li>Any card that represents a sign will connect to a card that represents its own sign or its sister sign, e.g., Libra cards will match with Aries cards.</li></ol><h2>WILD CARDS</h2><ul><li><strong>The Fool:</strong> The Fool cannot connect to more than two cards, but can connect any two cards.</li><li><strong>The Hanged Man:</strong> After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile.</li><li><strong>The Last Judgement:</strong> If rejected from joining an alliance, the holder can enact this card to force the alliance.</li></ul><h2>RULES</h2><ol><li>Aces and Pages can connect to any card of the same suit.</li><li>You cannot put the Hanged Man or The Last Judgement cards on your grid unless they are the only cards in your hand.</li><li>Cards can connect with up to four other cards, one for each side of the card; except for The Fool, which can only connect two cards.</li><li>Aces, Pages, and cards that represent planets cannot connect with themselves.</li><li>Cards can be arranged in any way on a grid, but only the string of cards with the highest points counts towards the player or team’s final score for each round. Unconnected cards and strings with lower points value are not counted towards the player or team’s final score.</li><li>If a player has already formed an alliance by the time their turn comes around, any decision to form further alliances must be approved by a majority vote of the team members.</li><li>If two or more players have the same amount of points at the end of a round, the round ends in a tie and all prize cards go to the trash pile.</li><li>Prize cards are dealt to winners in turn order until they run out.</li></ol><h2>CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div></div><button className="gold-button" onClick={() => setShowRules(false)}>Close</button></section></div>}
-      {showResetConfirm && <div className="game-modal-backdrop reset-confirm-backdrop"><section className="game-modal reset-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="reset-confirm-title"><h2 id="reset-confirm-title">Are you sure you want to reset the game?</h2><div className="reset-confirm-actions"><button className="gold-button" onClick={resetGame}>YES</button><button className="quiet-button" onClick={() => setShowResetConfirm(false)}>NO</button></div></section></div>}
+      {onlineEntryOpen && <div className="game-modal-backdrop online-entry-backdrop"><section className="game-modal online-entry-modal" role="dialog" aria-modal="true" aria-labelledby="online-entry-title"><h2 id="online-entry-title">PLAY ONLINE</h2>{!onlineCreateOpen ? <div className="online-entry-actions"><button className="gold-button" onClick={() => { setOnlineEntryOpen(false); window.location.assign("/tarot-game/online"); }}>JOIN ROOM</button><button className="gold-button" onClick={() => setOnlineCreateOpen(true)}>CREATE ROOM</button></div> : <div className="online-create-form"><label className="setup-label" htmlFor="online-username">Username</label><input id="online-username" maxLength={12} value={onlineUsername} onChange={(event) => { setOnlineUsername(event.target.value); setOnlineUsernameError(""); }} placeholder="Enter your name" autoComplete="nickname" /><label className="setup-label" htmlFor="online-player-count">Number of players</label><select id="online-player-count" value={onlinePlayerCount} onChange={(event) => setOnlinePlayerCount(Number(event.target.value))}>{[3,4,5,6,7,8].map((count) => <option key={count} value={count}>{count} players</option>)}</select><label className="setup-label" htmlFor="online-timer">Timer</label><select id="online-timer" value={onlineTimerMinutes} onChange={(event) => setOnlineTimerMinutes(Number(event.target.value))}>{[1,2,3,4,5].map((minutes) => <option key={minutes} value={minutes}>{minutes} minute{minutes===1?"":"s"}</option>)}</select><label className="setup-label" htmlFor="online-decks">Number of decks</label><select id="online-decks" value={onlineDeckCount} onChange={(event) => setOnlineDeckCount(Number(event.target.value))}>{[1,2,3,4].map((count) => <option key={count} value={count}>{count} {count===1?"deck":"decks"}</option>)}</select>{onlineUsernameError && <p className="online-form-error" role="alert">{onlineUsernameError}</p>}<button className="gold-button" onClick={handleCreateOnlineRoom} disabled={onlineCreateBusy}>{onlineCreateBusy ? "CREATING ROOM…" : "CREATE ROOM"}</button></div>}<button className="quiet-button" onClick={() => { setOnlineEntryOpen(false); setOnlineCreateOpen(false); setOnlineUsernameError(""); }}>Cancel</button></section></div>}{showResetConfirm && <div className="game-modal-backdrop reset-confirm-backdrop"><section className="game-modal reset-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="reset-confirm-title"><h2 id="reset-confirm-title">Are you sure you want to reset the game?</h2><div className="reset-confirm-actions"><button className="gold-button" onClick={resetGame}>YES</button><button className="quiet-button" onClick={() => setShowResetConfirm(false)}>NO</button></div></section></div>}
 
       {(allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer || deckViewer) && <div className="game-modal-backdrop">
         <section className={"game-modal" + (phase === "results" && !prizePileViewer && !trashPileViewer && !deckViewer ? " round-results-dialog" : "")} role="dialog" aria-modal="true">
