@@ -2186,12 +2186,6 @@
   font-weight:700;
   margin-bottom:2px;
 }
-.card-info-debugger-symbol {
-  min-height:14px;
-  font-size:14px;
-  line-height:1;
-  letter-spacing:0;
-}
 .card-info-position-debugger label {
   font-weight:700;
 }
