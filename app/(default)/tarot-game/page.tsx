@@ -1102,6 +1102,15 @@ export default function TarotGamePage() {
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("online") === "create") {
+      setOnlineMode(true);
+      setOnlineEntryOpen(true);
+      setOnlineCreateOpen(true);
+    }
+  }, []);
+
   function getAudioContext() {
     if (typeof window === "undefined") return null;
     if (!audioContextRef.current) {
