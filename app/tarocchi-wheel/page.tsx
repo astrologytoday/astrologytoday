@@ -116,17 +116,17 @@ function getMajorConnections(sign: string) {
     return other.ruler === major.ruler;
   };
   signData.filter((other) => other.sign !== sign && otherSignAllowed(other)).forEach((other) => connected.push(other.major));
-  signData.filter((other) => other.sign === sign || other.sign === major.sister || other.ruler === major.ruler).forEach((other) => connected.push(royalBySign[other.sign]));
+  signData.filter((other) => otherSignAllowed(other)).forEach((other) => connected.push(royalBySign[other.sign]));
   suitData.forEach((suit) => {
     for (let index = 0; index < 9; index++) {
       const cardSign = suit.signs[Math.floor(index / 3)];
       const cardPlanet = suit.decans[index];
       const isSameOrSister = cardSign === sign || cardSign === major.sister;
       const disallowed = excluded[sign]?.includes(cardSign) || (major.modality === signData.find((s) => s.sign === cardSign)?.modality && major.element !== suit.element);
-      if (isSameOrSister || (!disallowed && cardPlanet === major.ruler)) connected.push(["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][index] + " of " + suit.suit);
+      if (isSameOrSister || (!disallowed && (cardPlanet === major.ruler || signData.find((s) => s.sign === cardSign)?.ruler === major.ruler))) connected.push(["II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"][index] + " of " + suit.suit);
     }
   });
-  return [...new Set(connected)];
+  const planetMajor: Record<string, string> = { Mercury: "The Magician", Moon: "The High Priestess", Venus: "The Empress", Jupiter: "Wheel of Fortune", Mars: "The Tower", Sun: "The Sun", Saturn: "The World" };\n  if (planetMajor[major.ruler]) connected.push(planetMajor[major.ruler]);\n  return [...new Set(connected)];
 }
 
 export default function TarocchiWheelPage() {
@@ -160,7 +160,7 @@ export default function TarocchiWheelPage() {
 
       <section className="connection-section">
         <h2>ACES AND PAGES</h2>
-        <p>All Aces and Pages represent the four elements, and can connect with any card that matches their suit.</p>
+        <p>All Aces and Pages represent <span className="glowing-inline-text">the 4 elements</span>, and can connect with any card that matches their suit.</p>
         <div className="element-pair"><div className="element-copy"><span>FIRE 🜂 + AIR 🜁</span><p>Wands represent Fire and connect with Swords, which represent Air.</p></div><CardRow cards={["Ace of Wands", "Page of Wands", "Ace of Swords", "Page of Swords"]} size="small" /></div>
         <div className="element-pair"><div className="element-copy"><span>EARTH 🜃 + WATER 🜄</span><p>Pentacles represent Earth and connect with Cups, which represent Water.</p></div><CardRow cards={["Ace of Pentacles", "Page of Pentacles", "Ace of Cups", "Page of Cups"]} size="small" /></div>
       </section>
@@ -170,7 +170,7 @@ export default function TarocchiWheelPage() {
         <p>Numerical cards can be connected simply by remembering that Swords connect with Wands (Fire 🜂 connects with Air 🜁) and Pentacles connect with Cups (Earth 🜃 connects with Water 🜄) and that the numbers of three numerical groups connect: 2-4, 5-7, and 8-10. These numerical groups represent the sign’s modalities.</p>
         <div className="modality-grid"><div><span>CARDINAL</span><strong>II · III · IV</strong><small>KINGS</small></div><div><span>FIXED</span><strong>V · VI · VII</strong><small>QUEENS</small></div><div><span>MUTABLE</span><strong>VIII · IX · X</strong><small>KNIGHTS</small></div></div>
         <h3>EXAMPLE · FIXED FIRE</h3>
-        <p>Any card with a fire or air sign that has one of the three Fixed numbers can connect.</p>
+        <p>Any card with a fire or air sign that has one of the three Cardinal numbers can connect.</p>
         <div className="example-visual"><CardRow cards={["V of Wands", "VII of Wands"]} /><span>OR</span><CardRow cards={["VI of Wands", "VI of Swords"]} /></div>
       </section>
 
