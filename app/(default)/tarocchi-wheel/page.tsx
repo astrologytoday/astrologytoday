@@ -114,6 +114,18 @@ function getMajorConnections(sign: string) {
     if (major.modality === other.modality && major.element !== other.element) return false;
     return other.ruler === major.ruler;
   };
+  const requestedOrders: Record<string, string[]> = {
+    Taurus: ["The Empress", "Death", "Queen of Wands", "Queen of Swords", "Queen of Cups", "Queen of Pentacles", "V of Pentacles", "V of Cups", "VI of Pentacles", "VI of Cups", "VII of Pentacles", "VII of Cups", "II of Cups", "IV of Wands", "IX of Pentacles"],
+    Gemini: ["The Magician", "Temperance", "Knight of Wands", "Knight of Swords", "Knight of Cups", "Knight of Pentacles", "VIII of Swords", "VIII of Wands", "IX of Swords", "IX of Wands", "X of Swords", "X of Wands", "III of Cups", "V of Pentacles", "VI of Swords"],
+    Leo: ["The Sun", "The Star", "Queen of Wands", "Queen of Swords", "Queen of Cups", "Queen of Pentacles", "V of Wands", "V of Swords", "VI of Wands", "VI of Swords", "VII of Wands", "VII of Swords", "VIII of Pentacles", "X of Swords", "III of Wands"],
+    Virgo: ["The Magician", "The Moon", "Knight of Wands", "Knight of Swords", "Knight of Cups", "Knight of Pentacles", "VIII of Pentacles", "VIII of Cups", "IX of Pentacles", "IX of Cups", "X of Pentacles", "X of Cups", "III of Cups", "V of Pentacles"],
+    Scorpio: ["The Tower", "Queen of Wands", "Queen of Swords", "Queen of Cups", "Queen of Pentacles", "V of Cups", "V of Pentacles", "VI of Cups", "VI of Pentacles", "VII of Cups", "VII of Pentacles", "III of Pentacles", "VI of Cups"],
+    Sagittarius: ["Wheel of Fortune", "The Lovers", "VIII of Wands", "VIII of Swords", "IX of Wands", "IX of Swords", "X of Wands", "X of Swords", "II of Pentacles", "IV of Swords", "VI of Wands"],
+    Capricorn: ["The World", "The Chariot", "King of Wands", "King of Swords", "King of Cups", "King of Pentacles", "II of Pentacles", "II of Cups", "III of Pentacles", "III of Cups", "IV of Pentacles", "IV of Cups", "The Star", "Queen of Swords", "V of Swords", "VI of Swords", "VII of Swords", "VII of Pentacles", "VIII of Cups", "X of Wands"],
+    Aquarius: ["The World", "Strength", "Queen of Wands", "Queen of Swords", "Queen of Cups", "Queen of Pentacles", "V of Swords", "V of Wands", "VI of Swords", "VI of Wands", "VII of Swords", "VII of Wands", "The Devil", "King of Pentacles", "II of Pentacles", "III of Pentacles", "IV of Pentacles", "III of Swords", "VIII of Cups", "X of Wands"],
+    Pisces: ["Wheel of Fortune", "The Hermit", "Knight of Wands", "Knight of Swords", "Knight of Cups", "Knight of Pentacles", "VIII of Cups", "VIII of Pentacles", "IX of Cups", "IX of Pentacles", "X of Cups", "X of Pentacles", "II of Pentacles"],
+  };
+  if (requestedOrders[sign]) return requestedOrders[sign];
   const sisterMajor = signData.find((other) => other.sign === major.sister)?.major;
   const otherMajors = signData
     .filter((other) => other.sign !== sign && other.sign !== major.sister && otherSignAllowed(other))
@@ -217,13 +229,13 @@ export default function TarocchiWheelPage() {
         </div></div>
         <h3 className="section-subheading">DECAN CARD SETS</h3>
         <p>Each Major Arcana planet or sign card will connect with decans associated with the ruling planet.</p>
-        {decanCardGroups.map((group) => <div className="decan-example-card" key={group.title}>
-          <h4>{group.title}</h4>
-          <div className="decan-example-content">
+        {decanCardGroups.map((group) => <div className="planet-example decan-example-card" key={group.title}>
+          <div className="decan-example-copy">
+            <span>{group.title}</span>
             <p>{group.description}</p>
-            <PlanetCardRow major={group.cards[0]} cards={group.cards.slice(1)} size="medium" />
           </div>
-          {group.excluded && <div className="decan-example-content excluded-example-content">
+          <PlanetCardRow major={group.cards[0]} cards={group.cards.slice(1)} size="medium" />
+          {group.excluded && <div className="decan-example-excluded">
             <p>{group.excluded}</p>
             <PlanetCardRow major={group.excludedCards![0]} cards={group.excludedCards!.slice(1)} symbol="≠" size="medium" />
           </div>}
