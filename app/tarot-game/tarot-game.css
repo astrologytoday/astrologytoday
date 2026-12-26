@@ -2143,3 +2143,57 @@
   min-height:52px!important;
   max-height:52px!important;
 }
+
+
+/* Temporary debugger: move the divider and invalid-placement message together
+   without changing their individual size, spacing, or internal offsets. */
+.card-information-footer-position {
+  position:relative;
+  flex:0 0 53px;
+  width:100%;
+  height:53px;
+  min-height:53px;
+  max-height:53px;
+  overflow:visible;
+}
+.card-information-footer-position .card-information-divider,
+.card-information-footer-position .card-placement-error {
+  position:relative;
+}
+.card-info-position-debugger {
+  position:absolute;
+  z-index:30;
+  top:503px;
+  right:47px;
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-items:center;
+  gap:5px 10px;
+  width:282px;
+  box-sizing:border-box;
+  padding:8px 10px;
+  border:1px solid rgba(132,105,65,.38);
+  border-radius:5px;
+  background:rgba(248,242,229,.97);
+  box-shadow:0 3px 10px rgba(40,30,18,.12);
+  color:#624a2a;
+  font-size:10px;
+  letter-spacing:.08em;
+}
+.card-info-position-debugger label {
+  grid-column:1 / -1;
+  font-weight:700;
+}
+.card-info-position-debugger input {
+  width:100%;
+  min-width:0;
+  margin:0;
+  accent-color:#8d6b37;
+  cursor:pointer;
+}
+.card-info-position-debugger output {
+  min-width:42px;
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+  letter-spacing:0;
+}
