@@ -1117,8 +1117,9 @@
   margin-top:32px;
 }
 .sign-cards-divider {
-  width:72px;
-  margin:30px auto 24px;
+  width:720px;
+  max-width:100%;
+  margin:38px auto 32px;
 }
 
 
