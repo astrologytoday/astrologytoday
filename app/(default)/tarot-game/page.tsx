@@ -215,7 +215,9 @@ function canConnect(a: TarotCardData, b: TarotCardData): boolean {
   if (a.kind === "PC" && b.kind === "SC") return b.planet === a.planet || signRuler(b.sign) === a.planet;
   if (b.kind === "PC" && a.kind === "SC") return a.planet === b.planet || signRuler(a.sign) === b.planet;
   if (a.kind === "SC" && b.kind === "SC") {
-    if (a.major && b.major) return majorSignAllowsConnection(a, b) && majorSignAllowsConnection(b, a);
+    // Distinct Major Arcana sign cards may connect, including sister signs,
+    // but two copies of the same Major Arcana card cannot connect to each other.
+    if (a.major && b.major) return a.name !== b.name && majorSignAllowsConnection(a, b) && majorSignAllowsConnection(b, a);
     if (a.major) return majorSignAllowsConnection(a, b);
     if (b.major) return majorSignAllowsConnection(b, a);
     return !!a.sign && !!b.sign && (a.sign === b.sign || sisterSigns[a.sign] === b.sign);
