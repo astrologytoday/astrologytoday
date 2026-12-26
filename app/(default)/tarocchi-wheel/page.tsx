@@ -115,15 +115,15 @@ function getMajorConnections(sign: string) {
     return other.ruler === major.ruler;
   };
   const requestedOrders: Record<string, string[]> = {
-    Taurus: ["The Empress", "Death", "Queen of Wands", "Queen of Swords", "Queen of Cups", "Queen of Pentacles", "V of Pentacles", "V of Cups", "VI of Pentacles", "VI of Cups", "VII of Pentacles", "VII of Cups", "II of Cups", "IV of Wands", "IX of Pentacles"],
-    Gemini: ["The Magician", "Temperance", "Knight of Wands", "Knight of Swords", "Knight of Cups", "Knight of Pentacles", "VIII of Swords", "VIII of Wands", "IX of Swords", "IX of Wands", "X of Swords", "X of Wands", "III of Cups", "V of Pentacles", "VI of Swords"],
-    Leo: ["The Sun", "The Star", "Queen of Wands", "Queen of Swords", "Queen of Cups", "Queen of Pentacles", "V of Wands", "V of Swords", "VI of Wands", "VI of Swords", "VII of Wands", "VII of Swords", "VIII of Pentacles", "X of Swords", "III of Wands"],
-    Virgo: ["The Magician", "The Moon", "Knight of Wands", "Knight of Swords", "Knight of Cups", "Knight of Pentacles", "VIII of Pentacles", "VIII of Cups", "IX of Pentacles", "IX of Cups", "X of Pentacles", "X of Cups", "III of Cups", "V of Pentacles"],
-    Scorpio: ["The Tower", "Queen of Wands", "Queen of Swords", "Queen of Cups", "Queen of Pentacles", "V of Cups", "V of Pentacles", "VI of Cups", "VI of Pentacles", "VII of Cups", "VII of Pentacles", "III of Pentacles", "VI of Cups"],
-    Sagittarius: ["Wheel of Fortune", "The Lovers", "VIII of Wands", "VIII of Swords", "IX of Wands", "IX of Swords", "X of Wands", "X of Swords", "II of Pentacles", "IV of Swords", "VI of Wands"],
-    Capricorn: ["The World", "The Chariot", "King of Wands", "King of Swords", "King of Cups", "King of Pentacles", "II of Pentacles", "II of Cups", "III of Pentacles", "III of Cups", "IV of Pentacles", "IV of Cups", "The Star", "Queen of Swords", "V of Swords", "VI of Swords", "VII of Swords", "VII of Pentacles", "VIII of Cups", "X of Wands"],
-    Aquarius: ["The World", "Strength", "Queen of Wands", "Queen of Swords", "Queen of Cups", "Queen of Pentacles", "V of Swords", "V of Wands", "VI of Swords", "VI of Wands", "VII of Swords", "VII of Wands", "The Devil", "King of Pentacles", "II of Pentacles", "III of Pentacles", "IV of Pentacles", "III of Swords", "VIII of Cups", "X of Wands"],
-    Pisces: ["Wheel of Fortune", "The Hermit", "Knight of Wands", "Knight of Swords", "Knight of Cups", "Knight of Pentacles", "VIII of Cups", "VIII of Pentacles", "IX of Cups", "IX of Pentacles", "X of Cups", "X of Pentacles", "II of Pentacles"],
+    Taurus: ["The Empress", "Death", "Queen of Cups", "Queen of Pentacles", "V of Pentacles", "V of Cups", "VI of Pentacles", "VI of Cups", "VII of Pentacles", "VII of Cups", "II of Cups", "IV of Wands", "IX of Pentacles"],
+    Gemini: ["The Magician", "Temperance", "Knight of Wands", "Knight of Swords", "VIII of Swords", "VIII of Wands", "IX of Swords", "IX of Wands", "X of Swords", "X of Wands", "III of Cups", "V of Pentacles", "VI of Swords"],
+    Leo: ["The Sun", "The Star", "Queen of Wands", "Queen of Swords", "V of Wands", "V of Swords", "VI of Wands", "VI of Swords", "VII of Wands", "VII of Swords", "VIII of Pentacles", "X of Swords", "III of Wands"],
+    Virgo: ["The Magician", "The Moon", "Knight of Cups", "Knight of Pentacles", "VIII of Pentacles", "VIII of Cups", "IX of Pentacles", "IX of Cups", "X of Pentacles", "X of Cups", "III of Cups", "V of Pentacles"],
+    Scorpio: ["The Tower", "The Hierophant", "Queen of Cups", "Queen of Pentacles", "V of Cups", "V of Pentacles", "VI of Cups", "VI of Pentacles", "VII of Cups", "VII of Pentacles", "III of Pentacles", "X of Cups"],
+    Sagittarius: ["Wheel of Fortune", "The Lovers", "Knight of Wands", "Knight of Swords", "VIII of Wands", "VIII of Swords", "IX of Wands", "IX of Swords", "X of Wands", "X of Swords", "II of Pentacles", "IV of Swords", "VI of Wands"],
+    Capricorn: ["The World", "The Chariot", "King of Cups", "King of Pentacles", "II of Pentacles", "II of Cups", "III of Pentacles", "III of Cups", "IV of Pentacles", "IV of Cups", "The Star", "Queen of Swords", "V of Swords", "VI of Swords", "VII of Swords", "VII of Pentacles", "VIII of Cups", "X of Wands"],
+    Aquarius: ["The World", "Strength", "Queen of Wands", "Queen of Swords", "V of Swords", "V of Wands", "VI of Swords", "VI of Wands", "VII of Swords", "VII of Wands", "The Devil", "King of Pentacles", "II of Pentacles", "III of Pentacles", "IV of Pentacles", "III of Swords", "VIII of Cups", "X of Wands"],
+    Pisces: ["Wheel of Fortune", "The Hermit", "Knight of Cups", "Knight of Pentacles", "VIII of Cups", "VIII of Pentacles", "IX of Cups", "IX of Pentacles", "X of Cups", "X of Pentacles", "II of Pentacles"],
   };
   if (requestedOrders[sign]) return requestedOrders[sign];
   const sisterMajor = signData.find((other) => other.sign === major.sister)?.major;
@@ -147,7 +147,7 @@ function getMajorConnections(sign: string) {
   numericals.sort((a, b) => a.rank - b.rank || a.suit - b.suit || a.index - b.index);
   const planetMajor: Record<string, string> = { Mercury: "The Magician", Moon: "The High Priestess", Venus: "The Empress", Jupiter: "Wheel of Fortune", Mars: "The Tower", Sun: "The Sun", Saturn: "The World" };
   if (sign === "Aries") {
-    return ["The Tower", "Justice", "King of Wands", "King of Swords", "II of Wands", "II of Swords", "III of Wands", "III of Swords", "IV of Wands", "IV of Swords", "VI of Wands", "IX of Swords", "X of Cups"];
+    return ["The Tower", "Justice", "King of Wands", "King of Swords", "II of Wands", "II of Swords", "III of Wands", "III of Swords", "IV of Wands", "IV of Swords", "VII of Wands", "IX of Swords", "X of Cups"];
   }
   const ordered = [
     planetMajor[major.ruler],
@@ -208,7 +208,7 @@ export default function TarocchiWheelPage() {
         <h2>SIGN CARDS</h2>
         <p>The card connections are divided by the 12 signs and their sister signs.</p>
         <div className="zodiac-card-grid">{signData.map(({ sign, major }) => <div className="zodiac-card-item" key={sign}><CardImage name={major} /><span>{sign.toUpperCase()}</span></div>)}</div>
-        <h3>SISTER-SIGN CARD SETS</h3>
+        <div className="sign-cards-divider" />
         <p>Each sign has a set containing 1 Major Arcana card, 1 Royal and 3 numerical cards corresponding to its element and modality. These sets connect with their sister sign’s sets which share the same Royal and numerical cards with a complementary suit.</p>
         <div className="sign-set-grid">{sisterSets.map(({ sign, cards }) => <div className="sign-set" key={sign}><h4>{sign}</h4><CardRow cards={cards} /></div>)}</div>
       </section>
