@@ -217,7 +217,7 @@ export default function TarocchiWheelPage() {
         <h2>PLANETARY CARDS</h2>
         <div className="planet-card-grid">{[["Sun", "The Sun"], ["Venus", "The Empress"], ["Mercury", "The Magician"], ["Moon", "The High Priestess"], ["Saturn", "The World"], ["Jupiter", "Wheel of Fortune"], ["Mars", "The Tower"]].map(([planet, card]) => <div className="planet-card-item" key={planet}><CardImage name={card} /><span>{planet.toUpperCase()}</span></div>)}</div>
         <p>Each of a planet’s cards will connect with cards associated with that planet.</p>
-        <div className="planet-example"><div><span>EXAMPLE · THE SUN</span><p>The Sun is ruled by Leo, so all of Leo’s cards connect with the Sun.</p></div><PlanetCardRow major="The Sun" cards={["Strength", "Queen of Wands", "V of Wands", "VI of Wands", "VII of Wands"]} /></div>
+        <div className="planet-example sun-example"><div><span>EXAMPLE · THE SUN</span><p>The Sun is ruled by Leo, so all of Leo’s cards connect with the Sun.</p></div><PlanetCardRow major="The Sun" cards={["Strength", "Queen of Wands", "V of Wands", "VI of Wands", "VII of Wands"]} /></div>
       </section>
 
       <section className="connection-section decan-section">
@@ -249,5 +249,6 @@ export default function TarocchiWheelPage() {
         {signData.map(({ sign, major }) => <div className="planetary-list" key={sign}><h3>{sign.toUpperCase()} · {major.toUpperCase()}</h3><PlanetCardRow major={major} cards={getMajorConnections(sign)} size="small" /></div>)}
       </section>
     </article>
+    <button className="scroll-to-top" type="button" aria-label="Scroll back to top" title="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>↑ <span>TOP</span></button>
   </main>;
 }
