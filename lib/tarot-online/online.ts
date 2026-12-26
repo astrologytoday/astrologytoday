@@ -57,7 +57,11 @@ const USERNAME_COLLECTION = "tarotActiveUsernames";
 
 let onlineAuthReady: Promise<User> | null = null;
 
-export function getTarotOnlineFirestore() {\n  return getOnlineFirebase().db;\n}\n\nfunction getOnlineFirebase() {
+export function getTarotOnlineFirestore() {
+  return getOnlineFirebase().db;
+}
+
+function getOnlineFirebase() {
   const defaultApp = getFirebaseApp();
   if (!defaultApp) throw new Error("Firebase is not configured for Tarot Game online play.");
 
