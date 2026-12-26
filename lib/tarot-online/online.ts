@@ -72,11 +72,11 @@ function getOnlineFirebase() {
 /** Uses a separate Firebase app so Practice/LIFESPACE authentication persistence is not changed. */
 export async function getTarotOnlineUser() {
   const { auth } = getOnlineFirebase();
-  if (auth.currentUser) return auth.currentUser;
-
   if (!onlineAuthReady) {
     onlineAuthReady = (async () => {
+      await auth.authStateReady();
       await setPersistence(auth, browserSessionPersistence);
+      if (auth.currentUser) return auth.currentUser;
       const credential = await signInAnonymously(auth);
       return credential.user;
     })().catch((error) => {
