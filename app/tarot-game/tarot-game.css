@@ -2065,13 +2065,15 @@
 }
 
 
-/* Card Info: let the panel grow to show every connection without an inner scrollbar.
-   Keep the existing typography, spacing, card art, and symbol markup unchanged. */
+/* Keep the Card Info panel at its original game-start dimensions.
+   Content may extend beyond the panel when a card has a long connection list,
+   without resizing the panel or clipping the existing symbol overlay. */
 .card-information-panel.building-activity {
-  height:auto!important;
+  height:407px!important;
   min-height:407px!important;
-  max-height:none!important;
+  max-height:407px!important;
   overflow:visible!important;
+  box-sizing:border-box!important;
 }
 .card-information-panel .card-information-details {
   flex:0 0 auto!important;
