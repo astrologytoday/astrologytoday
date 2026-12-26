@@ -2788,7 +2788,8 @@ export default function TarotGamePage() {
             <select id="deck-count" value={deckCount} onChange={(event) => setDeckCount(Number(event.target.value))} disabled={started}>
               {[1, 2, 3, 4].map((count) => <option key={count} value={count}>{count} {count === 1 ? "deck" : "decks"}</option>)}
             </select>
-            <button className="gold-button" onClick={() => onlineMode ? setOnlineEntryOpen(true) : startRound(1)} disabled={started}>START</button>\n            <button type="button" className={"online-mode-toggle" + (onlineMode ? " is-practice" : "")} onClick={() => setOnlineMode((value) => !value)} disabled={started}>{onlineMode ? "PRACTICE" : "PLAY ONLINE"}</button>
+            <button className="gold-button" onClick={() => onlineMode ? startRound(1) : setOnlineEntryOpen(true)} disabled={started}>START</button>
+            <button type="button" className={"online-mode-toggle" + (onlineMode ? " is-practice" : "")} onClick={() => setOnlineMode((value) => !value)} disabled={started}>{onlineMode ? "PRACTICE" : "PLAY ONLINE"}</button>
           </div>
 
           <div className="tarot-panel tarot-score-panel">
@@ -3042,7 +3043,7 @@ export default function TarotGamePage() {
         </section>
       </div>}
       {phase === "results" && roundResultsMinimized && <button className="round-results-restore" onClick={() => setRoundResultsMinimized(false)}>Round complete · View results</button>}
-      <footer className="tarot-footer"><span>ASTROLOGY TODAY</span><span>THE TAROT GAME · EARLY PLAYABLE BUILD</span></footer>
+      <footer className="tarot-footer"><span>ASTROLOGY TODAY</span><span>TAROCCHI · EARLY PLAYABLE BUILD</span></footer>
     </main>
   );
 }
