@@ -9,7 +9,7 @@ import { buildDeck, canConnect, shuffle, type TarotCardData } from "../tarot-gam
 
 export type OnlineTarotCard = TarotCardData;
 export type OnlineBoardCard = { card: OnlineTarotCard; cell: number; ownerUid: string };
-export type OnlineGamePhase = "building" | "asking" | "voting" | "alliance" | "hanged" | "results" | "gameover";
+export type OnlineGamePhase = "building" | "asking" | "voting" | "judgement" | "alliance" | "hanged" | "results" | "gameover";
 export type OnlineInvite = {
   fromUid: string;
   targetUid: string;
@@ -345,9 +345,7 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
         const cards = (proposerHand.data()?.cards ?? []) as OnlineTarotCard[];
         const judgement = cards.find((card) => card.name === "Judgement");
         if (judgement) {
-          const remainingCards = cards.filter((card) => card.name !== "Judgement");
-          tx.update(proposerHandRef, { cards: remainingCards, updatedAt: serverTimestamp() });
-          tx.update(ref, { phase: "alliance", alliances: mergeGroups(state.alliances ?? [], [...invite.requestTeam, ...invite.targetTeam]), allianceProposerUid: invite.fromUid, allianceMembers: [...new Set([...invite.requestTeam, ...invite.targetTeam])], allianceStartedAt: Timestamp.now(), phaseStartedAt: Timestamp.now(), pendingInvite: { ...invite, votes, forced: true }, [`handCounts.${invite.fromUid}`]: remainingCards.length, updatedAt: serverTimestamp() });
+          tx.update(ref, { phase: "judgement", pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() });
           return;
         }
       }
@@ -358,6 +356,35 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
     }
     const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
     tx.update(ref, { phase: "alliance", alliances: mergeGroups(state.alliances ?? [], members), allianceProposerUid: invite.fromUid, allianceMembers: members, allianceStartedAt: Timestamp.now(), phaseStartedAt: Timestamp.now(), pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() });
+  });
+}
+
+export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean) {
+  const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref); if (!snap.exists()) throw new Error("The game is not ready.");
+    const state = snap.data(); const invite = state.pendingInvite as OnlineInvite | null;
+    if (state.phase !== "judgement" || !invite || invite.fromUid !== user.uid) throw new Error("You cannot resolve this Judgement decision.");
+    const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
+    if (!useIt) {
+      if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
+      else tx.update(ref, { phase: "asking", askingCursor: next, currentAskerUid: queue[next], pendingInvite: null, updatedAt: serverTimestamp() });
+      return;
+    }
+    const hand = handRef(roomId, user.uid); const handSnap = await tx.get(hand);
+    const cards = (handSnap.data()?.cards ?? []) as OnlineTarotCard[];
+    if (!cards.some((card) => card.name === "Judgement")) throw new Error("The Last Judgement is no longer in your hand.");
+    const remainingCards = cards.filter((card) => card.name !== "Judgement");
+    const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
+    tx.update(hand, { cards: remainingCards, updatedAt: serverTimestamp() });
+    tx.update(ref, {
+      phase: "alliance", alliances: mergeGroups(state.alliances ?? [], members),
+      allianceProposerUid: invite.fromUid, allianceMembers: members,
+      allianceStartedAt: Timestamp.now(), phaseStartedAt: Timestamp.now(),
+      pendingInvite: { ...invite, forced: true },
+      [`handCounts.${user.uid}`]: remainingCards.length,
+      updatedAt: serverTimestamp(),
+    });
   });
 }
 
