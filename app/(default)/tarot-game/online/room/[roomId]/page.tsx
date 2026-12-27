@@ -163,6 +163,10 @@ export default function TarotOnlineRoomPage() {
   }, [room?.status, roomId]);
 
   useEffect(() => {
+    if (game?.phase !== "alliance") setAllianceSelectedCard(null);
+  }, [game?.phase]);
+
+  useEffect(() => {
     if (!game) return;
     const updateClock = () => {
       const now = Date.now();
