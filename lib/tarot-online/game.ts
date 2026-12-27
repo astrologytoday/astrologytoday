@@ -286,8 +286,15 @@ export async function advanceTarotOnlinePhaseIfExpired(roomId: string) {
     if (Date.now() < state.buildStartedAt.toMillis() + Number(state.timerSeconds ?? 180) * 1000) return;
     const order = (state.playerOrder ?? []) as string[];
     const first = Math.max(0, order.indexOf(String(state.firstAskingUid ?? order[0])));
-    const queue = order.map((_, index) => order[(first - index + order.length) % order.length]);
-    tx.update(ref, { phase: "asking", phaseStartedAt: Timestamp.now(), askingQueue: queue, askingCursor: 0, currentAskerUid: queue[0] ?? null, secondsRemaining: 0, updatedAt: serverTimestamp() });
+    const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
+    const hands = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
+    const queue = order.map((_, index) => order[(first - index + order.length) % order.length])
+      .filter((uid) => (boards[uid] ?? []).length > 0 || ((hands[order.indexOf(uid)].data()?.cards ?? []) as OnlineTarotCard[]).some((card) => card.name !== "The Hanged Man" && card.name !== "Judgement"));
+    if (!queue.length) {
+      await completeAskingInTransaction(tx, roomId, { ...state, phase: "asking", askingQueue: [], askingCursor: 0, currentAskerUid: null });
+      return;
+    }
+    tx.update(ref, { phase: "asking", phaseStartedAt: Timestamp.now(), askingQueue: queue, askingCursor: 0, currentAskerUid: queue[0], secondsRemaining: 0, updatedAt: serverTimestamp() });
   });
 }
 
@@ -387,7 +394,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   const handSnaps = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
   const hands: Record<string, OnlineTarotCard[]> = {};
   handSnaps.forEach((snap, index) => { hands[order[index]] = (snap.data()?.cards ?? []) as OnlineTarotCard[]; });
-  const playableCounts = order.map((uid) => hands[uid].filter((card) => card.kind !== "WC" && card.name !== "The Hanged Man" && card.name !== "Judgement").length);
+  const playableCounts = order.map((uid) => hands[uid].filter((card) => card.name !== "The Hanged Man" && card.name !== "Judgement").length);
   const playersWithPlayable = playableCounts.filter((count) => count > 0).length;
   const finalRound = playersWithPlayable <= 1 || (drawPile.length === 0 && playersWithPlayable === 0);
   if (winners.length !== 1) {
@@ -500,7 +507,7 @@ export async function startNextTarotOnlineRound(roomId: string) {
     const privateData = engineSnap.data() ?? {}; const deck = (privateData.drawPile ?? []) as OnlineTarotCard[];
     const order = state.playerOrder as string[]; const handSnaps = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
     const hands: Record<string, OnlineTarotCard[]> = {}; handSnaps.forEach((item, index) => { hands[order[index]] = (item.data()?.cards ?? []) as OnlineTarotCard[]; });
-    const playableCount = order.filter((uid) => hands[uid].some((card) => card.kind !== "WC" && card.name !== "The Hanged Man" && card.name !== "Judgement")).length;
+    const playableCount = order.filter((uid) => hands[uid].some((card) => card.name !== "The Hanged Man" && card.name !== "Judgement")).length;
     if (state.finalRound || deck.length === 0 || playableCount <= 1) {
       const prizePiles = (privateData.prizePiles ?? {}) as Record<string, OnlineTarotCard[]>;
       const scores = order.map((uid) => ({ uid, score: (prizePiles[uid] ?? []).reduce((sum, card) => sum + card.points, 0) }));
