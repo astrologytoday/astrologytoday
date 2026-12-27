@@ -317,7 +317,7 @@ function emptyGame(input: { roomId: string; players: { uid: string; username: st
     boards: Object.fromEntries(input.players.map((player) => [player.uid, []])),
     handCounts: Object.fromEntries(input.players.map((player) => [player.uid, 9])),
     drawPileCount: input.drawPile.length, trashPileCount: 0,
-    firstAskingUid: input.firstUid, dealerIndex, secondsRemaining: input.timerSeconds,
+    firstAskingUid: input.firstUid, dealerIndex: input.dealerIndex, secondsRemaining: input.timerSeconds,
     timerSeconds: input.timerSeconds, buildStartedAt: Timestamp.now(), phaseStartedAt: null,
     allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null,
     askingQueue: [], askingCursor: 0, currentAskerUid: null, alliances: [],
