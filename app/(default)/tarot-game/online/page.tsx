@@ -88,6 +88,7 @@ export default function TarotOnlineLobbyPage() {
                       {Array.from({ length: 35 }, (_, index) => <span key={index} />)}
                     </div>
                     <div className="tarot-online-tile-overlay">
+                      <h3 className="tarot-online-room-creator">{room.creatorUsername}’s Room</h3>
                       <h2>{active ? "ACTIVE" : "WAITING TO START…"}</h2>
                       <div className="tarot-online-tile-details">
                         <span>{room.settings.playerCount} PLAYERS</span>
