@@ -662,12 +662,13 @@ export async function resolveTarotOnlineAllianceTimer(roomId: string, proposerCo
   });
 }
 
-export async function resolveTarotOnlineHangedMan(roomId: string, excludedUid: string | null) {
-  const db = getDb(); const ref = gameRef(roomId);
+export async function resolveTarotOnlineHangedMan(roomId: string, excludedUid: string | null, forceSkip = false) {
+  const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref); if (!snap.exists()) return;
     const state = snap.data(); if (state.phase !== "hanged") return;
     const holder = String(state.hangedHolderUid ?? "");
+    if (!forceSkip && user.uid !== holder) throw new Error("Only the Hanged Man holder can make this decision.");
     const hand = handRef(roomId, holder); const handSnap = await tx.get(hand);
     const cards = (handSnap.data()?.cards ?? []) as OnlineTarotCard[];
     if (excludedUid && !(state.hangedTargets as string[]).includes(excludedUid)) throw new Error("Choose a member of the winning alliance.");
