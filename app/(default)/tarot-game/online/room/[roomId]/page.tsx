@@ -13,7 +13,7 @@ import {
   type TarotOnlinePlayer,
   type TarotOnlineRoom,
 } from "../../../../../../lib/tarot-online/online";
-import { initializeTarotOnlineGame, placeTarotOnlineCard, watchTarotOnlineGame, watchTarotOnlineHand, type OnlineGameState, type OnlineTarotCard } from "../../../../../../lib/tarot-online/game";
+import { advanceTarotOnlinePhaseIfExpired, initializeTarotOnlineGame, placeTarotOnlineCard, watchTarotOnlineGame, watchTarotOnlineHand, type OnlineGameState, type OnlineTarotCard } from "../../../../../../lib/tarot-online/game";
 import "../../online.css";
 
 export default function TarotOnlineRoomPage() {
@@ -31,6 +31,7 @@ export default function TarotOnlineRoomPage() {
   const [myHand, setMyHand] = useState<OnlineTarotCard[]>([]);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [gameError, setGameError] = useState("");
+  const [clockNow, setClockNow] = useState(Date.now());
 
   useEffect(() => {
     let cancelled = false;
@@ -83,6 +84,23 @@ export default function TarotOnlineRoomPage() {
     if (!userUid || !joined || !room || room.status !== "ACTIVE") return;
     return watchTarotOnlineHand(roomId, userUid, setMyHand, (watchError) => setGameError(watchError.message));
   }, [userUid, joined, room?.status, roomId]);
+
+  useEffect(() => {
+    if (!game || game.phase !== "building" || !game.buildStartedAt) return;
+    const updateClock = () => {
+      const now = Date.now();
+      setClockNow(now);
+      const deadline = game.buildStartedAt!.toMillis() + game.timerSeconds * 1000;
+      if (now >= deadline) {
+        void advanceTarotOnlinePhaseIfExpired(roomId).catch((timerError) => {
+          setGameError(timerError instanceof Error ? timerError.message : "Unable to advance the game timer.");
+        });
+      }
+    };
+    updateClock();
+    const interval = window.setInterval(updateClock, 1000);
+    return () => window.clearInterval(interval);
+  }, [game?.phase, game?.buildStartedAt, game?.timerSeconds, roomId]);
 
   useEffect(() => {
     if (!room || room.status !== "ACTIVE" || !userUid || room.creatorUid !== userUid) return;
@@ -151,7 +169,7 @@ export default function TarotOnlineRoomPage() {
               <div className="tarot-online-game-heading">
                 <span>ROUND {game?.round ?? 1}</span>
                 <span>{game?.phase === "building" ? "BUILD YOUR BOARD" : game?.phase?.toUpperCase() ?? "INITIALIZING"}</span>
-                <span>{game?.secondsRemaining ?? room.settings.timerMinutes * 60}s</span>
+                <span>{game?.phase === "building" && game.buildStartedAt ? Math.max(0, Math.ceil((game.buildStartedAt.toMillis() + game.timerSeconds * 1000 - clockNow) / 1000)) : game?.secondsRemaining ?? room.settings.timerMinutes * 60}s</span>
               </div>
               {!game ? <p className="tarot-online-presence">Initializing the shared game…</p> : (
                 <>
