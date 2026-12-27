@@ -509,12 +509,12 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
   });
 }
 
-export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean) {
+export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean, forceSkip = false) {
   const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref); if (!snap.exists()) throw new Error("The game is not ready.");
     const state = snap.data(); const invite = state.pendingInvite as OnlineInvite | null;
-    if (state.phase !== "judgement" || !invite || invite.fromUid !== user.uid) throw new Error("You cannot resolve this Judgement decision.");
+    if (state.phase !== "judgement" || !invite || (!forceSkip && invite.fromUid !== user.uid)) throw new Error("You cannot resolve this Judgement decision.");
     const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
     if (!useIt) {
       if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
