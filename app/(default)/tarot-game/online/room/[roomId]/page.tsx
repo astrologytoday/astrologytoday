@@ -193,7 +193,7 @@ export default function TarotOnlineRoomPage() {
           void resolveTarotOnlineJudgement(roomId, false).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Last Judgement."));
         }
         if (resolverUid === userUid && game.phase === "hanged" && game.hangedHolderUid && !isFreshlyConnected(game.hangedHolderUid)) {
-          void resolveTarotOnlineHangedMan(roomId, null).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Hanged Man."));
+          void resolveTarotOnlineHangedMan(roomId, null, true).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Hanged Man."));
         }
       }
     };
