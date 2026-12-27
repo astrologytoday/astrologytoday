@@ -116,12 +116,23 @@ async function runAbandonedRoomCleanup(): Promise<number> {
       const activePlayers = activeMembers.filter((member) => member.data().role === "PLAYER");
       const activeSpectators = activeMembers.filter((member) => member.data().role === "SPECTATOR");
       const staleMembers = presentMembers.filter((member) => !activeMembers.some((active) => active.id === member.id));
+      const claimEntries = presentMembers.map((member) => ({ member, ref: String(member.data().usernameLower ?? "") ? doc(db, USERNAME_COLLECTION, String(member.data().usernameLower)) : null })).filter((entry): entry is { member: typeof presentMembers[number]; ref: ReturnType<typeof doc> } => !!entry.ref);
+      const claimSnapshots = await Promise.all(claimEntries.map((entry) => transaction.get(entry.ref)));
+      const releaseClaimsFor = (members: typeof presentMembers) => {
+        const memberIds = new Set(members.map((member) => member.id));
+        claimEntries.forEach((entry, index) => {
+          const claim = claimSnapshots[index];
+          if (memberIds.has(entry.member.id) && claim.exists() && claim.data().uid === entry.member.id) transaction.delete(entry.ref);
+        });
+      };
       if (activePlayers.length === 0) {
+        releaseClaimsFor(presentMembers);
         presentMembers.forEach((member) => transaction.delete(member.ref));
         transaction.delete(roomRef);
         roomDeleted = true;
         return;
       }
+      releaseClaimsFor(staleMembers);
       staleMembers.forEach((member) => transaction.delete(member.ref));
       const roomData = currentRoom.data();
       const activeCreator = activePlayers.some((member) => member.id === roomData.creatorUid);
@@ -379,6 +390,7 @@ async function createTarotRoomInternal(input: {
       role: "PLAYER",
       connected: true,
       joinedAt: serverTimestamp(),
+      lastSeenAt: serverTimestamp(),
     });
   });
 
