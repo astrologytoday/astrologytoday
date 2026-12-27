@@ -15,8 +15,11 @@ import {
 } from "../../../../../../lib/tarot-online/online";
 import {
   advanceTarotOnlinePhaseIfExpired, initializeTarotOnlineGame, placeTarotOnlineCard, returnTarotOnlineCard,
-  watchTarotOnlineGame, watchTarotOnlineHand, watchTarotOnlineDrawPile,
-  type OnlineGameState, type OnlineTarotCard,
+  watchTarotOnlineGame, watchTarotOnlineHand, watchTarotOnlinePiles,
+  submitTarotOnlineAllianceInvite, voteTarotOnlineAllianceInvite, passTarotOnlineAskingTurn,
+  moveTarotOnlineAllianceCard, finishTarotOnlineAlliance, resolveTarotOnlineAllianceTimer,
+  resolveTarotOnlineHangedMan, startNextTarotOnlineRound,
+  type OnlineGameState, type OnlineTarotCard, type OnlineGamePiles,
 } from "../../../../../../lib/tarot-online/game";
 import { CardFace, cardInfoSymbols, displayCardTitle, formatCardConnections, normalizeCardName, riderWaiteDescription, sortHand, type TarotCardData } from "../../../../../../lib/tarot-game/shared";
 import "../../../tarot-game.css";
@@ -48,6 +51,9 @@ export default function TarotOnlineRoomPage() {
   const [game, setGame] = useState<OnlineGameState | null>(null);
   const [myHand, setMyHand] = useState<OnlineTarotCard[]>([]);
   const [drawPileCards, setDrawPileCards] = useState<OnlineTarotCard[]>([]);
+  const [trashPileCards, setTrashPileCards] = useState<OnlineTarotCard[]>([]);
+  const [prizePiles, setPrizePiles] = useState<Record<string, OnlineTarotCard[]>>({});
+  const [allianceSelectedCard, setAllianceSelectedCard] = useState<{ uid: string; cell: number } | null>(null);
   const [deckViewerOpen, setDeckViewerOpen] = useState(false);
   const [trashViewerOpen, setTrashViewerOpen] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
@@ -147,21 +153,34 @@ export default function TarotOnlineRoomPage() {
 
   useEffect(() => {
     if (!room || room.status !== "ACTIVE") return;
-    return watchTarotOnlineDrawPile(roomId, setDrawPileCards, (watchError) => setGameError(watchError.message));
+    return watchTarotOnlinePiles(roomId, (piles: OnlineGamePiles) => {
+      setDrawPileCards(piles.drawPile);
+      setTrashPileCards(piles.trashPile);
+      setPrizePiles(piles.prizePiles);
+    }, (watchError) => setGameError(watchError.message));
   }, [room?.status, roomId]);
 
   useEffect(() => {
-    if (!game || game.phase !== "building" || !game.buildStartedAt) return;
+    if (!game) return;
     const updateClock = () => {
       const now = Date.now();
       setClockNow(now);
-      const deadline = game.buildStartedAt!.toMillis() + game.timerSeconds * 1000;
-      if (now >= deadline) void advanceTarotOnlinePhaseIfExpired(roomId).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to advance the game timer."));
+      if (game.phase === "building" && game.buildStartedAt) {
+        const deadline = game.buildStartedAt.toMillis() + game.timerSeconds * 1000;
+        if (now >= deadline) void advanceTarotOnlinePhaseIfExpired(roomId).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to advance the game timer."));
+      }
+      if (game.phase === "alliance" && game.allianceProposerUid) {
+        const proposerConnected = players.some((player) => player.uid === game.allianceProposerUid && player.connected);
+        void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve the alliance turn."));
+      }
+      if (game.phase === "hanged" && game.hangedHolderUid && !players.some((player) => player.uid === game.hangedHolderUid && player.connected)) {
+        void resolveTarotOnlineHangedMan(roomId, null).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Hanged Man."));
+      }
     };
     updateClock();
     const interval = window.setInterval(updateClock, 1000);
     return () => window.clearInterval(interval);
-  }, [game?.phase, game?.buildStartedAt, game?.timerSeconds, roomId]);
+  }, [game?.phase, game?.buildStartedAt, game?.timerSeconds, game?.allianceStartedAt, game?.allianceProposerUid, game?.hangedHolderUid, players, roomId]);
 
   useEffect(() => {
     if (!room || room.status !== "ACTIVE" || !userUid || room.creatorUid !== userUid) return;
@@ -212,6 +231,44 @@ export default function TarotOnlineRoomPage() {
   useEffect(() => {
     window.localStorage.setItem("tarocchi-audio-preferences-v1", JSON.stringify({ musicVolume, sfxVolume, soundMuted }));
   }, [musicVolume, sfxVolume, soundMuted]);
+
+  async function invitePlayer(targetUid: string) {
+    try { await submitTarotOnlineAllianceInvite(roomId, targetUid); setGameError(""); }
+    catch (actionError) { setGameError(actionError instanceof Error ? actionError.message : "Unable to send the alliance invitation."); }
+  }
+
+  async function voteOnInvite(accept: boolean) {
+    try { await voteTarotOnlineAllianceInvite(roomId, accept); setGameError(""); }
+    catch (actionError) { setGameError(actionError instanceof Error ? actionError.message : "Unable to submit your alliance vote."); }
+  }
+
+  async function passAllianceTurn() {
+    try { await passTarotOnlineAskingTurn(roomId); setGameError(""); }
+    catch (actionError) { setGameError(actionError instanceof Error ? actionError.message : "Unable to end your asking turn."); }
+  }
+
+  async function endAllianceTurn() {
+    try { await finishTarotOnlineAlliance(roomId); setAllianceSelectedCard(null); setGameError(""); }
+    catch (actionError) { setGameError(actionError instanceof Error ? actionError.message : "Unable to finish the alliance turn."); }
+  }
+
+  async function moveAllianceCard(fromUid: string, fromCell: number, toUid: string, toCell: number) {
+    try {
+      await moveTarotOnlineAllianceCard(roomId, fromUid, fromCell, toUid, toCell);
+      setAllianceSelectedCard(null);
+      setGameError("");
+    } catch (actionError) { setGameError(actionError instanceof Error ? actionError.message : "Unable to move that alliance card."); }
+  }
+
+  async function resolveHanged(excludedUid: string | null) {
+    try { await resolveTarotOnlineHangedMan(roomId, excludedUid); setGameError(""); }
+    catch (actionError) { setGameError(actionError instanceof Error ? actionError.message : "Unable to resolve The Hanged Man."); }
+  }
+
+  async function continueRound() {
+    try { await startNextTarotOnlineRound(roomId); setGameError(""); }
+    catch (actionError) { setGameError(actionError instanceof Error ? actionError.message : "Unable to continue the game."); }
+  }
 
   async function exitRoom() {
     if (joined) {
