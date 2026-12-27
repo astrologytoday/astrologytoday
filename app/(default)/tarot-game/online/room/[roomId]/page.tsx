@@ -101,7 +101,7 @@ export default function TarotOnlineRoomPage() {
     const handleBrowserBack = () => {
       if (leavingRef.current) return;
       leavingRef.current = true;
-      void leaveTarotRoom(roomId).finally(() => router.push("/tarot-game/online"));
+      void leaveTarotRoom(roomId).catch(() => undefined).finally(() => router.push("/tarot-game/online"));
     };
     window.addEventListener("popstate", handleBrowserBack);
     return () => window.removeEventListener("popstate", handleBrowserBack);
