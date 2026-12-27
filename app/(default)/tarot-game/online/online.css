@@ -361,3 +361,21 @@
 .tarot-online-leaderboard-row span:last-child,.tarot-online-leaderboard-row span:nth-last-child(2) { text-align:right; }
 @media(max-width:760px) { .tarot-online-room-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; } .tarot-online-room-grid-scroll { max-height:72vh; } .tarot-online-tile-overlay { padding:12px 8px; } .tarot-online-tile-actions { gap:6px; } .tarot-online-tile-actions button { min-width:0; flex:1; padding:0 6px; } }
 @media(max-width:480px) { .tarot-online-room-grid { grid-template-columns:1fr; } .tarot-online-room-tile { width:min(100%,390px); justify-self:center; } .tarot-online-lobby-header { justify-content:center; } .tarot-online-username { position:static; transform:none; margin-left:auto; padding:7px 9px; font-size:.58rem!important; } .tarot-online-back { margin-right:auto; } .tarot-online-leaderboard-row { grid-template-columns:35px minmax(0,1fr) 65px; } .tarot-online-leaderboard-row span:last-child { display:none; } }
+
+
+/* Lobby refinements: double green table border and narrower information panel. */
+.tarot-online-room-tile {
+  border:2px solid #7c9c63;
+  box-shadow:inset 0 0 0 2px #315b37, inset 0 0 0 5px rgba(137,171,102,.9), 0 12px 28px rgba(0,0,0,.25);
+}
+.tarot-online-tile-overlay { width:min(78%,238px); padding:15px 10px 12px; }
+.tarot-online-room-creator {
+  margin:0 0 -6px;
+  color:#7b6038;
+  font-size:clamp(.68rem,1vw,.86rem);
+  font-weight:700;
+  letter-spacing:.035em;
+}
+@media(max-width:760px) {
+  .tarot-online-tile-overlay { width:min(82%,238px); padding:12px 8px 10px; }
+}
