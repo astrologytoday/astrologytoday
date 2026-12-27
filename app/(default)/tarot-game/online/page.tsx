@@ -65,61 +65,51 @@ export default function TarotOnlineLobbyPage() {
 
   return (
     <main className="tarot-online-page">
-      <header className="tarot-online-header">
-        <a href="/tarot-game" className="tarot-online-back">← Back to Main Room</a>
-        <h1>TAROCCHI</h1>
-        <span>ONLINE LOBBY</span>
+      <header className="tarot-online-header tarot-online-lobby-header">
+        <a href="/tarot-game" className="tarot-online-back">← Back to Main Page</a>
+        <h1>LOBBY</h1>
+        <span className="tarot-online-username">{username || "PLAYER"}</span>
       </header>
 
-      <section className="tarot-online-content">
-        <div className="tarot-online-intro">
-          <p className="tarot-online-kicker">FIND A GAME</p>
-          <h2>Join a room</h2>
-          <p>Choose an available room below, or create your own game.</p>
-          <label htmlFor="lobby-username">Your username</label>
-          <input
-            id="lobby-username"
-            value={username}
-            maxLength={12}
-            onChange={(event) => { setUsername(event.target.value); setError(""); }}
-            placeholder="Enter your name"
-            autoComplete="nickname"
-          />
-          <button className="tarot-online-create" onClick={() => router.push("/tarot-game?online=create")}>CREATE A ROOM</button>
-          {error && <p className="tarot-online-error" role="alert">{error}</p>}
-        </div>
-
-        <div className="tarot-online-room-list">
-          <div className="tarot-online-room-heading">
-            <h2>AVAILABLE ROOMS</h2>
-            <span>{rooms.length} {rooms.length === 1 ? "ROOM" : "ROOMS"}</span>
-          </div>
+      {error && <p className="tarot-online-error tarot-online-lobby-error" role="alert">{error}</p>}
+      <section className="tarot-online-lobby-shell" aria-label="Available Tarocchi games">
+        <div className="tarot-online-room-grid-scroll">
           {loading ? <p className="tarot-online-empty">Loading rooms…</p> : rooms.length === 0 ? (
             <p className="tarot-online-empty">There are no rooms available right now. Create one to get started.</p>
-          ) : rooms.map((room) => {
-            const active = room.status === "ACTIVE";
-            const full = room.playerCount >= room.settings.playerCount;
-            return (
-              <article className="tarot-online-room-card" key={room.id}>
-                <div className="tarot-online-room-main">
-                  <h3>{room.name}</h3>
-                  <span className={"tarot-online-status" + (active ? " is-active" : "")}>{active ? "ACTIVE" : "WAITING TO START"}</span>
-                </div>
-                <div className="tarot-online-room-settings">
-                  <span>{room.settings.timerMinutes} MIN TIMER</span>
-                  <span>{room.settings.deckCount} {room.settings.deckCount === 1 ? "DECK" : "DECKS"}</span>
-                  <span>{room.playerCount}/{room.settings.playerCount} PLAYERS</span>
-                </div>
-                <div className="tarot-online-room-actions">
-                  {!active && <button disabled={full || busyRoomId === room.id} onClick={() => enterRoom(room, "PLAYER")}>{busyRoomId === room.id ? "PLEASE WAIT…" : "JOIN"}</button>}
-                  {active && <button className="is-watch" disabled={busyRoomId === room.id || room.spectatorCount >= 20} onClick={() => enterRoom(room, "SPECTATOR")}>{busyRoomId === room.id ? "PLEASE WAIT…" : "WATCH"}</button>}
-                </div>
-              </article>
-            );
-          })}
+          ) : (
+            <div className="tarot-online-room-grid">
+              {rooms.map((room) => {
+                const active = room.status === "ACTIVE";
+                const full = room.playerCount >= room.settings.playerCount;
+                const spectatorsFull = room.spectatorCount >= 20;
+                return (
+                  <article className="tarot-online-room-tile" key={room.id}>
+                    <div className="tarot-online-mini-board" aria-hidden="true">
+                      {Array.from({ length: 35 }, (_, index) => <span key={index} />)}
+                    </div>
+                    <div className="tarot-online-tile-overlay">
+                      <h2>{active ? "ACTIVE" : "WAITING TO START…"}</h2>
+                      <div className="tarot-online-tile-details">
+                        <span>{room.settings.playerCount} PLAYERS</span>
+                        <span>{room.settings.timerMinutes} MIN TIMER</span>
+                        <span>{room.settings.deckCount} {room.settings.deckCount === 1 ? "DECK" : "DECKS"}</span>
+                      </div>
+                    </div>
+                    <div className="tarot-online-tile-actions">
+                      <button disabled={active || full || busyRoomId === room.id} onClick={() => enterRoom(room, "PLAYER")}>
+                        {busyRoomId === room.id ? "…" : "JOIN"}
+                      </button>
+                      <button className="is-watch" disabled={spectatorsFull || busyRoomId === room.id} onClick={() => enterRoom(room, "SPECTATOR")}>
+                        {busyRoomId === room.id ? "…" : "WATCH"}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
-
-        <button className="tarot-online-leaderboards" disabled>LEADERBOARDS · COMING SOON</button>
+        <button className="tarot-online-leaderboards" onClick={() => router.push("/tarot-game/online/leaderboards")}>LEADERBOARDS</button>
       </section>
     </main>
   );
