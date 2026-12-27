@@ -821,3 +821,49 @@
   background:linear-gradient(180deg,#665237,#34291d);
   color:#fff0ce;
 }
+
+
+/* Tarocchi online layout locks and chat controls */
+.tarot-online-chat-panel { position:relative; }
+.tarot-online-chat-messages { scrollbar-width:none; -ms-overflow-style:none; }
+.tarot-online-chat-messages::-webkit-scrollbar { display:none; width:0; height:0; }
+.tarot-online-chat-header { position:relative; }
+.tarot-online-people-trigger {
+  padding:0; border:0; background:transparent; color:#8a6b3e; font:inherit;
+  font-weight:700; letter-spacing:inherit; cursor:pointer;
+}
+.tarot-online-people-trigger:hover { color:#594326; }
+.tarot-online-people-menu {
+  position:absolute; z-index:20; top:58px; left:18px; right:18px;
+  padding:12px; border:1px solid #c9b995; border-radius:8px;
+  background:#fffaf0; color:#51432f; box-shadow:0 12px 28px rgba(35,25,12,.2);
+}
+.tarot-online-people-list { display:flex; flex-direction:column; gap:7px; }
+.tarot-online-person-row { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:30px; }
+.tarot-online-person-row span { min-width:0; overflow-wrap:anywhere; text-align:left; font-size:.76rem; }
+.tarot-online-person-row button {
+  flex:none; min-width:66px; padding:5px 8px; border:1px solid #b38b4f;
+  border-radius:5px; background:#f1e5ce; color:#71542e; font-size:.58rem;
+  font-weight:700; letter-spacing:.06em; cursor:pointer;
+}
+.tarot-online-mute-chat {
+  display:flex; align-items:center; gap:8px; margin-top:11px; padding-top:10px;
+  border-top:1px solid rgba(142,112,67,.25); color:#715a39; font-size:.7rem;
+}
+.tarot-online-mute-chat input { accent-color:#8a6b3e; }
+.tarot-online-hand-card { width:91px; min-width:91px; max-width:91px; flex:0 0 91px; }
+.tarot-online-hand-card > .tarot-card { width:91px; min-width:91px; flex:0 0 91px; }
+.tarot-online-table-surface .opponent-zone,
+.tarot-online-table-surface .your-zone { min-width:0; width:100%; box-sizing:border-box; }
+.tarot-online-table-surface .placement-grid { width:100%; min-width:0; box-sizing:border-box; }
+.player-zones.building-phase-layout.has-expanded-opponent.online-preview-small {
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  column-gap:24px;
+  row-gap:22px;
+  align-items:start;
+}
+.player-zones.building-phase-layout.has-expanded-opponent.online-preview-small .opponent-zone,
+.player-zones.building-phase-layout.has-expanded-opponent.online-preview-small .your-zone {
+  grid-column:span 1;
+  justify-self:stretch;
+}
