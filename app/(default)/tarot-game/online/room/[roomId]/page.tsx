@@ -333,7 +333,7 @@ export default function TarotOnlineRoomPage() {
               <div className="hand-heading"><span className="panel-kicker">YOUR HAND ({myHand.length})</span></div>
               <div className="hand-cards tarot-online-real-hand">
                 {sortedHand.map((card) => <div role="button" tabIndex={0} draggable key={card.id} className={"tarot-online-hand-card" + (selectedCardId === card.id ? " is-selected" : "")} onDragStart={(event) => { event.dataTransfer.setData("text/plain", card.id); setSelectedCardId(card.id); }} onClick={() => { setSelectedCardId(selectedCardId === card.id ? null : card.id); setSelectedInfoCard(card); setCardInfoVisible(true); }}>
-                  <CardFace card={card} small /><small>{card.name}</small>
+                  <CardFace card={card} />
                 </div>)}
               </div>
             </section>}
