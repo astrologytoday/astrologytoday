@@ -338,7 +338,7 @@ export async function moveTarotOnlineAllianceCard(roomId: string, fromUid: strin
   });
 }
 
-async function completeAskingInTransaction(tx: any, roomId: string, state: Record<string, any>, excludedUid: string | null = null) {
+async function completeAskingInTransaction(tx: any, roomId: string, state: Record<string, any>, excludedUid: string | null = null, skipHangedUid: string | null = null) {
   const db = getDb(); const engine = engineRef(roomId);
   const engineSnap = await tx.get(engine);
   const privateData = engineSnap.data() ?? {};
@@ -363,7 +363,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   const hands: Record<string, OnlineTarotCard[]> = {};
   handSnaps.forEach((snap, index) => {
     const cards = (snap.data()?.cards ?? []) as OnlineTarotCard[]; hands[order[index]] = cards;
-    if (cards.some((card) => card.name === "The Hanged Man")) hangedHolders.push(order[index]);
+    if (order[index] !== skipHangedUid && cards.some((card) => card.name === "The Hanged Man")) hangedHolders.push(order[index]);
   });
   const hangedHolder = hangedHolders[0] ?? null;
   if (hangedHolder && winningMembers.length > 1 && excludedUid === null) {
@@ -457,8 +457,8 @@ export async function resolveTarotOnlineHangedMan(roomId: string, excludedUid: s
     const holder = String(state.hangedHolderUid ?? "");
     const hand = handRef(roomId, holder); const handSnap = await tx.get(hand);
     const cards = (handSnap.data()?.cards ?? []) as OnlineTarotCard[];
+    await completeAskingInTransaction(tx, roomId, state, excludedUid, holder);
     tx.update(hand, { cards: cards.filter((card) => card.name !== "The Hanged Man"), updatedAt: serverTimestamp() });
-    await completeAskingInTransaction(tx, roomId, state, excludedUid);
   });
 }
 
