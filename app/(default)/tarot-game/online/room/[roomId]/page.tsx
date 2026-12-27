@@ -21,6 +21,14 @@ import {
 import "../../../tarot-game.css";
 import "../../online.css";
 
+function OnlineCardFace({ card, small = false }: { card: OnlineTarotCard; small?: boolean }) {
+  const rankWords: Record<string, string> = { "2":"Two","3":"Three","4":"Four","5":"Five","6":"Six","7":"Seven","8":"Eight","9":"Nine","10":"Ten" };
+  const artworkName = card.name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => rankWords[rank] + " of ");
+  const commonsName = card.name === "Ace of Pentacles" ? "One of Pentacles" : card.name === "Ace of Swords" ? "One of Swords" : artworkName;
+  const imageUrl = "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(commonsName + " (Rider-Waite Smith tarot deck).png") + "?width=500";
+  return <div className={"tarot-card" + (small ? " tarot-card-small" : "")}><span className="tarot-card-inner"><img className="tarot-card-image" src={imageUrl} alt={card.name} loading="lazy" /></span></div>;
+}
+
 type RoomChatMessage = {
   id: string; uid: string; username: string; text: string; system?: boolean; createdAt: Timestamp | null;
 };
@@ -255,7 +263,7 @@ export default function TarotOnlineRoomPage() {
                       {Array.from({ length: 35 }, (_, cell) => {
                         const placed = playerBoard.find((item) => item.cell === cell);
                         return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "") + (isMine && selectedCardId && !placed ? " can-place" : "")} onClick={() => { if (isMine && !placed && game?.phase === "building") void playCard(cell); }} role="button" tabIndex={0} aria-label={placed?.card.name ?? (isMine ? "Place selected card" : "Board space")}>
-                          {placed && <span className="tarot-online-placed-card"><b>{placed.card.glyph}</b><small>{placed.card.name}</small></span>}
+                          {placed && <OnlineCardFace card={placed.card} small /> }
                           {!placed && isMine && selectedCardId && <span className="cell-plus">+</span>}
                         </div>;
                       })}
@@ -271,7 +279,7 @@ export default function TarotOnlineRoomPage() {
               <div className="hand-heading"><span className="panel-kicker">YOUR HAND ({myHand.length})</span></div>
               <div className="hand-cards tarot-online-real-hand">
                 {myHand.map((card) => <button type="button" key={card.id} className={"tarot-online-hand-card" + (selectedCardId === card.id ? " is-selected" : "")} onClick={() => setSelectedCardId(selectedCardId === card.id ? null : card.id)}>
-                  <span>{card.glyph}</span><small>{card.name}</small>
+                  <OnlineCardFace card={card} small /><small>{card.name}</small>
                 </button>)}
               </div>
             </section>}
