@@ -15,7 +15,7 @@ import {
 } from "../../../../../../lib/tarot-online/online";
 import {
   advanceTarotOnlinePhaseIfExpired, initializeTarotOnlineGame, placeTarotOnlineCard, returnTarotOnlineCard,
-  watchTarotOnlineGame, watchTarotOnlineHand,
+  watchTarotOnlineGame, watchTarotOnlineHand, watchTarotOnlineDrawPile,
   type OnlineGameState, type OnlineTarotCard,
 } from "../../../../../../lib/tarot-online/game";
 import { CardFace, cardInfoSymbols, displayCardTitle, formatCardConnections, normalizeCardName, riderWaiteDescription, sortHand, type TarotCardData } from "../../../../../../lib/tarot-game/shared";
@@ -43,6 +43,9 @@ export default function TarotOnlineRoomPage() {
   const [userUid, setUserUid] = useState("");
   const [game, setGame] = useState<OnlineGameState | null>(null);
   const [myHand, setMyHand] = useState<OnlineTarotCard[]>([]);
+  const [drawPileCards, setDrawPileCards] = useState<OnlineTarotCard[]>([]);
+  const [deckViewerOpen, setDeckViewerOpen] = useState(false);
+  const [trashViewerOpen, setTrashViewerOpen] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [selectedInfoCard, setSelectedInfoCard] = useState<OnlineTarotCard | null>(null);
   const [cardInfoVisible, setCardInfoVisible] = useState(false);
@@ -133,6 +136,11 @@ export default function TarotOnlineRoomPage() {
     if (!userUid || !joined || !room || room.status !== "ACTIVE") return;
     return watchTarotOnlineHand(roomId, userUid, setMyHand, (watchError) => setGameError(watchError.message));
   }, [userUid, joined, room?.status, roomId]);
+
+  useEffect(() => {
+    if (!room || room.status !== "ACTIVE") return;
+    return watchTarotOnlineDrawPile(roomId, setDrawPileCards, (watchError) => setGameError(watchError.message));
+  }, [room?.status, roomId]);
 
   useEffect(() => {
     if (!game || game.phase !== "building" || !game.buildStartedAt) return;
@@ -306,8 +314,8 @@ export default function TarotOnlineRoomPage() {
                 {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
               </div>
               {game?.phase === "building" && !showAllOpponentBoards && <div className="table-decks">
-                <div className="table-deck-button prize-deck"><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{game.drawPileCount ?? 0} cards</small></div>
-                <div className="table-deck-button trash-deck"><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{game.trashPileCount ?? 0} cards</small></div>
+                <button type="button" className="table-deck-button prize-deck" onClick={() => setDeckViewerOpen(true)}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{drawPileCards.length} cards</small></button>
+                <button type="button" className="table-deck-button trash-deck" onClick={() => setTrashViewerOpen(true)}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{game.trashPileCount ?? 0} cards</small></button>
               </div>}
               {game?.phase === "building" && !showAllOpponentBoards && selectedInfoCard && <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information">
                 <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}>
@@ -340,6 +348,15 @@ export default function TarotOnlineRoomPage() {
         {room.status === "WAITING" ? <button onClick={() => void enter("PLAYER")} disabled={busy}>JOIN ROOM</button> : <button onClick={() => void enter("SPECTATOR")} disabled={busy}>WATCH GAME</button>}
       </section>}
       {canReturnToLobby && <button type="button" className="tarot-online-spectator-back" onClick={() => void exitRoom()}>BACK TO LOBBY</button>}
+      {deckViewerOpen && <div className="game-modal-backdrop"><section className="game-modal tarot-online-pile-modal" role="dialog" aria-modal="true">
+        <p className="panel-kicker">DECK</p><h2>Cards remaining</h2><p>{drawPileCards.length} cards remaining in the deck</p>
+        <div className="prize-pile-gallery">{drawPileCards.map((card, index) => <div key={card.id + "-deck-" + index}><CardFace card={card as TarotCardData} onClick={() => { setSelectedInfoCard(card); setCardInfoVisible(true); }} /><small>{card.name} · {card.points} pts</small></div>)}</div>
+        <button className="quiet-button" onClick={() => setDeckViewerOpen(false)}>Close deck</button>
+      </section></div>}
+      {trashViewerOpen && <div className="game-modal-backdrop"><section className="game-modal tarot-online-pile-modal" role="dialog" aria-modal="true">
+        <p className="panel-kicker">TRASH PILE</p><h2>Discarded cards</h2><p>{game?.trashPileCount ?? 0} cards</p><p className="tarot-online-empty-pile">The trash pile is empty.</p>
+        <button className="quiet-button" onClick={() => setTrashViewerOpen(false)}>Close trash pile</button>
+      </section></div>}
       {room && firstNoticeOpen && game && <div className="game-modal-backdrop first-asking-backdrop"><section className="game-modal first-asking-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">THE FIRST MOVE</p><h2>{firstAskingName} is the first to start an alliance.</h2>
         <button className="gold-button" onClick={() => { setFirstNoticeOpen(false); if (!soundMuted) void audioRef.current?.play().catch(() => undefined); }}>Continue</button>
