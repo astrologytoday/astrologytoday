@@ -2,7 +2,7 @@
 
 import { getApp, getApps, initializeApp } from "firebase/app";
 import {
-  browserSessionPersistence,
+  browserLocalPersistence,
   getAuth,
   setPersistence,
   signInAnonymously,
@@ -79,7 +79,7 @@ export async function getTarotOnlineUser() {
   if (!onlineAuthReady) {
     onlineAuthReady = (async () => {
       await auth.authStateReady();
-      await setPersistence(auth, browserSessionPersistence);
+      await setPersistence(auth, browserLocalPersistence);
       if (auth.currentUser) return auth.currentUser;
       const credential = await signInAnonymously(auth);
       return credential.user;
@@ -220,7 +220,7 @@ export function watchTarotRooms(
   );
 }
 
-export async function createTarotRoom(input: {
+async function createTarotRoomInternal(input: {
   username: string;
   playerCount: number;
   timerMinutes: number;
@@ -276,6 +276,23 @@ export async function createTarotRoom(input: {
   });
 
   return { roomId: roomRef.id, username: normalized.username, uid: user.uid };
+}
+
+
+let createRoomInFlight: Promise<{ roomId: string; username: string; uid: string }> | null = null;
+
+/** Deduplicates rapid double-clicks and repeated submit events in the same tab. */
+export function createTarotRoom(input: {
+  username: string;
+  playerCount: number;
+  timerMinutes: number;
+  deckCount: number;
+}) {
+  if (createRoomInFlight) return createRoomInFlight;
+  createRoomInFlight = createTarotRoomInternal(input).finally(() => {
+    createRoomInFlight = null;
+  });
+  return createRoomInFlight;
 }
 
 export async function joinTarotRoom(roomId: string, username: string, role: "PLAYER" | "SPECTATOR" = "PLAYER") {
@@ -424,4 +441,46 @@ export function watchTarotRoom(
     (snapshot) => callback(snapshot.exists() ? roomFromSnapshot(snapshot.id, snapshot.data()) : null),
     (error) => onError?.(error),
   );
+}
+
+
+/** Removes the current member from a room and reconciles seat counts atomically. */
+export async function leaveTarotRoom(roomId: string) {
+  const { db } = getOnlineFirebase();
+  const user = await getTarotOnlineUser();
+  const roomRef = doc(db, ROOM_COLLECTION, roomId);
+  const memberRef = doc(db, ROOM_COLLECTION, roomId, "players", user.uid);
+  let releasedUsername = "";
+  await runTransaction(db, async (transaction) => {
+    const [roomSnap, memberSnap] = await Promise.all([
+      transaction.get(roomRef),
+      transaction.get(memberRef),
+    ]);
+    if (!roomSnap.exists() || !memberSnap.exists()) return;
+    const room = roomSnap.data();
+    const member = memberSnap.data();
+    releasedUsername = String(member.username ?? "");
+    const membersQuery = collection(db, ROOM_COLLECTION, roomId, "players");
+    // The room keeps authoritative counters so leaving does not depend on a client-side list.
+    const isPlayer = member.role === "PLAYER";
+    const nextPlayers = Math.max(0, Number(room.playerCount ?? 0) - (isPlayer ? 1 : 0));
+    const nextSpectators = Math.max(0, Number(room.spectatorCount ?? 0) - (isPlayer ? 0 : 1));
+    transaction.delete(memberRef);
+    if (isPlayer && nextPlayers === 0) {
+      transaction.delete(roomRef);
+    } else {
+      const update: Record<string, unknown> = {
+        playerCount: nextPlayers,
+        spectatorCount: nextSpectators,
+        updatedAt: serverTimestamp(),
+      };
+      if (isPlayer && room.creatorUid === user.uid && room.status === "WAITING") {
+        update.creatorUid = "";
+        update.creatorUsername = "";
+      }
+      transaction.update(roomRef, update);
+    }
+    void membersQuery;
+  });
+  if (releasedUsername) await releaseTarotUsername(releasedUsername).catch(() => undefined);
 }
