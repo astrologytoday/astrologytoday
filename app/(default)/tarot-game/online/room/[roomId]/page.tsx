@@ -314,7 +314,7 @@ export default function TarotOnlineRoomPage() {
                     </div>;
                   })}
                 </div>}
-                {myRole !== "SPECTATOR" && <div className="player-zone your-zone" style={{transform:`translate(${Number(boardOffsetX)}px, ${Number(boardOffsetY)}px)`, ...(showAllOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
+                {myRole !== "SPECTATOR" && !(room.status === "ACTIVE" && userUid && !playerOrder.includes(userUid)) && <div className="player-zone your-zone" style={{transform:`translate(${Number(boardOffsetX)}px, ${Number(boardOffsetY)}px)`, ...(showAllOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
                   <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>YOUR TABLE</small></div></div>
                   <div className="placement-grid">
                     {Array.from({ length: 35 }, (_, cell) => {
