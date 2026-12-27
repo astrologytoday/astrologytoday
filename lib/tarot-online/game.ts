@@ -631,7 +631,7 @@ export async function finishTarotOnlineAlliance(roomId: string, forceAuto = fals
     const expired = Date.now() >= started + ALLIANCE_SECONDS * 1000;
     if (!forceAuto && user.uid !== proposer) throw new Error("Only the alliance proposer can end this turn.");
     if (forceAuto && !expired) return;
-    if (expired || forceAuto) {
+    if (forceAuto) {
       const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
       const members = state.allianceMembers as string[];
       state.boards = autoArrangeAllianceBoards(boards, members, proposer);
@@ -655,7 +655,7 @@ export async function resolveTarotOnlineAllianceTimer(roomId: string, proposerCo
     const proposer = String(state.allianceProposerUid ?? "");
     const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
     const members = state.allianceMembers as string[];
-    const nextBoards = autoArrangeAllianceBoards(boards, members, proposer);
+    const nextBoards = proposerConnected ? boards : autoArrangeAllianceBoards(boards, members, proposer);
     const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
     if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, boards: nextBoards, askingCursor: next });
     else tx.update(ref, { boards: nextBoards, phase: "asking", askingCursor: next, currentAskerUid: queue[next], allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
