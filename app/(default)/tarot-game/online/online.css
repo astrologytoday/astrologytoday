@@ -741,3 +741,25 @@
     grid-template-columns:1fr!important;
   }
 }
+
+.tarot-online-top-link {
+  font-family:Avenir,"Avenir Next",Arial,sans-serif;
+  cursor:pointer;
+}
+.tarot-online-ranked-heading {
+  justify-content:center!important;
+  text-align:center;
+}
+.tarot-online-ranked-heading h2 {
+  width:100%;
+  text-align:center;
+}
+.tarot-online-empty-state {
+  display:grid;
+  justify-items:center;
+  gap:10px;
+}
+.tarot-online-empty-state .tarot-online-create {
+  width:min(260px,100%);
+  margin-top:0;
+}
