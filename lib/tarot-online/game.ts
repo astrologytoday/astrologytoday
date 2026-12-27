@@ -5,12 +5,9 @@ import {
   type Unsubscribe,
 } from "firebase/firestore";
 import { getTarotOnlineUser, getTarotOnlineFirestore } from "./online";
+import { buildDeck, canConnect, shuffle, type TarotCardData } from "../tarot-game/shared";
 
-export type OnlineTarotCard = {
-  id: string; name: string; kind: "PC" | "SC" | "EC" | "WC"; points: number;
-  sign?: string; planet?: string; element?: string; modality?: string;
-  major?: boolean; suit?: string; glyph: string;
-};
+export type OnlineTarotCard = TarotCardData;
 export type OnlineBoardCard = { card: OnlineTarotCard; cell: number; ownerUid: string };
 export type OnlineGamePhase = "building" | "asking" | "results" | "gameover";
 export type OnlineGameState = {
@@ -32,58 +29,6 @@ export type OnlineGameState = {
 
 const GAME_COLLECTION = "tarotGames";
 
-const onlineSignData: [string,string,string,string,string][] = [
-  ["Aries","♈","Fire","Cardinal","Mars"],["Taurus","♉","Earth","Fixed","Venus"],
-  ["Gemini","♊","Air","Mutable","Mercury"],["Cancer","♋","Water","Cardinal","Moon"],
-  ["Leo","♌","Fire","Fixed","Sun"],["Virgo","♍","Earth","Mutable","Mercury"],
-  ["Libra","♎","Air","Cardinal","Venus"],["Scorpio","♏","Water","Fixed","Mars"],
-  ["Sagittarius","♐","Fire","Mutable","Jupiter"],["Capricorn","♑","Earth","Cardinal","Saturn"],
-  ["Aquarius","♒","Air","Fixed","Saturn"],["Pisces","♓","Water","Mutable","Jupiter"],
-];
-const onlineRuler = (sign?: string) => onlineSignData.find((item) => item[0] === sign)?.[4];
-const onlineElement = (sign?: string) => onlineSignData.find((item) => item[0] === sign)?.[2];
-const onlineModality = (sign?: string) => onlineSignData.find((item) => item[0] === sign)?.[3];
-const onlineSisters: Record<string,string> = {
-  Aries:"Libra",Taurus:"Scorpio",Gemini:"Sagittarius",Cancer:"Capricorn",Leo:"Aquarius",Virgo:"Pisces",
-  Libra:"Aries",Scorpio:"Taurus",Sagittarius:"Gemini",Capricorn:"Cancer",Aquarius:"Leo",Pisces:"Virgo",
-};
-const onlineInconjuncts: Record<string,string[]> = {
-  Aries:["Virgo","Scorpio"],Taurus:["Libra","Sagittarius"],Gemini:["Scorpio","Capricorn"],
-  Cancer:["Sagittarius","Aquarius"],Leo:["Capricorn","Pisces"],Virgo:["Aries","Aquarius"],
-  Libra:["Pisces","Taurus"],Scorpio:["Aries","Gemini"],Sagittarius:["Taurus","Cancer"],
-  Capricorn:["Gemini","Leo"],Aquarius:["Cancer","Virgo"],Pisces:["Libra","Leo"],
-};
-function onlineMajorAllows(major: OnlineTarotCard, other: OnlineTarotCard) {
-  if (!major.sign || !other.sign) return false;
-  if (major.sign === other.sign || onlineSisters[major.sign] === other.sign) return true;
-  if (onlineInconjuncts[major.sign]?.includes(other.sign)) return false;
-  if (onlineModality(major.sign) === onlineModality(other.sign) && onlineElement(major.sign) !== onlineElement(other.sign)) return false;
-  const ruler = onlineRuler(major.sign);
-  return other.planet === ruler || onlineRuler(other.sign) === ruler;
-}
-function onlineCanConnect(a: OnlineTarotCard, b: OnlineTarotCard) {
-  if (a.name === "The Fool" || b.name === "The Fool") return true;
-  if (a.kind === "WC" || b.kind === "WC") return false;
-  const restricted: Record<string,string> = {
-    "The Emperor":"Fire","The Hierophant":"Earth","The Lovers":"Air","The Chariot":"Water",
-    Strength:"Fire","The Hermit":"Earth",Justice:"Air",Death:"Water",Temperance:"Fire",
-    "The Devil":"Earth","The Star":"Air","The Moon":"Water",
-  };
-  const restrictedAcePage = (major: OnlineTarotCard, element: OnlineTarotCard) =>
-    major.major === true && element.kind === "EC" && /^(Ace|Page) of /.test(element.name) &&
-    restricted[major.name] === element.element;
-  if (a.kind === "EC" && b.kind === "SC") return !restrictedAcePage(b,a) && a.element === b.element;
-  if (b.kind === "EC" && a.kind === "SC") return !restrictedAcePage(a,b) && b.element === a.element;
-  if (a.kind === "PC" && b.kind === "SC") return b.planet === a.planet || onlineRuler(b.sign) === a.planet;
-  if (b.kind === "PC" && a.kind === "SC") return a.planet === b.planet || onlineRuler(a.sign) === b.planet;
-  if (a.kind === "SC" && b.kind === "SC") {
-    if (a.major && b.major) return a.name !== b.name && onlineMajorAllows(a,b) && onlineMajorAllows(b,a);
-    if (a.major) return onlineMajorAllows(a,b);
-    if (b.major) return onlineMajorAllows(b,a);
-    return !!a.sign && !!b.sign && (a.sign === b.sign || onlineSisters[a.sign] === b.sign);
-  }
-  return false;
-}
 function onlinePlacementIsValid(card: OnlineTarotCard, cell: number, field: OnlineBoardCard[]) {
   const col = cell % 7;
   const adjacentCells = [
@@ -93,8 +38,8 @@ function onlinePlacementIsValid(card: OnlineTarotCard, cell: number, field: Onli
     ...(col < 6 ? [cell + 1] : []),
   ];
   const adjacent = adjacentCells.map((n) => field.find((item) => item.cell === n)).filter(Boolean) as OnlineBoardCard[];
-  if (field.length > 0 && adjacent.length === 0) return false;
-  if (!adjacent.every((item) => onlineCanConnect(card,item.card))) return false;
+  // Match Practice: a card may be placed anywhere on the grid, including as a single card.
+  if (!adjacent.every((item) => canConnect(card,item.card))) return false;
   if (card.name === "The Fool" && adjacent.length > 2) return false;
   for (const neighbour of adjacent) {
     if (neighbour.card.name !== "The Fool") continue;
@@ -112,36 +57,7 @@ function getDb() {
 }
 
 function makeDeck(deckCount: number): OnlineTarotCard[] {
-  const signs = [
-    ["Aries","♈","Fire","Cardinal","Mars"],["Taurus","♉","Earth","Fixed","Venus"],
-    ["Gemini","♊","Air","Mutable","Mercury"],["Cancer","♋","Water","Cardinal","Moon"],
-    ["Leo","♌","Fire","Fixed","Sun"],["Virgo","♍","Earth","Mutable","Mercury"],
-    ["Libra","♎","Air","Cardinal","Venus"],["Scorpio","♏","Water","Fixed","Mars"],
-    ["Sagittarius","♐","Fire","Mutable","Jupiter"],["Capricorn","♑","Earth","Cardinal","Saturn"],
-    ["Aquarius","♒","Air","Fixed","Saturn"],["Pisces","♓","Water","Mutable","Jupiter"],
-  ] as const;
-  const majors = [["The Emperor","Aries"],["The Hierophant","Taurus"],["The Lovers","Gemini"],["The Chariot","Cancer"],["Strength","Leo"],["The Hermit","Virgo"],["Justice","Libra"],["Death","Scorpio"],["Temperance","Sagittarius"],["The Devil","Capricorn"],["The Star","Aquarius"],["The Moon","Pisces"]] as const;
-  const planets = [["The Magician","Mercury","☿"],["The High Priestess","Moon","☽"],["The Empress","Venus","♀"],["Wheel of Fortune","Jupiter","♃"],["The Tower","Mars","♂"],["The Sun","Sun","☉"],["The World","Saturn","♄"]] as const;
-  const suits = [
-    {name:"Pentacles",element:"Earth",glyph:"♦",signs:["Capricorn","Taurus","Virgo"],decans:["Jupiter","Mars","Sun","Mercury","Moon","Saturn","Sun","Venus","Mercury"],court:["Virgo","Taurus","Capricorn"]},
-    {name:"Cups",element:"Water",glyph:"♥",signs:["Cancer","Scorpio","Pisces"],decans:["Venus","Mercury","Moon","Mars","Sun","Venus","Saturn","Jupiter","Mars"],court:["Pisces","Scorpio","Cancer"]},
-    {name:"Wands",element:"Fire",glyph:"♣",signs:["Aries","Leo","Sagittarius"],decans:["Mars","Sun","Venus","Saturn","Jupiter","Mars","Mercury","Moon","Saturn"],court:["Sagittarius","Leo","Aries"]},
-    {name:"Swords",element:"Air",glyph:"♠",signs:["Libra","Aquarius","Gemini"],decans:["Moon","Saturn","Jupiter","Venus","Mercury","Moon","Jupiter","Mars","Sun"],court:["Gemini","Aquarius","Libra"]},
-  ];
-  const signInfo = (name:string) => signs.find(s=>s[0]===name);
-  const base: OnlineTarotCard[] = [];
-  planets.forEach(([name,planet,glyph])=>base.push({id:name,name,kind:"PC",points:8,planet,glyph}));
-  majors.forEach(([name,sign])=>{const info=signInfo(sign);base.push({id:name,name,kind:"SC",points:8,sign,planet:info?.[4],element:info?.[2],modality:info?.[3],major:true,glyph:info?.[1]??"✦"});});
-  suits.forEach(suit=>{
-    base.push({id:"Ace of "+suit.name,name:"Ace of "+suit.name,kind:"EC",points:5,element:suit.element,suit:suit.name,glyph:suit.glyph});
-    base.push({id:"Page of "+suit.name,name:"Page of "+suit.name,kind:"EC",points:2,element:suit.element,suit:suit.name,glyph:suit.glyph});
-    for(let n=2;n<=10;n++){const index=n-2;const sign=suit.signs[Math.floor(index/3)];const info=signInfo(sign);base.push({id:n+" of "+suit.name,name:n+" of "+suit.name,kind:"SC",points:1,sign,planet:suit.decans[index],element:suit.element,modality:info?.[3],suit:suit.name,glyph:info?.[1]??"✦"});}
-    ["Knight","Queen","King"].forEach((rank,index)=>{const sign=suit.court[index];const info=signInfo(sign);base.push({id:rank+" of "+suit.name,name:rank+" of "+suit.name,kind:"SC",points:5,sign,planet:info?.[4],element:suit.element,modality:info?.[3],suit:suit.name,glyph:info?.[1]??"✦"});});
-  });
-  base.push({id:"The Fool",name:"The Fool",kind:"WC",points:0,glyph:"☼"},{id:"The Hanged Man",name:"The Hanged Man",kind:"WC",points:0,glyph:"⊹"},{id:"Judgement",name:"Judgement",kind:"WC",points:0,glyph:"♧"});
-  const deck = Array.from({length:deckCount},(_,i)=>base.map(card=>({...card,id:i===0?card.id:`${card.id} [Deck ${i+1}]`}))).flat();
-  for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]];}
-  return deck;
+  return shuffle(buildDeck(deckCount)) as OnlineTarotCard[];
 }
 
 export async function initializeTarotOnlineGame(input: {
