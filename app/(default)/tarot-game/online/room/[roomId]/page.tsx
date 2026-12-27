@@ -240,7 +240,9 @@ export default function TarotOnlineRoomPage() {
   const secondsLeft = game?.phase === "building" && game.buildStartedAt
     ? Math.max(0, Math.ceil((game.buildStartedAt.toMillis() + game.timerSeconds * 1000 - clockNow) / 1000))
     : null;
-  const timerLabel = secondsLeft === null ? "--:--" : `${String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:${String(secondsLeft % 60).padStart(2, "0")}`;
+  const timerLabel = secondsLeft === null
+    ? room?.status === "WAITING" ? `${String(room.settings.timerMinutes).padStart(2, "0")}:00` : "--:--"
+    : `${String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:${String(secondsLeft % 60).padStart(2, "0")}`;
 
   return (
     <main className="tarot-game-shell tarot-online-board-shell">
