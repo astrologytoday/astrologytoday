@@ -43,6 +43,7 @@ export default function TarotOnlineRoomPage() {
   const [room, setRoom] = useState<TarotOnlineRoom | null>(null);
   const [roomLoaded, setRoomLoaded] = useState(false);
   const [players, setPlayers] = useState<TarotOnlinePlayer[]>([]);
+  const [playersLoaded, setPlayersLoaded] = useState(false);
   const [username, setUsername] = useState("");
   const [joined, setJoined] = useState(false);
   const [error, setError] = useState("");
@@ -96,7 +97,7 @@ export default function TarotOnlineRoomPage() {
   useEffect(() => {
     if (roomLoaded && room === null && joined) router.replace("/tarot-game/online");
   }, [roomLoaded, room, joined, router]);
-  useEffect(() => watchTarotRoomPlayers(roomId, setPlayers, (watchError) => setError(watchError.message)), [roomId]);
+  useEffect(() => watchTarotRoomPlayers(roomId, (nextPlayers) => { setPlayers(nextPlayers); setPlayersLoaded(true); }, (watchError) => setError(watchError.message)), [roomId]);
 
   useEffect(() => {
     if (!userUid) return;
@@ -169,8 +170,10 @@ export default function TarotOnlineRoomPage() {
         const deadline = game.buildStartedAt.toMillis() + game.timerSeconds * 1000;
         if (now >= deadline) void advanceTarotOnlinePhaseIfExpired(roomId).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to advance the game timer."));
       }
-      if (game.phase === "alliance" && game.allianceProposerUid) {
-        const proposerConnected = players.some((player) => player.uid === game.allianceProposerUid && player.connected);
+      if (playersLoaded && game.phase === "alliance" && game.allianceProposerUid) {
+        const proposer = players.find((player) => player.uid === game.allianceProposerUid);
+        const lastSeen = proposer?.lastSeenAt?.toMillis() ?? proposer?.joinedAt?.toMillis() ?? 0;
+        const proposerConnected = !!proposer && proposer.connected && (!lastSeen || now - lastSeen < 45000);
         void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve the alliance turn."));
       }
       if (game.phase === "hanged" && game.hangedHolderUid && !players.some((player) => player.uid === game.hangedHolderUid && player.connected)) {
@@ -180,7 +183,7 @@ export default function TarotOnlineRoomPage() {
     updateClock();
     const interval = window.setInterval(updateClock, 1000);
     return () => window.clearInterval(interval);
-  }, [game?.phase, game?.buildStartedAt, game?.timerSeconds, game?.allianceStartedAt, game?.allianceProposerUid, game?.hangedHolderUid, players, roomId]);
+  }, [game?.phase, game?.buildStartedAt, game?.timerSeconds, game?.allianceStartedAt, game?.allianceProposerUid, game?.hangedHolderUid, players, playersLoaded, roomId]);
 
   useEffect(() => {
     if (!room || room.status !== "ACTIVE" || !userUid || room.creatorUid !== userUid) return;
@@ -490,7 +493,7 @@ export default function TarotOnlineRoomPage() {
                     </div>
                   })}
                 </div>}
-                {myRole !== "SPECTATOR" && !(room.status === "ACTIVE" && userUid && !playerOrder.includes(userUid)) && <div className="player-zone your-zone" style={{transform:showAllOpponentBoards ? "none" : "translate(-96px, 0px)", ...(showAllOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
+                {myRole !== "SPECTATOR" && !(room.status === "ACTIVE" && userUid && !playerOrder.includes(userUid)) && <div className="player-zone your-zone" style={{transform:shouldShowOpponentBoards ? "none" : "translate(-96px, 0px)", ...(shouldShowOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
                   <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>{isAllianceMember ? "ALLIANCE MEMBER" : "YOUR TABLE"}</small></div>
                     {isCurrentAsker && <button type="button" className="quiet-button tarot-online-pass-turn" onClick={() => void passAllianceTurn()}>PASS</button>}
                     {isAllianceProposer && <button type="button" className="gold-button tarot-online-end-alliance" onClick={() => void endAllianceTurn()}>END TURN</button>}
