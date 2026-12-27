@@ -118,7 +118,10 @@ async function runAbandonedRoomCleanup(): Promise<number> {
       const activePlayers = activeMembers.filter((member) => member.data().role === "PLAYER");
       const activeSpectators = activeMembers.filter((member) => member.data().role === "SPECTATOR");
       const staleMembers = presentMembers.filter((member) => !activeMembers.some((active) => active.id === member.id));
-      const claimEntries = presentMembers.map((member) => ({ member, ref: String(member.data().usernameLower ?? "") ? doc(db, USERNAME_COLLECTION, String(member.data().usernameLower)) : null })).filter((entry): entry is { member: typeof presentMembers[number]; ref: ReturnType<typeof doc> } => !!entry.ref);
+      const claimEntries = presentMembers.flatMap((member) => {
+        const usernameLower = String(member.data().usernameLower ?? "");
+        return usernameLower ? [{ member, ref: doc(db, USERNAME_COLLECTION, usernameLower) }] : [];
+      });
       const claimSnapshots = await Promise.all(claimEntries.map((entry) => transaction.get(entry.ref)));
       const releaseClaimsFor = (members: typeof presentMembers) => {
         const memberIds = new Set(members.map((member) => member.id));
