@@ -6,6 +6,7 @@ import {
   attachTarotUsernameExitCleanup,
   getTarotOnlineUser,
   joinTarotRoom,
+  leaveTarotRoom,
   startTarotPresenceHeartbeat,
   watchTarotRoom,
   watchTarotRoomPlayers,
@@ -34,7 +35,7 @@ export default function TarotOnlineRoomPage() {
   useEffect(() => {
     let cancelled = false;
     void getTarotOnlineUser().then((user) => { if (!cancelled) setUserUid(user.uid); }).catch((authError) => { if (!cancelled) setError(authError instanceof Error ? authError.message : "Unable to connect."); });
-    const saved = window.sessionStorage.getItem("tarot-online-username-v1");
+    const saved = window.localStorage.getItem("tarot-online-username-v1");
     if (saved) setUsername(saved);
     return () => { cancelled = true; };
   }, []);
@@ -63,7 +64,7 @@ export default function TarotOnlineRoomPage() {
     setError("");
     try {
       const result = await joinTarotRoom(roomId, username, role);
-      window.sessionStorage.setItem("tarot-online-username-v1", result.username);
+      window.localStorage.setItem("tarot-online-username-v1", result.username);
       setUsername(result.username);
       setJoined(true);
     } catch (joinError) {
@@ -139,7 +140,7 @@ export default function TarotOnlineRoomPage() {
           ) : (
             <div className="tarot-online-presence">
               <p className="tarot-online-waiting-message">
-                {room.status === "WAITING" ? <>Waiting to start<span className="tarot-online-dots"><i>.</i><i>.</i><i>.</i></span></> : "The room is full."}
+                {room.status === "WAITING" ? <>Waiting to start<span className="tarot-online-dots"><i>.</i><i>.</i><i>.</i></span></> : "The game has started."}
               </p>
               <p>{room.status === "WAITING" ? "The game will begin automatically when all player seats are filled." : "Preparing the shared game board…"}</p>
             </div>
@@ -191,7 +192,14 @@ export default function TarotOnlineRoomPage() {
             {spectators.length > 0 && <><div><h3>SPECTATORS</h3><span>{spectators.length}/20</span></div>{spectators.map((player) => <p key={player.uid}><span>{player.username}</span><small>WATCHING</small></p>)}</>}
           </div>
           {error && <p className="tarot-online-error" role="alert">{error}</p>}
-          <button className="tarot-online-leaderboards" onClick={() => router.push("/tarot-game/online")}>BACK TO LOBBY</button>
+          <button className="tarot-online-leaderboards" onClick={async () => {
+            if (joined) {
+              try { await leaveTarotRoom(roomId); } catch (leaveError) {
+                setError(leaveError instanceof Error ? leaveError.message : "Unable to leave the room cleanly.");
+              }
+            }
+            router.push("/tarot-game/online");
+          }}>LEAVE ROOM</button>
         </section>
       )}
     </main>
