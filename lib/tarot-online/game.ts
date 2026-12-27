@@ -9,7 +9,15 @@ import { buildDeck, canConnect, shuffle, type TarotCardData } from "../tarot-gam
 
 export type OnlineTarotCard = TarotCardData;
 export type OnlineBoardCard = { card: OnlineTarotCard; cell: number; ownerUid: string };
-export type OnlineGamePhase = "building" | "asking" | "results" | "gameover";
+export type OnlineGamePhase = "building" | "asking" | "voting" | "alliance" | "hanged" | "results" | "gameover";
+export type OnlineInvite = {
+  fromUid: string;
+  targetUid: string;
+  requestTeam: string[];
+  targetTeam: string[];
+  votes: Record<string, boolean>;
+  forced?: boolean;
+};
 export type OnlineGameState = {
   roomId: string;
   status: "ACTIVE" | "COMPLETED";
@@ -26,196 +34,497 @@ export type OnlineGameState = {
   secondsRemaining: number;
   timerSeconds: number;
   buildStartedAt: Timestamp | null;
+  phaseStartedAt: Timestamp | null;
+  allianceProposerUid: string | null;
+  allianceMembers: string[];
+  allianceStartedAt: Timestamp | null;
+  askingQueue: string[];
+  askingCursor: number;
+  currentAskerUid: string | null;
+  alliances: string[][];
+  pendingInvite: OnlineInvite | null;
+  hangedHolderUid: string | null;
+  hangedTargets: string[];
+  winningTeam: string[];
+  roundAwards: Record<string, number>;
+  roundPrizeCounts: Record<string, number>;
+  roundTie: boolean;
+  gameWinner: string | null;
   updatedAt: Timestamp | null;
 };
 
-const GAME_COLLECTION = "tarotGames";
+export type OnlineGamePiles = {
+  drawPile: OnlineTarotCard[];
+  trashPile: OnlineTarotCard[];
+  prizePiles: Record<string, OnlineTarotCard[]>;
+};
 
-function onlinePlacementIsValid(card: OnlineTarotCard, cell: number, field: OnlineBoardCard[]) {
+const GAME_COLLECTION = "tarotGames";
+const ALLIANCE_SECONDS = 120;
+
+function getDb() { return getTarotOnlineFirestore(); }
+function gameRef(roomId: string) { return doc(getDb(), GAME_COLLECTION, roomId); }
+function engineRef(roomId: string) { return doc(getDb(), GAME_COLLECTION, roomId, "private", "engine"); }
+function handRef(roomId: string, uid: string) { return doc(getDb(), GAME_COLLECTION, roomId, "hands", uid); }
+function nameOf(game: Record<string, any>, uid: string) { return String(game.playerNames?.[uid] ?? uid); }
+function groupFor(alliances: string[][], uid: string) { return alliances.find((group) => group.includes(uid)) ?? [uid]; }
+function mergeGroups(alliances: string[][], members: string[]) {
+  const matching = alliances.filter((group) => group.some((uid) => members.includes(uid)));
+  return [...alliances.filter((group) => !matching.includes(group)), Array.from(new Set([...members, ...matching.flat()]))];
+}
+function neighbours(cell: number) {
   const col = cell % 7;
-  const adjacentCells = [
-    ...(cell >= 7 ? [cell - 7] : []),
-    ...(cell < 28 ? [cell + 7] : []),
-    ...(col > 0 ? [cell - 1] : []),
-    ...(col < 6 ? [cell + 1] : []),
-  ];
-  const adjacent = adjacentCells.map((n) => field.find((item) => item.cell === n)).filter(Boolean) as OnlineBoardCard[];
-  // Match Practice: a card may be placed anywhere on the grid, including as a single card.
-  if (!adjacent.every((item) => canConnect(card,item.card))) return false;
+  return [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])].filter((n) => n >= 0 && n < 35);
+}
+function placementIsValid(card: OnlineTarotCard, cell: number, field: OnlineBoardCard[]) {
+  const adjacent = neighbours(cell).map((n) => field.find((item) => item.cell === n)).filter(Boolean) as OnlineBoardCard[];
+  if (!adjacent.every((item) => canConnect(card, item.card))) return false;
   if (card.name === "The Fool" && adjacent.length > 2) return false;
   for (const neighbour of adjacent) {
     if (neighbour.card.name !== "The Fool") continue;
-    const neighbourCol = neighbour.cell % 7;
-    const cells = [neighbour.cell - 7,neighbour.cell + 7,...(neighbourCol > 0 ? [neighbour.cell - 1] : []),...(neighbourCol < 6 ? [neighbour.cell + 1] : [])];
-    const degree = cells.filter((n) => field.some((item) => item.cell === n)).length;
-    if (degree >= 2) return false;
+    if (neighbours(neighbour.cell).filter((n) => n !== cell && field.some((item) => item.cell === n)).length >= 2) return false;
   }
   return true;
 }
-
-
-function getDb() {
-  return getTarotOnlineFirestore();
+function connectedComponents(field: OnlineBoardCard[]) {
+  const byCell = new Map(field.map((item) => [item.cell, item]));
+  const visited = new Set<number>();
+  const components: OnlineBoardCard[][] = [];
+  for (const item of field) {
+    if (visited.has(item.cell)) continue;
+    const component: OnlineBoardCard[] = [];
+    const stack = [item.cell];
+    visited.add(item.cell);
+    while (stack.length) {
+      const cell = stack.pop()!;
+      const current = byCell.get(cell);
+      if (current) component.push(current);
+      for (const next of neighbours(cell)) {
+        if (byCell.has(next) && !visited.has(next)) { visited.add(next); stack.push(next); }
+      }
+    }
+    components.push(component);
+  }
+  return components;
 }
-
-function makeDeck(deckCount: number): OnlineTarotCard[] {
-  return shuffle(buildDeck(deckCount)) as OnlineTarotCard[];
+function bestString(field: OnlineBoardCard[]) {
+  return connectedComponents(field).sort((a, b) =>
+    b.reduce((sum, item) => sum + item.card.points, 0) - a.reduce((sum, item) => sum + item.card.points, 0) || b.length - a.length
+  )[0] ?? [];
+}
+function bestAllianceLine(cards: OnlineTarotCard[]) {
+  const unique = Array.from(new Map(cards.map((card) => [card.id, card])).values());
+  const ordered = unique.slice().sort((a, b) => b.points - a.points);
+  let best: OnlineTarotCard[] = [];
+  let bestScore = -1;
+  let visitedNodes = 0;
+  const walk = (path: OnlineTarotCard[], remaining: OnlineTarotCard[]) => {
+    if (++visitedNodes > 30000) return;
+    const score = path.reduce((sum, card) => sum + card.points, 0);
+    if (score > bestScore || (score === bestScore && path.length > best.length)) { best = path; bestScore = score; }
+    if (path.length >= 35) return;
+    const tail = path[path.length - 1];
+    for (const next of remaining) {
+      if (tail && !canConnect(tail, next)) continue;
+      if (tail?.name === "The Fool" && path.length > 1) continue;
+      if (next.name === "The Fool" && path.length && path.length > 1) continue;
+      walk([...path, next], remaining.filter((card) => card.id !== next.id));
+      if (visitedNodes > 30000) return;
+    }
+  };
+  for (const first of ordered) {
+    walk([first], ordered.filter((card) => card.id !== first.id));
+    if (visitedNodes > 30000) break;
+  }
+  return best;
+}
+function emptyGame(input: { roomId: string; players: { uid: string; username: string }[]; timerSeconds: number; firstUid: string; dealerIndex: number; drawPile: OnlineTarotCard[] }) {
+  const names = Object.fromEntries(input.players.map((player) => [player.uid, player.username]));
+  return {
+    roomId: input.roomId, status: "ACTIVE" as const, phase: "building" as const, round: 1,
+    playerOrder: input.players.map((player) => player.uid), playerNames: names,
+    boards: Object.fromEntries(input.players.map((player) => [player.uid, []])),
+    handCounts: Object.fromEntries(input.players.map((player) => [player.uid, 9])),
+    drawPileCount: input.drawPile.length, trashPileCount: 0,
+    firstAskingUid: input.firstUid, dealerIndex, secondsRemaining: input.timerSeconds,
+    timerSeconds: input.timerSeconds, buildStartedAt: Timestamp.now(), phaseStartedAt: null,
+    allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null,
+    askingQueue: [], askingCursor: 0, currentAskerUid: null, alliances: [],
+    pendingInvite: null, hangedHolderUid: null, hangedTargets: [],
+    winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: false, gameWinner: null,
+    updatedAt: null,
+  };
 }
 
 export async function initializeTarotOnlineGame(input: {
-  roomId: string; creatorUid: string; settings: { playerCount:number; timerMinutes:number; deckCount:number };
-  players: {uid:string; username:string; role:"PLAYER"|"SPECTATOR"}[];
+  roomId: string; creatorUid: string; settings: { playerCount: number; timerMinutes: number; deckCount: number };
+  players: { uid: string; username: string; role: "PLAYER" | "SPECTATOR" }[];
 }) {
-  const db=getDb();
-  const user=await getTarotOnlineUser();
-  if(user.uid!==input.creatorUid) throw new Error("Only the room creator can initialize the game.");
-  const players=input.players.filter(p=>p.role==="PLAYER");
-  if(players.length!==input.settings.playerCount) throw new Error("Waiting for all player seats to fill.");
-  const gameRef=doc(db,GAME_COLLECTION,input.roomId);
-  const secretRef=doc(db,GAME_COLLECTION,input.roomId,"private","engine");
-  const deck=makeDeck(input.settings.deckCount);
-  const dealerIndex=0;
-  const firstIndex=Math.floor(Math.random()*players.length);
-  const hands:Record<string,OnlineTarotCard[]>={};
-  players.forEach(p=>hands[p.uid]=[]);
-  for(let pass=0;pass<9;pass++){
-    for(let offset=1;offset<=players.length;offset++){
-      const recipient=players[(dealerIndex+offset)%players.length];
-      const card=deck.shift();
-      if(card) hands[recipient.uid].push(card);
-    }
+  const db = getDb(); const user = await getTarotOnlineUser();
+  if (user.uid !== input.creatorUid) throw new Error("Only the room creator can initialize the game.");
+  const players = input.players.filter((player) => player.role === "PLAYER");
+  if (players.length !== input.settings.playerCount) throw new Error("Waiting for all player seats to fill.");
+  const game = doc(db, GAME_COLLECTION, input.roomId);
+  const engine = doc(db, GAME_COLLECTION, input.roomId, "private", "engine");
+  const deck = shuffle(buildDeck(input.settings.deckCount)) as OnlineTarotCard[];
+  const dealerIndex = 0;
+  const firstIndex = Math.floor(Math.random() * players.length);
+  const hands: Record<string, OnlineTarotCard[]> = Object.fromEntries(players.map((player) => [player.uid, []]));
+  for (let pass = 0; pass < 9; pass++) for (let offset = 1; offset <= players.length; offset++) {
+    const recipient = players[(dealerIndex + offset) % players.length];
+    const card = deck.shift(); if (card) hands[recipient.uid].push(card);
   }
-  const names=Object.fromEntries(players.map(p=>[p.uid,p.username]));
-  const state:OnlineGameState={
-    roomId:input.roomId,status:"ACTIVE",phase:"building",round:1,
-    playerOrder:players.map(p=>p.uid),playerNames:names,
-    boards:Object.fromEntries(players.map(p=>[p.uid,[]])),
-    handCounts:Object.fromEntries(players.map(p=>[p.uid,hands[p.uid].length])),
-    drawPileCount:deck.length,trashPileCount:0,
-    firstAskingUid:players[firstIndex].uid,dealerIndex,
-    secondsRemaining:input.settings.timerMinutes*60,timerSeconds:input.settings.timerMinutes*60,buildStartedAt:null,updatedAt:null,
-  };
-  await runTransaction(db,async tx=>{
-    const existing=await tx.get(gameRef);
-    if(existing.exists()) return;
-    tx.set(gameRef,{...state,buildStartedAt:serverTimestamp(),updatedAt:serverTimestamp()});
-    tx.set(secretRef,{drawPile:deck,creatorUid:user.uid,createdAt:serverTimestamp()});
-    players.forEach(player=>{
-      tx.set(doc(db,GAME_COLLECTION,input.roomId,"hands",player.uid),{
-        cards:hands[player.uid],updatedAt:serverTimestamp(),
-      });
-    });
-  });
-}
-
-/** Watches the shared remaining deck for the Practice-style deck viewer. */
-export function watchTarotOnlineDrawPile(roomId:string,callback:(cards:OnlineTarotCard[])=>void,onError?:(error:Error)=>void):Unsubscribe{
-  return onSnapshot(doc(getDb(),GAME_COLLECTION,roomId,"private","engine"),snap=>{
-    callback(snap.exists() ? ((snap.data().drawPile ?? []) as OnlineTarotCard[]) : []);
-  },error=>onError?.(error));
-}
-
-
-export function watchTarotOnlineGame(roomId:string,callback:(state:OnlineGameState|null)=>void,onError?:(error:Error)=>void):Unsubscribe{
-  return onSnapshot(doc(getDb(),GAME_COLLECTION,roomId),snap=>{
-    if(!snap.exists()){callback(null);return;}
-    const d=snap.data();
-    // Keep the snapshot mapper aligned with OnlineGameState, including pile counts.
-    const drawPileCount = Number(d.drawPileCount ?? 0);
-    const trashPileCount = Number(d.trashPileCount ?? 0);
-    callback({
-      roomId,status:d.status==="COMPLETED"?"COMPLETED":"ACTIVE",
-      phase:(d.phase??"building") as OnlineGamePhase,round:Number(d.round??1),
-      playerOrder:Array.isArray(d.playerOrder)?d.playerOrder:[],
-      playerNames:(d.playerNames??{}) as Record<string,string>,
-      boards:(d.boards??{}) as Record<string,OnlineBoardCard[]>,
-      handCounts:(d.handCounts??{}) as Record<string,number>,
-      drawPileCount,trashPileCount,
-      firstAskingUid:String(d.firstAskingUid??""),dealerIndex:Number(d.dealerIndex??0),
-      secondsRemaining:Number(d.secondsRemaining??0),timerSeconds:Number(d.timerSeconds??180),
-      buildStartedAt:d.buildStartedAt instanceof Timestamp?d.buildStartedAt:null,
-      updatedAt:d.updatedAt instanceof Timestamp?d.updatedAt:null,
-    });
-  },error=>onError?.(error));
-}
-
-export function watchTarotOnlineHand(roomId:string,uid:string,callback:(cards:OnlineTarotCard[])=>void,onError?:(error:Error)=>void):Unsubscribe{
-  return onSnapshot(doc(getDb(),GAME_COLLECTION,roomId,"hands",uid),snap=>{
-    callback(snap.exists()&&Array.isArray(snap.data().cards)?snap.data().cards as OnlineTarotCard[]:[]);
-  },error=>onError?.(error));
-}
-
-/** Atomically moves a card from the acting player's private hand onto their public board. */
-export async function placeTarotOnlineCard(roomId:string,cell:number,cardId:string){
-  if(!Number.isInteger(cell)||cell<0||cell>=35) throw new Error("Choose a valid board space.");
-  const db=getDb();const user=await getTarotOnlineUser();
-  const gameRef=doc(db,GAME_COLLECTION,roomId);
-  const handRef=doc(db,GAME_COLLECTION,roomId,"hands",user.uid);
-  await runTransaction(db,async tx=>{
-    const [gameSnap,handSnap]=await Promise.all([tx.get(gameRef),tx.get(handRef)]);
-    if(!gameSnap.exists()||!handSnap.exists()) throw new Error("The game is not ready.");
-    const game=gameSnap.data();const hand=(handSnap.data().cards??[]) as OnlineTarotCard[];
-    if(game.phase!=="building") throw new Error("The building phase has ended.");
-    if(!(game.playerOrder as string[]).includes(user.uid)) throw new Error("Spectators cannot play cards.");
-    const boards=(game.boards??{}) as Record<string,OnlineBoardCard[]>;
-    const board=boards[user.uid]??[];
-    if(board.some(item=>item.cell===cell)) throw new Error("That board space is occupied.");
-    const card=hand.find(item=>item.id===cardId);
-    if(!card) throw new Error("That card is no longer in your hand.");
-    if(card.name==="The Hanged Man"||card.name==="Judgement") throw new Error("That card is reserved for its special end-of-round effect.");
-    if (!onlinePlacementIsValid(card, cell, board)) throw new Error("That placement would create an invalid connection.");
-    tx.update(handRef,{cards:hand.filter(item=>item.id!==cardId),updatedAt:serverTimestamp()});
-    tx.update(gameRef,{
-      [`boards.${user.uid}`]:[...board,{card,cell,ownerUid:user.uid}],
-      [`handCounts.${user.uid}`]:Math.max(0,hand.length-1),
-      updatedAt:serverTimestamp(),
-    });
-  });
-}
-
-
-/** Returns one of the current player's placed cards to their hand during the building phase. */
-export async function returnTarotOnlineCard(roomId:string,cell:number){
-  if(!Number.isInteger(cell)||cell<0||cell>=35) throw new Error("Choose a valid board space.");
-  const db=getDb();const user=await getTarotOnlineUser();
-  const gameRef=doc(db,GAME_COLLECTION,roomId);
-  const handRef=doc(db,GAME_COLLECTION,roomId,"hands",user.uid);
-  await runTransaction(db,async tx=>{
-    const [gameSnap,handSnap]=await Promise.all([tx.get(gameRef),tx.get(handRef)]);
-    if(!gameSnap.exists()||!handSnap.exists()) throw new Error("The game is not ready.");
-    const game=gameSnap.data();const hand=(handSnap.data().cards??[]) as OnlineTarotCard[];
-    if(game.phase!=="building") throw new Error("The building phase has ended.");
-    if(!(game.playerOrder as string[]).includes(user.uid)) throw new Error("Spectators cannot move cards.");
-    const boards=(game.boards??{}) as Record<string,OnlineBoardCard[]>;
-    const board=boards[user.uid]??[];
-    const placed=board.find(item=>item.cell===cell);
-    if(!placed) return;
-    tx.update(handRef,{cards:[...hand,placed.card],updatedAt:serverTimestamp()});
-    tx.update(gameRef,{
-      [`boards.${user.uid}`]:board.filter(item=>item.cell!==cell),
-      [`handCounts.${user.uid}`]:hand.length+1,
-      updatedAt:serverTimestamp(),
-    });
-  });
-}
-
-
-/** Any connected player may advance the shared phase once the persisted build timer expires. */
-export async function advanceTarotOnlinePhaseIfExpired(roomId: string) {
-  const db = getDb();
-  const gameRef = doc(db, GAME_COLLECTION, roomId);
   await runTransaction(db, async (tx) => {
-    const snap = await tx.get(gameRef);
-    if (!snap.exists()) return;
-    const data = snap.data();
-    if (data.phase !== "building" || !(data.buildStartedAt instanceof Timestamp)) return;
-    const duration = Number(data.timerSeconds ?? 180) * 1000;
-    if (Date.now() < data.buildStartedAt.toMillis() + duration) return;
-    tx.update(gameRef, {
-      phase: "asking",
-      secondsRemaining: 0,
-      phaseChangedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+    const existing = await tx.get(game); if (existing.exists()) return;
+    const state = emptyGame({ roomId: input.roomId, players, timerSeconds: input.settings.timerMinutes * 60, firstUid: players[firstIndex].uid, dealerIndex, drawPile: deck });
+    tx.set(game, state);
+    tx.set(engine, { drawPile: deck, trashPile: [], prizePiles: Object.fromEntries(players.map((player) => [player.uid, []])), creatorUid: user.uid, createdAt: serverTimestamp() });
+    players.forEach((player) => tx.set(handRef(input.roomId, player.uid), { cards: hands[player.uid], updatedAt: serverTimestamp() }));
+  });
+}
+
+export function watchTarotOnlineDrawPile(roomId: string, callback: (cards: OnlineTarotCard[]) => void, onError?: (error: Error) => void): Unsubscribe {
+  return onSnapshot(engineRef(roomId), (snap) => callback(snap.exists() ? (snap.data().drawPile ?? []) as OnlineTarotCard[] : []), (error) => onError?.(error));
+}
+export function watchTarotOnlinePiles(roomId: string, callback: (piles: OnlineGamePiles) => void, onError?: (error: Error) => void): Unsubscribe {
+  return onSnapshot(engineRef(roomId), (snap) => {
+    const data = snap.data() ?? {};
+    callback({ drawPile: (data.drawPile ?? []) as OnlineTarotCard[], trashPile: (data.trashPile ?? []) as OnlineTarotCard[], prizePiles: (data.prizePiles ?? {}) as Record<string, OnlineTarotCard[]> });
+  }, (error) => onError?.(error));
+}
+export function watchTarotOnlineGame(roomId: string, callback: (state: OnlineGameState | null) => void, onError?: (error: Error) => void): Unsubscribe {
+  return onSnapshot(gameRef(roomId), (snap) => {
+    if (!snap.exists()) { callback(null); return; }
+    const d = snap.data();
+    callback({
+      roomId, status: d.status === "COMPLETED" ? "COMPLETED" : "ACTIVE",
+      phase: (d.phase ?? "building") as OnlineGamePhase, round: Number(d.round ?? 1),
+      playerOrder: Array.isArray(d.playerOrder) ? d.playerOrder : [], playerNames: d.playerNames ?? {},
+      boards: d.boards ?? {}, handCounts: d.handCounts ?? {},
+      drawPileCount: Number(d.drawPileCount ?? 0), trashPileCount: Number(d.trashPileCount ?? 0),
+      firstAskingUid: String(d.firstAskingUid ?? ""), dealerIndex: Number(d.dealerIndex ?? 0),
+      secondsRemaining: Number(d.secondsRemaining ?? 0), timerSeconds: Number(d.timerSeconds ?? 180),
+      buildStartedAt: d.buildStartedAt instanceof Timestamp ? d.buildStartedAt : null,
+      phaseStartedAt: d.phaseStartedAt instanceof Timestamp ? d.phaseStartedAt : null,
+      allianceProposerUid: typeof d.allianceProposerUid === "string" ? d.allianceProposerUid : null,
+      allianceMembers: Array.isArray(d.allianceMembers) ? d.allianceMembers : [],
+      allianceStartedAt: d.allianceStartedAt instanceof Timestamp ? d.allianceStartedAt : null,
+      askingQueue: Array.isArray(d.askingQueue) ? d.askingQueue : [], askingCursor: Number(d.askingCursor ?? 0),
+      currentAskerUid: typeof d.currentAskerUid === "string" ? d.currentAskerUid : null,
+      alliances: Array.isArray(d.alliances) ? d.alliances : [], pendingInvite: d.pendingInvite ?? null,
+      hangedHolderUid: typeof d.hangedHolderUid === "string" ? d.hangedHolderUid : null,
+      hangedTargets: Array.isArray(d.hangedTargets) ? d.hangedTargets : [],
+      winningTeam: Array.isArray(d.winningTeam) ? d.winningTeam : [],
+      roundAwards: d.roundAwards ?? {}, roundPrizeCounts: d.roundPrizeCounts ?? {},
+      roundTie: Boolean(d.roundTie), gameWinner: typeof d.gameWinner === "string" ? d.gameWinner : null,
+      updatedAt: d.updatedAt instanceof Timestamp ? d.updatedAt : null,
     });
+  }, (error) => onError?.(error));
+}
+export function watchTarotOnlineHand(roomId: string, uid: string, callback: (cards: OnlineTarotCard[]) => void, onError?: (error: Error) => void): Unsubscribe {
+  return onSnapshot(handRef(roomId, uid), (snap) => callback(snap.exists() && Array.isArray(snap.data().cards) ? snap.data().cards as OnlineTarotCard[] : []), (error) => onError?.(error));
+}
+
+export async function placeTarotOnlineCard(roomId: string, cell: number, cardId: string) {
+  if (!Number.isInteger(cell) || cell < 0 || cell >= 35) throw new Error("Choose a valid board space.");
+  const user = await getTarotOnlineUser(); const db = getDb(); const game = gameRef(roomId); const hand = handRef(roomId, user.uid);
+  await runTransaction(db, async (tx) => {
+    const [gs, hs] = await Promise.all([tx.get(game), tx.get(hand)]);
+    if (!gs.exists() || !hs.exists()) throw new Error("The game is not ready.");
+    const state = gs.data(); const cards = (hs.data().cards ?? []) as OnlineTarotCard[];
+    if (state.phase !== "building") throw new Error("The building phase has ended.");
+    const boards = state.boards ?? {}; const field = (boards[user.uid] ?? []) as OnlineBoardCard[];
+    if (field.some((item) => item.cell === cell)) throw new Error("That board space is occupied.");
+    const card = cards.find((item) => item.id === cardId);
+    if (!card) throw new Error("That card is no longer in your hand.");
+    if (card.name === "The Hanged Man" || card.name === "Judgement") throw new Error("That card is reserved for its special end-of-round effect.");
+    if (!placementIsValid(card, cell, field)) throw new Error("That placement would create an invalid connection.");
+    tx.update(hand, { cards: cards.filter((item) => item.id !== cardId), updatedAt: serverTimestamp() });
+    tx.update(game, { [`boards.${user.uid}`]: [...field, { card, cell, ownerUid: user.uid }], [`handCounts.${user.uid}`]: Math.max(0, cards.length - 1), updatedAt: serverTimestamp() });
+  });
+}
+export async function returnTarotOnlineCard(roomId: string, cell: number) {
+  const user = await getTarotOnlineUser(); const db = getDb(); const game = gameRef(roomId); const hand = handRef(roomId, user.uid);
+  await runTransaction(db, async (tx) => {
+    const [gs, hs] = await Promise.all([tx.get(game), tx.get(hand)]);
+    if (!gs.exists() || !hs.exists()) throw new Error("The game is not ready.");
+    const state = gs.data(); if (state.phase !== "building") throw new Error("The building phase has ended.");
+    const cards = (hs.data().cards ?? []) as OnlineTarotCard[]; const boards = state.boards ?? {};
+    const field = (boards[user.uid] ?? []) as OnlineBoardCard[]; const placed = field.find((item) => item.cell === cell); if (!placed) return;
+    tx.update(hand, { cards: [...cards, placed.card], updatedAt: serverTimestamp() });
+    tx.update(game, { [`boards.${user.uid}`]: field.filter((item) => item.cell !== cell), [`handCounts.${user.uid}`]: cards.length + 1, updatedAt: serverTimestamp() });
+  });
+}
+
+export async function advanceTarotOnlinePhaseIfExpired(roomId: string) {
+  const db = getDb(); const ref = gameRef(roomId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref); if (!snap.exists()) return;
+    const state = snap.data();
+    if (state.phase !== "building" || !(state.buildStartedAt instanceof Timestamp)) return;
+    if (Date.now() < state.buildStartedAt.toMillis() + Number(state.timerSeconds ?? 180) * 1000) return;
+    const order = (state.playerOrder ?? []) as string[];
+    const first = Math.max(0, order.indexOf(String(state.firstAskingUid ?? order[0])));
+    const queue = order.map((_, index) => order[(first - index + order.length) % order.length]);
+    tx.update(ref, { phase: "asking", phaseStartedAt: Timestamp.now(), askingQueue: queue, askingCursor: 0, currentAskerUid: queue[0] ?? null, secondsRemaining: 0, updatedAt: serverTimestamp() });
+  });
+}
+
+export async function submitTarotOnlineAllianceInvite(roomId: string, targetUid: string) {
+  const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref); if (!snap.exists()) throw new Error("The game is not ready.");
+    const state = snap.data(); if (state.phase !== "asking" || state.currentAskerUid !== user.uid) throw new Error("It is not your alliance turn.");
+    const order = state.playerOrder as string[]; if (!order.includes(targetUid) || targetUid === user.uid) throw new Error("Choose another player.");
+    const alliances = (state.alliances ?? []) as string[][];
+    const requestTeam = groupFor(alliances, user.uid); const targetTeam = groupFor(alliances, targetUid);
+    if (requestTeam.some((uid) => targetTeam.includes(uid))) throw new Error("That player is already in your alliance.");
+    const votes: Record<string, boolean> = { [user.uid]: true };
+    tx.update(ref, { phase: "voting", pendingInvite: { fromUid: user.uid, targetUid, requestTeam, targetTeam, votes }, updatedAt: serverTimestamp() });
+  });
+}
+
+export async function voteTarotOnlineAllianceInvite(roomId: string, accept: boolean) {
+  const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref); if (!snap.exists()) throw new Error("The game is not ready.");
+    const state = snap.data(); const invite = state.pendingInvite as OnlineInvite | null;
+    if (state.phase !== "voting" || !invite) throw new Error("There is no active alliance invitation.");
+    if (![...invite.requestTeam, ...invite.targetTeam].includes(user.uid)) throw new Error("You are not part of either voting team.");
+    const votes = { ...invite.votes, [user.uid]: accept };
+    const teams = [invite.requestTeam, invite.targetTeam];
+    const complete = teams.every((team) => team.every((uid) => typeof votes[uid] === "boolean"));
+    if (!complete) { tx.update(ref, { pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() }); return; }
+    const approved = teams.map((team) => team.filter((uid) => votes[uid]).length >= Math.floor(team.length / 2) + 1);
+    const requesterApproved = approved[0]; const targetApproved = approved[1];
+    if (!requesterApproved || !targetApproved) {
+      if (requesterApproved && !targetApproved) {
+        const proposerHandRef = handRef(roomId, invite.fromUid);
+        const proposerHand = await tx.get(proposerHandRef);
+        const cards = (proposerHand.data()?.cards ?? []) as OnlineTarotCard[];
+        const judgement = cards.find((card) => card.name === "Judgement");
+        if (judgement) {
+          tx.update(proposerHandRef, { cards: cards.filter((card) => card.id !== judgement.id), updatedAt: serverTimestamp() });
+          tx.update(ref, { phase: "alliance", alliances: mergeGroups(state.alliances ?? [], [...invite.requestTeam, ...invite.targetTeam]), allianceProposerUid: invite.fromUid, allianceMembers: [...new Set([...invite.requestTeam, ...invite.targetTeam])], allianceStartedAt: Timestamp.now(), phaseStartedAt: Timestamp.now(), pendingInvite: { ...invite, votes, forced: true }, updatedAt: serverTimestamp() });
+          return;
+        }
+      }
+      const queue = (state.askingQueue ?? []) as string[]; const next = Number(state.askingCursor ?? 0) + 1;
+      tx.update(ref, { phase: next >= queue.length ? "results" : "asking", askingCursor: next, currentAskerUid: queue[next] ?? null, pendingInvite: null, updatedAt: serverTimestamp() });
+      return;
+    }
+    const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
+    tx.update(ref, { phase: "alliance", alliances: mergeGroups(state.alliances ?? [], members), allianceProposerUid: invite.fromUid, allianceMembers: members, allianceStartedAt: Timestamp.now(), phaseStartedAt: Timestamp.now(), pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() });
+  });
+}
+
+export async function moveTarotOnlineAllianceCard(roomId: string, fromUid: string, fromCell: number, toUid: string, toCell: number) {
+  const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref); if (!snap.exists()) throw new Error("The game is not ready.");
+    const state = snap.data();
+    if (state.phase !== "alliance" || state.allianceProposerUid !== user.uid) throw new Error("Only the alliance proposer can rearrange these cards.");
+    if (!(state.allianceMembers as string[]).includes(fromUid) || !(state.allianceMembers as string[]).includes(toUid)) throw new Error("Cards can only move between alliance members' boards.");
+    const boards = state.boards ?? {}; const source = (boards[fromUid] ?? []) as OnlineBoardCard[]; const destination = (boards[toUid] ?? []) as OnlineBoardCard[];
+    const item = source.find((entry) => entry.cell === fromCell); if (!item) throw new Error("That card is no longer in that space.");
+    const destWithout = destination.filter((entry) => !(fromUid === toUid && entry.cell === fromCell));
+    if (destWithout.some((entry) => entry.cell === toCell)) throw new Error("That board space is occupied.");
+    if (!placementIsValid(item.card, toCell, destWithout)) throw new Error("That placement would create an invalid connection.");
+    const nextSource = source.filter((entry) => entry.cell !== fromCell);
+    const moved = { ...item, cell: toCell, ownerUid: toUid };
+    const nextDestination = fromUid === toUid ? [...nextSource, moved] : [...destination, moved];
+    tx.update(ref, { [`boards.${fromUid}`]: fromUid === toUid ? nextDestination : nextSource, [`boards.${toUid}`]: nextDestination, updatedAt: serverTimestamp() });
+  });
+}
+
+async function completeAskingInTransaction(tx: any, roomId: string, state: Record<string, any>, excludedUid: string | null = null) {
+  const db = getDb(); const engine = engineRef(roomId);
+  const engineSnap = await tx.get(engine);
+  const privateData = engineSnap.data() ?? {};
+  const drawPile = (privateData.drawPile ?? []) as OnlineTarotCard[];
+  const trashPile = (privateData.trashPile ?? []) as OnlineTarotCard[];
+  const prizePiles = (privateData.prizePiles ?? {}) as Record<string, OnlineTarotCard[]>;
+  const order = state.playerOrder as string[];
+  const groups = order.map((uid) => groupFor(state.alliances ?? [], uid)).filter((group, index, all) => all.findIndex((other) => other.slice().sort().join("|") === group.slice().sort().join("|")) === index);
+  const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
+  const teamScores = groups.map((members) => ({ members, score: Math.max(0, ...members.map((uid) => bestString(boards[uid] ?? []).reduce((sum, item) => sum + item.card.points, 0))) }));
+  const high = Math.max(0, ...teamScores.map((team) => team.score));
+  const winners = high > 0 ? teamScores.filter((team) => team.score === high) : [];
+  if (winners.length !== 1) {
+    const cards = Object.values(boards).flat().map((item) => item.card);
+    tx.update(engine, { trashPile: [...trashPile, ...cards], prizePiles, drawPile });
+    tx.update(gameRef(roomId), { phase: "results", winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: winners.length > 1, trashPileCount: trashPile.length + cards.length, updatedAt: serverTimestamp() });
+    return;
+  }
+  const winningMembers = winners[0].members;
+  const hangedHolders: string[] = [];
+  const handSnaps = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
+  const hands: Record<string, OnlineTarotCard[]> = {};
+  handSnaps.forEach((snap, index) => {
+    const cards = (snap.data()?.cards ?? []) as OnlineTarotCard[]; hands[order[index]] = cards;
+    if (cards.some((card) => card.name === "The Hanged Man")) hangedHolders.push(order[index]);
+  });
+  const hangedHolder = hangedHolders[0] ?? null;
+  if (hangedHolder && winningMembers.length > 1 && excludedUid === null) {
+    tx.update(gameRef(roomId), { phase: "hanged", hangedHolderUid: hangedHolder, hangedTargets: winningMembers.filter((uid) => uid !== hangedHolder), winningTeam: winningMembers, updatedAt: serverTimestamp() });
+    return;
+  }
+  const fieldCards = Object.values(boards).flat().map((item) => item.card);
+  const prizeCards = fieldCards.filter((card) => card.kind !== "WC");
+  const discarded = fieldCards.filter((card) => card.kind === "WC");
+  const clockwise = [...order.slice(state.dealerIndex ?? 0), ...order.slice(0, state.dealerIndex ?? 0)].filter((uid) => winningMembers.includes(uid));
+  const awards: Record<string, number> = {}; const counts: Record<string, number> = {};
+  const roundPiles: Record<string, OnlineTarotCard[]> = {};
+  shuffle(prizeCards).forEach((card, index) => {
+    const recipient = clockwise[index % clockwise.length];
+    if (recipient === excludedUid) discarded.push(card);
+    else { (roundPiles[recipient] ??= []).push(card); }
+  });
+  Object.entries(roundPiles).forEach(([uid, cards]) => {
+    (prizePiles[uid] ??= []).push(...cards);
+    awards[uid] = cards.reduce((sum, card) => sum + card.points, 0);
+    counts[uid] = cards.length;
+  });
+  const nextTrash = [...trashPile, ...discarded];
+  tx.update(engine, { trashPile: nextTrash, prizePiles, drawPile });
+  const playableCounts = order.map((uid) => hands[uid].filter((card) => card.kind !== "WC" && card.name !== "The Hanged Man" && card.name !== "Judgement").length);
+  const playersWithPlayable = playableCounts.filter((count) => count > 0).length;
+  const finalRound = playersWithPlayable <= 1 || (drawPile.length === 0 && playersWithPlayable === 0);
+  tx.update(gameRef(roomId), {
+    phase: "results", winningTeam: winningMembers, roundAwards: awards, roundPrizeCounts: counts, roundTie: false,
+    hangedHolderUid: null, hangedTargets: [], trashPileCount: nextTrash.length,
+    finalRound, updatedAt: serverTimestamp(),
+  });
+}
+
+export async function finishTarotOnlineAlliance(roomId: string, forceAuto = false) {
+  const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref); if (!snap.exists()) return;
+    const state = snap.data(); if (state.phase !== "alliance") return;
+    const proposer = String(state.allianceProposerUid ?? "");
+    const started = state.allianceStartedAt instanceof Timestamp ? state.allianceStartedAt.toMillis() : 0;
+    const expired = Date.now() >= started + ALLIANCE_SECONDS * 1000;
+    if (!forceAuto && user.uid !== proposer) throw new Error("Only the alliance proposer can end this turn.");
+    if (forceAuto && !expired) return;
+    if (forceAuto) {
+      const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
+      const members = state.allianceMembers as string[];
+      const cards = members.flatMap((uid) => (boards[uid] ?? []).map((item) => item.card));
+      const best = bestAllianceLine(cards);
+      const selected = new Set(best.map((card) => card.id));
+      const nextBoards = { ...boards };
+      members.forEach((uid) => { nextBoards[uid] = (boards[uid] ?? []).filter((item) => !selected.has(item.card.id)); });
+      nextBoards[proposer] = [...(nextBoards[proposer] ?? []), ...best.map((card, index) => ({ card, cell: index, ownerUid: proposer }))];
+      tx.update(ref, { boards: nextBoards });
+    }
+    const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
+    if (next >= queue.length) {
+      await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next });
+    } else {
+      tx.update(ref, { phase: "asking", askingCursor: next, currentAskerUid: queue[next], allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
+    }
+  });
+}
+
+export async function resolveTarotOnlineAllianceTimer(roomId: string, proposerConnected: boolean) {
+  const db = getDb(); const ref = gameRef(roomId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref); if (!snap.exists()) return;
+    const state = snap.data(); if (state.phase !== "alliance") return;
+    const started = state.allianceStartedAt instanceof Timestamp ? state.allianceStartedAt.toMillis() : 0;
+    if (proposerConnected && Date.now() < started + ALLIANCE_SECONDS * 1000) return;
+    const proposer = String(state.allianceProposerUid ?? "");
+    const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
+    const members = state.allianceMembers as string[];
+    const cards = members.flatMap((uid) => (boards[uid] ?? []).map((item) => item.card));
+    const best = bestAllianceLine(cards); const selected = new Set(best.map((card) => card.id));
+    const nextBoards = { ...boards };
+    members.forEach((uid) => { nextBoards[uid] = (boards[uid] ?? []).filter((item) => !selected.has(item.card.id)); });
+    nextBoards[proposer] = [...(nextBoards[proposer] ?? []), ...best.map((card, index) => ({ card, cell: index, ownerUid: proposer }))];
+    const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
+    if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, boards: nextBoards, askingCursor: next });
+    else tx.update(ref, { boards: nextBoards, phase: "asking", askingCursor: next, currentAskerUid: queue[next], allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
+  });
+}
+
+export async function resolveTarotOnlineHangedMan(roomId: string, excludedUid: string | null) {
+  const db = getDb(); const ref = gameRef(roomId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref); if (!snap.exists()) return;
+    const state = snap.data(); if (state.phase !== "hanged") return;
+    const holder = String(state.hangedHolderUid ?? "");
+    const hand = handRef(roomId, holder); const handSnap = await tx.get(hand);
+    const cards = (handSnap.data()?.cards ?? []) as OnlineTarotCard[];
+    tx.update(hand, { cards: cards.filter((card) => card.name !== "The Hanged Man"), updatedAt: serverTimestamp() });
+    const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
+    const engine = engineRef(roomId); const engineSnap = await tx.get(engine); const data = engineSnap.data() ?? {};
+    const prizePiles = (data.prizePiles ?? {}) as Record<string, OnlineTarotCard[]>;
+    const trashPile = (data.trashPile ?? []) as OnlineTarotCard[];
+    const order = state.playerOrder as string[];
+    const winners = state.winningTeam as string[];
+    const fieldCards = Object.values(boards).flat().map((item) => item.card);
+    const prizes = fieldCards.filter((card) => card.kind !== "WC"); const discarded = [...trashPile, ...fieldCards.filter((card) => card.kind === "WC")];
+    const clockwise = [...order.slice(state.dealerIndex ?? 0), ...order.slice(0, state.dealerIndex ?? 0)].filter((uid) => winners.includes(uid));
+    const awards: Record<string, number> = {}; const counts: Record<string, number> = {};
+    const roundPiles: Record<string, OnlineTarotCard[]> = {};
+    shuffle(prizes).forEach((card, index) => { const recipient = clockwise[index % clockwise.length]; if (recipient === excludedUid) discarded.push(card); else (roundPiles[recipient] ??= []).push(card); });
+    Object.entries(roundPiles).forEach(([uid, cards]) => { (prizePiles[uid] ??= []).push(...cards); awards[uid] = cards.reduce((sum, card) => sum + card.points, 0); counts[uid] = cards.length; });
+    const nextTrash = discarded;
+    tx.update(engine, { prizePiles, trashPile: nextTrash });
+    const hands = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
+    const playable = hands.filter((snap) => ((snap.data()?.cards ?? []) as OnlineTarotCard[]).some((card) => card.kind !== "WC" && card.name !== "The Hanged Man" && card.name !== "Judgement")).length;
+    const finalRound = playable <= 1 || (Number(data.drawPile?.length ?? 0) === 0 && playable === 0);
+    tx.update(ref, { phase: "results", roundAwards: awards, roundPrizeCounts: counts, trashPileCount: nextTrash.length, hangedHolderUid: null, hangedTargets: [], finalRound, updatedAt: serverTimestamp() });
+  });
+}
+
+export async function startNextTarotOnlineRound(roomId: string) {
+  const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId); const engine = engineRef(roomId);
+  await runTransaction(db, async (tx) => {
+    const [snap, engineSnap] = await Promise.all([tx.get(ref), tx.get(engine)]);
+    if (!snap.exists() || !engineSnap.exists()) throw new Error("The game is not ready.");
+    const state = snap.data(); if (state.phase !== "results") throw new Error("The round has not finished.");
+    const privateData = engineSnap.data() ?? {}; const deck = (privateData.drawPile ?? []) as OnlineTarotCard[];
+    const order = state.playerOrder as string[]; const handSnaps = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
+    const hands: Record<string, OnlineTarotCard[]> = {}; handSnaps.forEach((item, index) => { hands[order[index]] = (item.data()?.cards ?? []) as OnlineTarotCard[]; });
+    const playableCount = order.filter((uid) => hands[uid].some((card) => card.kind !== "WC" && card.name !== "The Hanged Man" && card.name !== "Judgement")).length;
+    if (state.finalRound || deck.length === 0 || playableCount <= 1) {
+      const prizePiles = (privateData.prizePiles ?? {}) as Record<string, OnlineTarotCard[]>;
+      const scores = order.map((uid) => ({ uid, score: (prizePiles[uid] ?? []).reduce((sum, card) => sum + card.points, 0) }));
+      const high = Math.max(0, ...scores.map((item) => item.score)); const winners = scores.filter((item) => item.score === high);
+      tx.update(ref, { phase: "gameover", status: "COMPLETED", gameWinner: winners.length === 1 ? winners[0].uid : "TIE", updatedAt: serverTimestamp() });
+      return;
+    }
+    const nextRound = Number(state.round ?? 1) + 1; const dealerIndex = (Number(state.dealerIndex ?? 0) + 1) % order.length;
+    for (let pass = 0; pass < 7; pass++) for (let offset = 1; offset <= order.length; offset++) {
+      const recipient = order[(dealerIndex + offset) % order.length]; const card = deck.shift(); if (card) hands[recipient].push(card);
+    }
+    const firstIndex = (order.indexOf(String(state.currentAskerUid ?? state.firstAskingUid)) + order.length) % order.length;
+    const firstUid = order[firstIndex];
+    for (const uid of order) tx.set(handRef(roomId, uid), { cards: hands[uid], updatedAt: serverTimestamp() });
+    tx.update(engine, { drawPile: deck });
+    tx.update(ref, {
+      phase: "building", round: nextRound, dealerIndex, firstAskingUid: firstUid,
+      boards: Object.fromEntries(order.map((uid) => [uid, []])),
+      handCounts: Object.fromEntries(order.map((uid) => [uid, hands[uid].length])),
+      drawPileCount: deck.length, secondsRemaining: Number(state.timerSeconds ?? 180),
+      buildStartedAt: Timestamp.now(), phaseStartedAt: null,
+      allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null,
+      askingQueue: [], askingCursor: 0, currentAskerUid: null, pendingInvite: null,
+      hangedHolderUid: null, hangedTargets: [], winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: false,
+      finalRound: false, updatedAt: serverTimestamp(),
+    });
+  });
+}
+
+export async function advanceTarotOnlineGameIfReady(roomId: string) {
+  const db = getDb(); const ref = gameRef(roomId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref); if (!snap.exists()) return;
+    const state = snap.data(); if (state.phase !== "asking") return;
+    const queue = state.askingQueue as string[]; const cursor = Number(state.askingCursor ?? 0);
+    if (cursor < queue.length) return;
+    await completeAskingInTransaction(tx, roomId, state);
   });
 }
