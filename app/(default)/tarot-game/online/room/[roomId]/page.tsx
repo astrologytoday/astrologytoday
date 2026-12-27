@@ -17,11 +17,11 @@ import {
   advanceTarotOnlinePhaseIfExpired, initializeTarotOnlineGame, placeTarotOnlineCard, returnTarotOnlineCard,
   watchTarotOnlineGame, watchTarotOnlineHand, watchTarotOnlinePiles,
   submitTarotOnlineAllianceInvite, voteTarotOnlineAllianceInvite, passTarotOnlineAskingTurn,
-  moveTarotOnlineAllianceCard, finishTarotOnlineAlliance, resolveTarotOnlineAllianceTimer,
+  moveTarotOnlineAllianceCard, finishTarotOnlineAlliance, resolveTarotOnlineAllianceTimer, reorderTarotOnlineHand,
   resolveTarotOnlineHangedMan, resolveTarotOnlineJudgement, startNextTarotOnlineRound,
   type OnlineGameState, type OnlineTarotCard, type OnlineGamePiles,
 } from "../../../../../../lib/tarot-online/game";
-import { CardFace, cardInfoSymbols, displayCardTitle, formatCardConnections, normalizeCardName, riderWaiteDescription, sortHand, type TarotCardData } from "../../../../../../lib/tarot-game/shared";
+import { CardFace, cardInfoSymbols, displayCardTitle, formatCardConnections, normalizeCardName, riderWaiteDescription, type TarotCardData } from "../../../../../../lib/tarot-game/shared";
 import "../../../tarot-game.css";
 import "../../online.css";
 
@@ -39,7 +39,12 @@ export default function TarotOnlineRoomPage() {
   const masterGainRef = useRef<GainNode | null>(null);
   const chatMessagesRef = useRef<HTMLDivElement>(null);
   const chatSnapshotReadyRef = useRef(false);
-  const playGameSoundRef = useRef<(kind: "card" | "place" | "button" | "chat") => void>(() => {});
+  const playGameSoundRef = useRef<(kind: "card" | "place" | "button" | "chat" | "win") => void>(() => {});
+  const handCardNodesRef = useRef(new Map<string, HTMLButtonElement>());
+  const dragMovedRef = useRef(false);
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
+  const cardInfoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const winPlayedRoomRef = useRef<string | null>(null);
   const [room, setRoom] = useState<TarotOnlineRoom | null>(null);
   const [roomLoaded, setRoomLoaded] = useState(false);
   const [players, setPlayers] = useState<TarotOnlinePlayer[]>([]);
@@ -58,6 +63,8 @@ export default function TarotOnlineRoomPage() {
   const [deckViewerOpen, setDeckViewerOpen] = useState(false);
   const [trashViewerOpen, setTrashViewerOpen] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [draggedHandCardId, setDraggedHandCardId] = useState<string | null>(null);
+  const [dragPointer, setDragPointer] = useState<{ x: number; y: number } | null>(null);
   const [selectedInfoCard, setSelectedInfoCard] = useState<OnlineTarotCard | null>(null);
   const [cardInfoVisible, setCardInfoVisible] = useState(false);
   const [showAllOpponentBoards, setShowAllOpponentBoards] = useState(false);
@@ -331,7 +338,7 @@ export default function TarotOnlineRoomPage() {
     return audioContextRef.current;
   }
 
-  function playGameSound(kind: "card" | "place" | "button" | "chat") {
+  function playGameSound(kind: "card" | "place" | "button" | "chat" | "win") {
     const context = getAudioContext();
     const master = masterGainRef.current;
     if (!context || !master || soundMuted || sfxVolume <= 0) return;
@@ -375,12 +382,109 @@ export default function TarotOnlineRoomPage() {
     } else if (kind === "chat") {
       playTone(740, now, 0.11, 0.075, "sine", 880);
       playTone(988, now + 0.09, 0.13, 0.06, "sine", 1175);
+    } else if (kind === "win") {
+      [[523.25,0],[659.25,0.14],[783.99,0.28],[1046.5,0.48],[783.99,0.72],[1046.5,0.92],[1318.51,1.16]].forEach(([frequency, offset]) => playTone(frequency, now + offset, 0.58, 0.065));
+      playTone(261.63, now, 1.45, 0.035, "triangle");
+      playTone(392, now + 0.28, 1.2, 0.025, "sine");
     } else {
       playTone(523.25, now, 0.085, 0.029);
     }
   }
 
   playGameSoundRef.current = playGameSound;
+
+  useEffect(() => {
+    if (game?.phase !== "gameover" || winPlayedRoomRef.current === roomId) return;
+    winPlayedRoomRef.current = roomId;
+    playGameSoundRef.current("win");
+  }, [game?.phase, roomId]);
+
+  useEffect(() => {
+    if (!draggedHandCardId) return;
+    const move = (event: PointerEvent) => {
+      setDragPointer({ x: event.clientX, y: event.clientY });
+      const start = dragStartRef.current;
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6 && !dragMovedRef.current) {
+        dragMovedRef.current = true;
+        playGameSoundRef.current("card");
+      }
+    };
+    const finish = (event: PointerEvent) => {
+      if (dragMovedRef.current && game?.phase === "building") {
+        const pointerX = event.clientX;
+        const pointerY = event.clientY;
+        const cardRects = myHand.flatMap((card, index) => {
+          const node = handCardNodesRef.current.get(card.id);
+          return node ? [{ index, rect: node.getBoundingClientRect() }] : [];
+        });
+        if (cardRects.length) {
+          const rowTop = Math.min(...cardRects.map(({ rect }) => rect.top));
+          const rowBottom = Math.max(...cardRects.map(({ rect }) => rect.bottom));
+          const rowLeft = Math.min(...cardRects.map(({ rect }) => rect.left));
+          const rowRight = Math.max(...cardRects.map(({ rect }) => rect.right));
+          if (pointerY >= rowTop - 12 && pointerY <= rowBottom + 12 && pointerX >= rowLeft - 12 && pointerX <= rowRight + 12) {
+            const from = myHand.findIndex((card) => card.id === draggedHandCardId);
+            const rowCenters = Array.from(new Set(cardRects.map(({ rect }) => Math.round(rect.top))))
+              .map((top) => ({
+                top,
+                center: cardRects.filter(({ rect }) => Math.round(rect.top) === top)
+                  .reduce((sum, item, _, list) => sum + item.rect.top / list.length + item.rect.height / (2 * list.length), 0),
+              }));
+            const nearestRow = rowCenters.reduce((best, row) =>
+              Math.abs(pointerY - row.center) < Math.abs(pointerY - best.center) ? row : best
+            );
+            const rowCards = cardRects.filter(({ rect }) => Math.abs(rect.top - nearestRow.top) < 4).sort((a, b) => a.rect.left - b.rect.left);
+            if (from >= 0 && rowCards.length) {
+              let insertionIndex: number;
+              const firstCenter = rowCards[0].rect.left + rowCards[0].rect.width / 2;
+              const last = rowCards[rowCards.length - 1];
+              const lastCenter = last.rect.left + last.rect.width / 2;
+              if (pointerX < firstCenter) insertionIndex = rowCards[0].index;
+              else if (pointerX > lastCenter) insertionIndex = last.index + 1;
+              else {
+                const nearest = rowCards.reduce((best, item) =>
+                  Math.abs(pointerX - (item.rect.left + item.rect.width / 2)) <
+                  Math.abs(pointerX - (best.rect.left + best.rect.width / 2)) ? item : best
+                );
+                insertionIndex = pointerX > nearest.rect.left + nearest.rect.width / 2 ? nearest.index + 1 : nearest.index;
+              }
+              const reordered = [...myHand];
+              const [moving] = reordered.splice(from, 1);
+              if (insertionIndex > from) insertionIndex--;
+              insertionIndex = Math.max(0, Math.min(reordered.length, insertionIndex));
+              if (insertionIndex !== from) {
+                reordered.splice(insertionIndex, 0, moving);
+                setMyHand(reordered);
+                void reorderTarotOnlineHand(roomId, reordered.map((card) => card.id))
+                  .catch((reorderError) => setGameError(reorderError instanceof Error ? reorderError.message : "Unable to sort your hand."));
+              }
+            }
+          }
+        }
+      }
+      setDraggedHandCardId(null);
+      setDragPointer(null);
+      dragStartRef.current = null;
+    };
+    const cancel = () => {
+      setDraggedHandCardId(null);
+      setDragPointer(null);
+      dragStartRef.current = null;
+      dragMovedRef.current = false;
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", cancel);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", cancel);
+    };
+  }, [draggedHandCardId, game?.phase, myHand, roomId]);
+
+  useEffect(() => () => {
+    if (cardInfoTimerRef.current) clearTimeout(cardInfoTimerRef.current);
+  }, []);
 
   useEffect(() => {
     if (masterGainRef.current) masterGainRef.current.gain.setTargetAtTime(soundMuted ? 0 : sfxVolume, audioContextRef.current?.currentTime ?? 0, 0.04);
@@ -405,7 +509,7 @@ export default function TarotOnlineRoomPage() {
   const playerOrder = game?.playerOrder ?? activePlayers.map((player) => player.uid);
   const displayNames = game?.playerNames ?? Object.fromEntries(activePlayers.map((player) => [player.uid, player.username]));
   const firstAskingName = game?.playerNames[game.firstAskingUid] ?? "A player";
-  const sortedHand = sortHand(myHand as TarotCardData[]);
+  const sortedHand = myHand;
   const secondsLeft = game?.phase === "building" && game.buildStartedAt
     ? Math.max(0, Math.ceil((game.buildStartedAt.toMillis() + game.timerSeconds * 1000 - clockNow) / 1000))
     : game?.phase === "alliance" && game.allianceStartedAt
@@ -515,7 +619,7 @@ export default function TarotOnlineRoomPage() {
                 </div>}
                 {myRole !== "SPECTATOR" && !(room.status === "ACTIVE" && userUid && !playerOrder.includes(userUid)) && <div className="player-zone your-zone" style={{transform:shouldShowOpponentBoards ? "none" : "translate(-96px, 0px)", ...(shouldShowOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
                   <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>{isAllianceMember ? "ALLIANCE MEMBER" : "YOUR TABLE"}</small></div>
-                    {isCurrentAsker && <button type="button" className="quiet-button tarot-online-pass-turn" onClick={() => void passAllianceTurn()}>PASS</button>}
+                    {isCurrentAsker && <button type="button" className="quiet-button tarot-online-pass-turn" onClick={() => void passAllianceTurn()}>END TURN</button>}
                     {isAllianceProposer && <button type="button" className="gold-button tarot-online-end-alliance" onClick={() => void endAllianceTurn()}>END TURN</button>}
                   </div>
                   <div className="placement-grid">
@@ -544,7 +648,7 @@ export default function TarotOnlineRoomPage() {
                       </div>;
                     })}
                   </div>
-                  <small className="zone-help">{room.status === "WAITING" ? "Your board will begin when all player seats are filled." : game?.phase === "building" ? "Select a card below, then choose a space. Click a placed card to return it to your hand." : isAllianceProposer ? "Select a card, then choose a + space on any alliance member’s grid. You have two minutes." : game?.phase === "asking" ? "Choose JOIN ALLIANCE on another player's board, or pass your turn." : game?.phase === "alliance" ? "The alliance proposer is rearranging the shared fields." : "The building phase has ended."}</small>
+                  <small className="zone-help">{room.status === "WAITING" ? "Your board will begin when all player seats are filled." : game?.phase === "building" ? "Select a card below, then choose a space. Click a placed card to return it to your hand." : isAllianceProposer ? "Select a card, then choose a + space on any alliance member’s grid. You have two minutes." : game?.phase === "asking" ? "Choose JOIN ALLIANCE on another player's board, or END TURN." : game?.phase === "alliance" ? "The alliance proposer is rearranging the shared fields." : "The building phase has ended."}</small>
                 </div>}
                 {showAllOpponentBoards && game?.phase === "building" && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
               </div>
@@ -567,7 +671,36 @@ export default function TarotOnlineRoomPage() {
             {room.status === "ACTIVE" && game && myRole === "PLAYER" && <section className="hand-panel tarot-online-hand-panel">
               <div className="hand-heading"><span className="panel-kicker">YOUR HAND ({myHand.length})</span></div>
               <div className="hand-cards tarot-online-real-hand">
-                {sortedHand.map((card) => <div key={card.id} role="button" tabIndex={0} draggable className={"tarot-online-hand-card" + (selectedCardId === card.id ? " is-selected" : "")} onDragStart={(event) => { event.dataTransfer.setData("text/plain", card.id); setSelectedCardId(card.id); }}><CardFace card={card} selected={selectedCardId === card.id} onClick={() => { playGameSound("card"); setSelectedCardId(selectedCardId === card.id ? null : card.id); setSelectedInfoCard(card); setCardInfoVisible(true); }} /></div>)}
+                {sortedHand.map((card) => <CardFace
+                  key={card.id}
+                  card={card as TarotCardData}
+                  draggable={true}
+                  dragging={draggedHandCardId === card.id}
+                  cardRef={(node) => { if (node) handCardNodesRef.current.set(card.id, node); else handCardNodesRef.current.delete(card.id); }}
+                  onPointerDown={(event) => {
+                    if (game.phase !== "building" || event.button !== 0) return;
+                    event.preventDefault();
+                    dragMovedRef.current = false;
+                    dragStartRef.current = { x: event.clientX, y: event.clientY };
+                    setDraggedHandCardId(card.id);
+                    setDragPointer({ x: event.clientX, y: event.clientY });
+                  }}
+                  onClick={() => {
+                    if (game.phase === "building" && !dragMovedRef.current) {
+                      playGameSound("card");
+                      setSelectedCardId(card.id === selectedCardId ? null : card.id);
+                      setCardInfoVisible(false);
+                      if (cardInfoTimerRef.current) clearTimeout(cardInfoTimerRef.current);
+                      cardInfoTimerRef.current = setTimeout(() => {
+                        setSelectedInfoCard(card);
+                        cardInfoTimerRef.current = setTimeout(() => setCardInfoVisible(true), 20);
+                      }, 300);
+                    }
+                    dragMovedRef.current = false;
+                  }}
+                  selected={selectedCardId === card.id}
+                />)}
+                {draggedHandCardId && dragPointer && myHand.some((card) => card.id === draggedHandCardId) && <div className="hand-drag-ghost" style={{ left: dragPointer.x, top: dragPointer.y }}><CardFace card={myHand.find((card) => card.id === draggedHandCardId)! as TarotCardData} /></div>}
               </div>
             </section>}
           </div>
@@ -597,13 +730,13 @@ export default function TarotOnlineRoomPage() {
       {game?.phase === "voting" && activeInvite && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">ALLIANCE INVITATION</p>
         <h2>{displayNames[activeInvite.fromUid] ?? "A player"} proposes an alliance</h2>
-        <p>{activeInvite.requestTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ")} invite {activeInvite.targetTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ")}.</p>
+        <p>{activeInvite.requestTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ")} invited {activeInvite.targetTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ")}.</p>
         <div className="alliance-vote-list">
           {[...activeInvite.requestTeam, ...activeInvite.targetTeam].map((uid) => <div className="alliance-vote-card" key={uid}><span>{displayNames[uid] ?? "Player"}{uid === userUid ? " (You)" : ""}</span><strong>{typeof activeInvite.votes[uid] === "boolean" ? activeInvite.votes[uid] ? "ACCEPTED" : "REJECTED" : "PENDING"}</strong></div>)}
         </div>
         {canVoteOnInvite && !hasVotedOnInvite && myRole === "PLAYER"
           ? <div className="modal-actions"><button className="quiet-button" onClick={() => void voteOnInvite(false)}>REJECT</button><button className="gold-button" onClick={() => void voteOnInvite(true)}>ACCEPT</button></div>
-          : <p>Your vote has been recorded or you are not part of either team. Waiting for the remaining votes.</p>}
+          : <p>Waiting for the remaining votes.</p>}
       </section></div>}
       {game?.phase === "judgement" && activeInvite && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">THE LAST JUDGEMENT</p><h2>The alliance was rejected</h2>
@@ -619,11 +752,11 @@ export default function TarotOnlineRoomPage() {
       </section></div>}
       {game?.phase === "results" && !trashViewerOpen && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">ROUND {game.round} COMPLETE</p>
-        <h2>{game.roundTie ? "The round is tied" : game.winningTeam.length ? game.winningTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ") + " won the round" : "No winning alliance"}</h2>
-        <p>{game.roundTie || !game.winningTeam.length ? "No prize cards were awarded. All cards from the playing fields went to the trash pile." : "Prize cards have been distributed among the winning alliance."}</p>
+        <h2>{game.roundTie ? "Game tie" : game.winningTeam.length ? game.winningTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ") + " won the round" : "No winning team"}</h2>
+        <p>{game.roundTie || !game.winningTeam.length ? "No prize cards were awarded this round." : "Prize cards have been distributed among the winning team:"}</p>
         <div className="round-results-modal-list">{playerOrder.map((uid) => <div key={uid}><span>{displayNames[uid] ?? "Player"}</span><strong>{game.roundPrizeCounts[uid] ?? 0} cards · {game.roundAwards[uid] ?? 0} points</strong></div>)}</div>
-        <p>{trashPileCards.length} cards in the trash pile.</p>
-        <div className="modal-actions"><button className="quiet-button" onClick={() => setTrashViewerOpen(true)}>VIEW TRASH PILE</button><button className="gold-button" onClick={() => void continueRound()}>{game.finalRound || game.drawPileCount === 0 ? "Finish game and reveal winner" : "Continue playing"}</button></div>
+        <p>{trashPileCards.length} cards in the trash pile. The playing fields remain visible so you can inspect every card before continuing.</p>
+        <div className="modal-actions"><button className="gold-button" onClick={() => void continueRound()}>{game.finalRound ? "Finish game and reveal winner" : "Continue playing"}</button></div>
       </section></div>}
       {game?.phase === "gameover" && !trashViewerOpen && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">GAME COMPLETE</p>
