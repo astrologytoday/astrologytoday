@@ -127,6 +127,7 @@ export function watchTarotOnlineGame(roomId:string,callback:(state:OnlineGameSta
       playerNames:(d.playerNames??{}) as Record<string,string>,
       boards:(d.boards??{}) as Record<string,OnlineBoardCard[]>,
       handCounts:(d.handCounts??{}) as Record<string,number>,
+      drawPileCount:Number(d.drawPileCount??0),trashPileCount:Number(d.trashPileCount??0),
       firstAskingUid:String(d.firstAskingUid??""),dealerIndex:Number(d.dealerIndex??0),
       secondsRemaining:Number(d.secondsRemaining??0),timerSeconds:Number(d.timerSeconds??180),
       buildStartedAt:d.buildStartedAt instanceof Timestamp?d.buildStartedAt:null,
