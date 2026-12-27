@@ -18,7 +18,7 @@ import {
   watchTarotOnlineGame, watchTarotOnlineHand, watchTarotOnlinePiles,
   submitTarotOnlineAllianceInvite, voteTarotOnlineAllianceInvite, passTarotOnlineAskingTurn,
   moveTarotOnlineAllianceCard, finishTarotOnlineAlliance, resolveTarotOnlineAllianceTimer,
-  resolveTarotOnlineHangedMan, startNextTarotOnlineRound,
+  resolveTarotOnlineHangedMan, resolveTarotOnlineJudgement, startNextTarotOnlineRound,
   type OnlineGameState, type OnlineTarotCard, type OnlineGamePiles,
 } from "../../../../../../lib/tarot-online/game";
 import { CardFace, cardInfoSymbols, displayCardTitle, formatCardConnections, normalizeCardName, riderWaiteDescription, sortHand, type TarotCardData } from "../../../../../../lib/tarot-game/shared";
@@ -180,6 +180,12 @@ export default function TarotOnlineRoomPage() {
           void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve the alliance turn."));
         }
       }
+      if (playersLoaded && game.phase === "judgement" && game.pendingInvite?.fromUid) {
+        const proposer = players.find((player) => player.uid === game.pendingInvite?.fromUid);
+        const lastSeen = proposer?.lastSeenAt?.toMillis() ?? proposer?.joinedAt?.toMillis() ?? 0;
+        const proposerConnected = !!proposer && proposer.connected && (!lastSeen || now - lastSeen < 45000);
+        if (!proposerConnected) void resolveTarotOnlineJudgement(roomId, false).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Last Judgement."));
+      }
       if (playersLoaded && game.phase === "hanged" && game.hangedHolderUid) {
         const holder = players.find((player) => player.uid === game.hangedHolderUid);
         const lastSeen = holder?.lastSeenAt?.toMillis() ?? holder?.joinedAt?.toMillis() ?? 0;
@@ -190,7 +196,7 @@ export default function TarotOnlineRoomPage() {
     updateClock();
     const interval = window.setInterval(updateClock, 1000);
     return () => window.clearInterval(interval);
-  }, [game?.phase, game?.buildStartedAt, game?.timerSeconds, game?.allianceStartedAt, game?.allianceProposerUid, game?.hangedHolderUid, players, playersLoaded, roomId]);
+  }, [game?.phase, game?.buildStartedAt, game?.timerSeconds, game?.allianceStartedAt, game?.allianceProposerUid, game?.hangedHolderUid, game?.pendingInvite?.fromUid, players, playersLoaded, roomId]);
 
   useEffect(() => {
     if (!room || room.status !== "ACTIVE" || !userUid || room.creatorUid !== userUid) return;
@@ -407,7 +413,7 @@ export default function TarotOnlineRoomPage() {
   const isAllianceProposer = game?.phase === "alliance" && game.allianceProposerUid === userUid;
   const isAllianceMember = !!game?.allianceMembers.includes(userUid);
   const isCurrentAsker = game?.phase === "asking" && game.currentAskerUid === userUid;
-  const shouldShowOpponentBoards = showAllOpponentBoards || game?.phase === "asking" || game?.phase === "voting" || game?.phase === "alliance";
+  const shouldShowOpponentBoards = showAllOpponentBoards || game?.phase === "asking" || game?.phase === "voting" || game?.phase === "judgement" || game?.phase === "alliance";
   const activeInvite = game?.pendingInvite ?? null;
   const canVoteOnInvite = !!activeInvite && [...activeInvite.requestTeam, ...activeInvite.targetTeam].includes(userUid);
   const hasVotedOnInvite = !!activeInvite && typeof activeInvite.votes[userUid] === "boolean";
@@ -594,6 +600,12 @@ export default function TarotOnlineRoomPage() {
         {canVoteOnInvite && !hasVotedOnInvite && myRole === "PLAYER"
           ? <div className="modal-actions"><button className="quiet-button" onClick={() => void voteOnInvite(false)}>REJECT</button><button className="gold-button" onClick={() => void voteOnInvite(true)}>ACCEPT</button></div>
           : <p>Your vote has been recorded or you are not part of either team. Waiting for the remaining votes.</p>}
+      </section></div>}
+      {game?.phase === "judgement" && activeInvite && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
+        <p className="panel-kicker">THE LAST JUDGEMENT</p><h2>The alliance was rejected</h2>
+        {activeInvite.fromUid === userUid
+          ? <><p>You hold The Last Judgement. You can override the rejection and force this alliance, or decline and continue the turn order.</p><div className="modal-actions"><button className="quiet-button" onClick={() => void resolveTarotOnlineJudgement(roomId, false)}>DECLINE</button><button className="gold-button" onClick={() => void resolveTarotOnlineJudgement(roomId, true)}>USE THE LAST JUDGEMENT</button></div></>
+          : <p>{displayNames[activeInvite.fromUid] ?? "The proposer"} is deciding whether to use The Last Judgement.</p>}
       </section></div>}
       {game?.phase === "hanged" && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">SPECIAL CARD</p><h2>The Hanged Man</h2>
