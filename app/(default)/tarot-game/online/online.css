@@ -335,3 +335,29 @@
   .tarot-online-grid { gap:2px; }
   .tarot-online-grid button small { font-size:.4rem; }
 }
+
+
+/* Lobby grid layout based on the supplied Tarocchi lobby mockup. */
+.tarot-online-lobby-header { max-width:1180px; margin-bottom:24px; padding-bottom:16px; border-bottom:1px solid rgba(201,177,135,.48); }
+.tarot-online-username { position:absolute; right:0; top:50%; transform:translateY(-50%); padding:10px 16px; border:1px solid #b9955c; border-radius:5px; color:#f0dfbd!important; background:rgba(20,17,14,.42); font-size:.72rem!important; font-weight:700; letter-spacing:.08em!important; }
+.tarot-online-lobby-shell { max-width:1180px; margin:0 auto; }
+.tarot-online-room-grid-scroll { max-height:min(72vh,820px); min-height:280px; overflow-y:auto; padding:8px 8px 18px; scrollbar-color:#92764c rgba(255,255,255,.08); }
+.tarot-online-room-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:24px; }
+.tarot-online-room-tile { position:relative; display:flex; min-width:0; aspect-ratio:1/1; flex-direction:column; justify-content:center; align-items:center; overflow:hidden; padding:18px; border:1px solid rgba(201,177,135,.7); border-radius:13px; background:linear-gradient(145deg,#e9dfcc,#d8c9ad); box-shadow:0 12px 28px rgba(0,0,0,.25); }
+.tarot-online-mini-board { position:absolute; inset:9% 12% 17%; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); grid-template-rows:repeat(5,minmax(0,1fr)); gap:3px; padding:7px; border:1px solid rgba(91,72,45,.65); border-radius:6px; background:#cbbd9f; opacity:.7; }
+.tarot-online-mini-board span { border:1px solid rgba(104,85,58,.38); border-radius:2px; background:rgba(255,252,244,.72); }
+.tarot-online-tile-overlay { position:relative; z-index:1; display:flex; width:min(88%,270px); flex-direction:column; align-items:center; gap:12px; padding:18px 12px 14px; border:1px solid rgba(95,74,45,.6); border-radius:8px; background:rgba(245,239,225,.92); text-align:center; box-shadow:0 3px 12px rgba(0,0,0,.1); }
+.tarot-online-tile-overlay h2 { margin:0; color:#51432f; font-size:clamp(.78rem,1.3vw,1.05rem); font-weight:700; letter-spacing:.06em; }
+.tarot-online-tile-details { display:flex; flex-direction:column; gap:3px; color:#685638; font-size:clamp(.56rem,.85vw,.72rem); font-weight:700; line-height:1.25; letter-spacing:.08em; }
+.tarot-online-tile-actions { position:absolute; z-index:2; right:10%; bottom:7%; left:10%; display:flex; justify-content:center; gap:12px; }
+.tarot-online-tile-actions button { min-width:84px; min-height:32px; padding:0 14px; border:1px solid #3d82b8; border-radius:4px; background:linear-gradient(180deg,#438bc2,#28699d); color:#fff8e9; font:700 .62rem/1 Avenir,"Avenir Next",Arial,sans-serif; letter-spacing:.1em; cursor:pointer; }
+.tarot-online-tile-actions button.is-watch { border-color:#b94f49; background:linear-gradient(180deg,#bd514b,#963a36); }
+.tarot-online-tile-actions button:disabled { opacity:.35; cursor:not-allowed; filter:grayscale(.6); }
+.tarot-online-lobby-error { max-width:1180px; margin:0 auto 12px; }
+.tarot-online-lobby-shell > .tarot-online-leaderboards { margin-top:18px; min-height:52px; font-size:.76rem; }
+.tarot-online-leaderboard-list { max-width:900px; margin:0 auto; padding:20px; border:1px solid rgba(201,177,135,.55); border-radius:10px; background:rgba(239,229,207,.97); color:#4c4030; }
+.tarot-online-leaderboard-row { display:grid; grid-template-columns:55px minmax(0,1fr) 110px 90px; gap:12px; padding:10px 8px; border-bottom:1px solid #ddd0b7; font-size:.78rem; }
+.tarot-online-leaderboard-row:first-child { color:#8b6b3d; font-weight:700; }
+.tarot-online-leaderboard-row span:last-child,.tarot-online-leaderboard-row span:nth-last-child(2) { text-align:right; }
+@media(max-width:760px) { .tarot-online-room-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; } .tarot-online-room-grid-scroll { max-height:72vh; } .tarot-online-tile-overlay { padding:12px 8px; } .tarot-online-tile-actions { gap:6px; } .tarot-online-tile-actions button { min-width:0; flex:1; padding:0 6px; } }
+@media(max-width:480px) { .tarot-online-room-grid { grid-template-columns:1fr; } .tarot-online-room-tile { width:min(100%,390px); justify-self:center; } .tarot-online-lobby-header { justify-content:center; } .tarot-online-username { position:static; transform:none; margin-left:auto; padding:7px 9px; font-size:.58rem!important; } .tarot-online-back { margin-right:auto; } .tarot-online-leaderboard-row { grid-template-columns:35px minmax(0,1fr) 65px; } .tarot-online-leaderboard-row span:last-child { display:none; } }
