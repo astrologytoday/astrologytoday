@@ -30,6 +30,81 @@ export type OnlineGameState = {
 
 const GAME_COLLECTION = "tarotGames";
 
+const onlineSignData: [string,string,string,string,string][] = [
+  ["Aries","♈","Fire","Cardinal","Mars"],["Taurus","♉","Earth","Fixed","Venus"],
+  ["Gemini","♊","Air","Mutable","Mercury"],["Cancer","♋","Water","Cardinal","Moon"],
+  ["Leo","♌","Fire","Fixed","Sun"],["Virgo","♍","Earth","Mutable","Mercury"],
+  ["Libra","♎","Air","Cardinal","Venus"],["Scorpio","♏","Water","Fixed","Mars"],
+  ["Sagittarius","♐","Fire","Mutable","Jupiter"],["Capricorn","♑","Earth","Cardinal","Saturn"],
+  ["Aquarius","♒","Air","Fixed","Saturn"],["Pisces","♓","Water","Mutable","Jupiter"],
+];
+const onlineRuler = (sign?: string) => onlineSignData.find((item) => item[0] === sign)?.[4];
+const onlineElement = (sign?: string) => onlineSignData.find((item) => item[0] === sign)?.[2];
+const onlineModality = (sign?: string) => onlineSignData.find((item) => item[0] === sign)?.[3];
+const onlineSisters: Record<string,string> = {
+  Aries:"Libra",Taurus:"Scorpio",Gemini:"Sagittarius",Cancer:"Capricorn",Leo:"Aquarius",Virgo:"Pisces",
+  Libra:"Aries",Scorpio:"Taurus",Sagittarius:"Gemini",Capricorn:"Cancer",Aquarius:"Leo",Pisces:"Virgo",
+};
+const onlineInconjuncts: Record<string,string[]> = {
+  Aries:["Virgo","Scorpio"],Taurus:["Libra","Sagittarius"],Gemini:["Scorpio","Capricorn"],
+  Cancer:["Sagittarius","Aquarius"],Leo:["Capricorn","Pisces"],Virgo:["Aries","Aquarius"],
+  Libra:["Pisces","Taurus"],Scorpio:["Aries","Gemini"],Sagittarius:["Taurus","Cancer"],
+  Capricorn:["Gemini","Leo"],Aquarius:["Cancer","Virgo"],Pisces:["Libra","Leo"],
+};
+function onlineMajorAllows(major: OnlineTarotCard, other: OnlineTarotCard) {
+  if (!major.sign || !other.sign) return false;
+  if (major.sign === other.sign || onlineSisters[major.sign] === other.sign) return true;
+  if (onlineInconjuncts[major.sign]?.includes(other.sign)) return false;
+  if (onlineModality(major.sign) === onlineModality(other.sign) && onlineElement(major.sign) !== onlineElement(other.sign)) return false;
+  const ruler = onlineRuler(major.sign);
+  return other.planet === ruler || onlineRuler(other.sign) === ruler;
+}
+function onlineCanConnect(a: OnlineTarotCard, b: OnlineTarotCard) {
+  if (a.name === "The Fool" || b.name === "The Fool") return true;
+  if (a.kind === "WC" || b.kind === "WC") return false;
+  const restricted: Record<string,string> = {
+    "The Emperor":"Fire","The Hierophant":"Earth","The Lovers":"Air","The Chariot":"Water",
+    Strength:"Fire","The Hermit":"Earth",Justice:"Air",Death:"Water",Temperance:"Fire",
+    "The Devil":"Earth","The Star":"Air","The Moon":"Water",
+  };
+  const restrictedAcePage = (major: OnlineTarotCard, element: OnlineTarotCard) =>
+    major.major === true && element.kind === "EC" && /^(Ace|Page) of /.test(element.name) &&
+    restricted[major.name] === element.element;
+  if (a.kind === "EC" && b.kind === "SC") return !restrictedAcePage(b,a) && a.element === b.element;
+  if (b.kind === "EC" && a.kind === "SC") return !restrictedAcePage(a,b) && b.element === a.element;
+  if (a.kind === "PC" && b.kind === "SC") return b.planet === a.planet || onlineRuler(b.sign) === a.planet;
+  if (b.kind === "PC" && a.kind === "SC") return a.planet === b.planet || onlineRuler(a.sign) === b.planet;
+  if (a.kind === "SC" && b.kind === "SC") {
+    if (a.major && b.major) return a.name !== b.name && onlineMajorAllows(a,b) && onlineMajorAllows(b,a);
+    if (a.major) return onlineMajorAllows(a,b);
+    if (b.major) return onlineMajorAllows(b,a);
+    return !!a.sign && !!b.sign && (a.sign === b.sign || onlineSisters[a.sign] === b.sign);
+  }
+  return false;
+}
+function onlinePlacementIsValid(card: OnlineTarotCard, cell: number, field: OnlineBoardCard[]) {
+  const col = cell % 7;
+  const adjacentCells = [
+    ...(cell >= 7 ? [cell - 7] : []),
+    ...(cell < 28 ? [cell + 7] : []),
+    ...(col > 0 ? [cell - 1] : []),
+    ...(col < 6 ? [cell + 1] : []),
+  ];
+  const adjacent = adjacentCells.map((n) => field.find((item) => item.cell === n)).filter(Boolean) as OnlineBoardCard[];
+  if (field.length > 0 && adjacent.length === 0) return false;
+  if (!adjacent.every((item) => onlineCanConnect(card,item.card))) return false;
+  if (card.name === "The Fool" && adjacent.length > 2) return false;
+  for (const neighbour of adjacent) {
+    if (neighbour.card.name !== "The Fool") continue;
+    const neighbourCol = neighbour.cell % 7;
+    const cells = [neighbour.cell - 7,neighbour.cell + 7,...(neighbourCol > 0 ? [neighbour.cell - 1] : []),...(neighbourCol < 6 ? [neighbour.cell + 1] : [])];
+    const degree = cells.filter((n) => field.some((item) => item.cell === n)).length;
+    if (degree >= 2) return false;
+  }
+  return true;
+}
+
+
 function getDb() {
   return getTarotOnlineFirestore();
 }
@@ -154,6 +229,7 @@ export async function placeTarotOnlineCard(roomId:string,cell:number,cardId:stri
     const card=hand.find(item=>item.id===cardId);
     if(!card) throw new Error("That card is no longer in your hand.");
     if(card.name==="The Hanged Man"||card.name==="Judgement") throw new Error("That card is reserved for its special end-of-round effect.");
+    if (!onlinePlacementIsValid(card, cell, board)) throw new Error("That placement would create an invalid connection.");
     tx.update(handRef,{cards:hand.filter(item=>item.id!==cardId),updatedAt:serverTimestamp()});
     tx.update(gameRef,{
       [`boards.${user.uid}`]:[...board,{card,cell,ownerUid:user.uid}],
