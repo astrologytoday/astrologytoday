@@ -678,7 +678,7 @@ export default function TarotOnlineRoomPage() {
                   dragging={draggedHandCardId === card.id}
                   cardRef={(node) => { if (node) handCardNodesRef.current.set(card.id, node); else handCardNodesRef.current.delete(card.id); }}
                   onPointerDown={(event) => {
-                    if (game.phase !== "building" || event.button !== 0) return;
+                    if (game?.phase !== "building" || event.button !== 0) return;
                     event.preventDefault();
                     dragMovedRef.current = false;
                     dragStartRef.current = { x: event.clientX, y: event.clientY };
@@ -686,7 +686,7 @@ export default function TarotOnlineRoomPage() {
                     setDragPointer({ x: event.clientX, y: event.clientY });
                   }}
                   onClick={() => {
-                    if (game.phase === "building" && !dragMovedRef.current) {
+                    if (game?.phase === "building" && !dragMovedRef.current) {
                       playGameSound("card");
                       setSelectedCardId(card.id === selectedCardId ? null : card.id);
                       setCardInfoVisible(false);
