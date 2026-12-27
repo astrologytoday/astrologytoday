@@ -763,3 +763,61 @@
   width:min(260px,100%);
   margin-top:0;
 }
+
+/* Online popup and layout-tool refinements */
+.tarot-online-layout-debugger summary {
+  cursor: grab;
+  touch-action:none;
+  user-select:none;
+}
+.tarot-online-layout-debugger summary:active { cursor:grabbing; }
+.tarot-online-rules-modal {
+  width:min(760px,94vw);
+  max-height:88vh;
+  overflow-y:auto;
+}
+.tarot-online-rules-modal .rules-text {
+  max-height:72vh;
+  overflow-y:auto;
+  padding-right:8px;
+}
+.tarot-online-create-modal {
+  width:min(430px,92vw);
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+.tarot-online-create-modal h2 { margin:0 0 8px; }
+.tarot-online-create-modal select {
+  width:100%;
+  min-height:40px;
+  box-sizing:border-box;
+  padding:8px 10px;
+  border:1px solid #c9b995;
+  border-radius:6px;
+  background:#fffdf7;
+  color:#3e3427;
+  font:inherit;
+}
+.tarot-online-header button.tarot-online-back {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:36px;
+  padding:0 15px;
+  border:1px solid rgba(217,179,108,.68);
+  border-radius:999px;
+  background:linear-gradient(180deg,rgba(69,56,39,.96),rgba(31,26,20,.98));
+  color:#e7d1a8;
+  box-shadow:0 5px 16px rgba(0,0,0,.24),inset 0 0 0 1px rgba(255,239,205,.07);
+  font:700 .65rem/1 Avenir,"Avenir Next",Arial,sans-serif;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+  cursor:pointer;
+  appearance:none;
+}
+.tarot-online-header button.tarot-online-back:hover {
+  border-color:#e7c58b;
+  background:linear-gradient(180deg,#665237,#34291d);
+  color:#fff0ce;
+}
