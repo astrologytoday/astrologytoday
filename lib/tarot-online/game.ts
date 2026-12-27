@@ -670,10 +670,13 @@ export async function resolveTarotOnlineHangedMan(roomId: string, excludedUid: s
     const holder = String(state.hangedHolderUid ?? "");
     const hand = handRef(roomId, holder); const handSnap = await tx.get(hand);
     const cards = (handSnap.data()?.cards ?? []) as OnlineTarotCard[];
+    if (excludedUid && !(state.hangedTargets as string[]).includes(excludedUid)) throw new Error("Choose a member of the winning alliance.");
     await completeAskingInTransaction(tx, roomId, state, excludedUid, holder);
-    const remainingCards = cards.filter((card) => card.name !== "The Hanged Man");
-    tx.update(hand, { cards: remainingCards, updatedAt: serverTimestamp() });
-    tx.update(ref, { [`handCounts.${holder}`]: remainingCards.length, updatedAt: serverTimestamp() });
+    if (excludedUid) {
+      const remainingCards = cards.filter((card) => card.name !== "The Hanged Man");
+      tx.update(hand, { cards: remainingCards, updatedAt: serverTimestamp() });
+      tx.update(ref, { [`handCounts.${holder}`]: remainingCards.length, updatedAt: serverTimestamp() });
+    }
   });
 }
 
