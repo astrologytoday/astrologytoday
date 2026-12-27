@@ -174,7 +174,10 @@ export default function TarotOnlineRoomPage() {
         const proposer = players.find((player) => player.uid === game.allianceProposerUid);
         const lastSeen = proposer?.lastSeenAt?.toMillis() ?? proposer?.joinedAt?.toMillis() ?? 0;
         const proposerConnected = !!proposer && proposer.connected && (!lastSeen || now - lastSeen < 45000);
-        void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve the alliance turn."));
+        const allianceExpired = !!game.allianceStartedAt && now >= game.allianceStartedAt.toMillis() + 120000;
+        if (!proposerConnected || allianceExpired) {
+          void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve the alliance turn."));
+        }
       }
       if (playersLoaded && game.phase === "hanged" && game.hangedHolderUid && !players.some((player) => player.uid === game.hangedHolderUid && player.connected)) {
         void resolveTarotOnlineHangedMan(roomId, null).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Hanged Man."));
