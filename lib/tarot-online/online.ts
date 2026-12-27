@@ -460,9 +460,15 @@ export async function leaveTarotRoom(roomId: string) {
     const room = roomSnap.data();
     const member = memberSnap.data();
     releasedUsername = String(member.username ?? "");
-    const membersQuery = collection(db, ROOM_COLLECTION, roomId, "players");
-    // The room keeps authoritative counters so leaving does not depend on a client-side list.
     const isPlayer = member.role === "PLAYER";
+    const remainingMembers = await transaction.get(collection(db, ROOM_COLLECTION, roomId, "players"));
+    const nextCreator = remainingMembers.docs
+      .filter((item) => item.id !== user.uid && item.data().role === "PLAYER")
+      .sort((a, b) => {
+        const aTime = a.data().joinedAt instanceof Timestamp ? a.data().joinedAt.toMillis() : 0;
+        const bTime = b.data().joinedAt instanceof Timestamp ? b.data().joinedAt.toMillis() : 0;
+        return aTime - bTime;
+      })[0];
     const nextPlayers = Math.max(0, Number(room.playerCount ?? 0) - (isPlayer ? 1 : 0));
     const nextSpectators = Math.max(0, Number(room.spectatorCount ?? 0) - (isPlayer ? 0 : 1));
     transaction.delete(memberRef);
@@ -475,12 +481,11 @@ export async function leaveTarotRoom(roomId: string) {
         updatedAt: serverTimestamp(),
       };
       if (isPlayer && room.creatorUid === user.uid && room.status === "WAITING") {
-        update.creatorUid = "";
-        update.creatorUsername = "";
+        update.creatorUid = nextCreator?.id ?? "";
+        update.creatorUsername = String(nextCreator?.data().username ?? "");
       }
       transaction.update(roomRef, update);
     }
-    void membersQuery;
   });
   if (releasedUsername) await releaseTarotUsername(releasedUsername).catch(() => undefined);
 }
