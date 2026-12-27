@@ -106,6 +106,17 @@ export default function TarotOnlineRoomPage() {
     void initializeTarotOnlineGame({ roomId, creatorUid: userUid, settings: room.settings, players: seated.map((player) => ({ uid: player.uid, username: player.username, role: player.role })) }).catch((initError) => setGameError(initError instanceof Error ? initError.message : "Unable to initialize game."));
   }, [room, players, userUid, roomId]);
 
+  async function exitRoom() {
+    if (joined) {
+      try {
+        await leaveTarotRoom(roomId);
+      } catch (leaveError) {
+        setError(leaveError instanceof Error ? leaveError.message : "Unable to leave the room cleanly.");
+      }
+    }
+    router.push("/tarot-game/online");
+  }
+
   async function playCard(cell: number) {
     if (!selectedCardId) return;
     try {
@@ -123,7 +134,7 @@ export default function TarotOnlineRoomPage() {
   return (
     <main className="tarot-online-page">
       <header className="tarot-online-header">
-        <a href="/tarot-game/online" className="tarot-online-back">← Back to Lobby</a>
+        <button type="button" className="tarot-online-back" onClick={() => void exitRoom()}>← Back to Lobby</button>
         <h1>TAROCCHI</h1>
         <span>ONLINE ROOM</span>
       </header>
@@ -207,14 +218,7 @@ export default function TarotOnlineRoomPage() {
             {spectators.length > 0 && <><div><h3>SPECTATORS</h3><span>{spectators.length}/20</span></div>{spectators.map((player) => <p key={player.uid}><span>{player.username}</span><small>WATCHING</small></p>)}</>}
           </div>
           {error && <p className="tarot-online-error" role="alert">{error}</p>}
-          <button className="tarot-online-leaderboards" onClick={async () => {
-            if (joined) {
-              try { await leaveTarotRoom(roomId); } catch (leaveError) {
-                setError(leaveError instanceof Error ? leaveError.message : "Unable to leave the room cleanly.");
-              }
-            }
-            router.push("/tarot-game/online");
-          }}>LEAVE ROOM</button>
+          <button className="tarot-online-leaderboards" onClick={() => void exitRoom()}>LEAVE ROOM</button>
         </section>
       )}
     </main>
