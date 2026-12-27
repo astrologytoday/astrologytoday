@@ -32,6 +32,9 @@ export default function TarotOnlineRoomPage() {
   const roomId = params.roomId;
   const router = useRouter();
   const audioRef = useRef<HTMLAudioElement>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const masterGainRef = useRef<GainNode | null>(null);
+  const debuggerDragRef = useRef<{ pointerX: number; pointerY: number; offsetX: number; offsetY: number } | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<TarotOnlineRoom | null>(null);
   const [roomLoaded, setRoomLoaded] = useState(false);
@@ -61,6 +64,8 @@ export default function TarotOnlineRoomPage() {
   const [soundMuted, setSoundMuted] = useState(false);
   const [firstNoticeOpen, setFirstNoticeOpen] = useState(false);
   const [layoutDebuggerOpen, setLayoutDebuggerOpen] = useState(false);
+  const [debuggerPosition, setDebuggerPosition] = useState({ x: 0, y: 0 });
+  const [showRules, setShowRules] = useState(false);
   const [boardOffsetX, setBoardOffsetX] = useState("0");
   const [boardOffsetY, setBoardOffsetY] = useState("0");
   const [previewOffsetX, setPreviewOffsetX] = useState("0");
@@ -226,9 +231,77 @@ export default function TarotOnlineRoomPage() {
     finally { setChatBusy(false); }
   }
 
+  function getAudioContext() {
+    if (typeof window === "undefined") return null;
+    if (!audioContextRef.current) {
+      const AudioContextClass = window.AudioContext;
+      if (!AudioContextClass) return null;
+      const context = new AudioContextClass();
+      const master = context.createGain();
+      master.gain.value = soundMuted ? 0 : sfxVolume;
+      master.connect(context.destination);
+      audioContextRef.current = context;
+      masterGainRef.current = master;
+    }
+    if (audioContextRef.current.state === "suspended") void audioContextRef.current.resume();
+    return audioContextRef.current;
+  }
+
+  function playGameSound(kind: "card" | "place" | "button") {
+    const context = getAudioContext();
+    const master = masterGainRef.current;
+    if (!context || !master || soundMuted || sfxVolume <= 0) return;
+    const now = context.currentTime;
+    const playTone = (frequency: number, start: number, duration: number, volume: number, type: OscillatorType = "sine", endFrequency?: number) => {
+      const oscillator = context.createOscillator();
+      const envelope = context.createGain();
+      oscillator.type = type;
+      oscillator.frequency.setValueAtTime(frequency, start);
+      if (endFrequency) oscillator.frequency.exponentialRampToValueAtTime(endFrequency, start + duration);
+      envelope.gain.setValueAtTime(0.0001, start);
+      envelope.gain.linearRampToValueAtTime(volume, start + Math.min(0.025, duration * 0.2));
+      envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+      oscillator.connect(envelope);
+      envelope.connect(master);
+      oscillator.start(start);
+      oscillator.stop(start + duration + 0.02);
+    };
+    if (kind === "card") {
+      const length = Math.floor(context.sampleRate * 0.16);
+      const buffer = context.createBuffer(1, length, context.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      const source = context.createBufferSource();
+      const filter = context.createBiquadFilter();
+      const envelope = context.createGain();
+      source.buffer = buffer;
+      filter.type = "lowpass";
+      filter.frequency.value = 1450;
+      envelope.gain.setValueAtTime(0.0001, now);
+      envelope.gain.linearRampToValueAtTime(0.085, now + 0.025);
+      envelope.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      source.connect(filter);
+      filter.connect(envelope);
+      envelope.connect(master);
+      source.start(now);
+      source.stop(now + 0.17);
+    } else if (kind === "place") {
+      playTone(145, now, 0.13, 0.15, "triangle", 82);
+      playTone(440, now + 0.012, 0.075, 0.029);
+    } else {
+      playTone(523.25, now, 0.085, 0.029);
+    }
+  }
+
+  useEffect(() => {
+    if (masterGainRef.current) masterGainRef.current.gain.setTargetAtTime(soundMuted ? 0 : sfxVolume, audioContextRef.current?.currentTime ?? 0, 0.04);
+  }, [sfxVolume, soundMuted]);
+
+  useEffect(() => () => { void audioContextRef.current?.close(); }, []);
+
   async function playCard(cell: number) {
     if (!selectedCardId) return;
-    try { await placeTarotOnlineCard(roomId, cell, selectedCardId); setSelectedCardId(null); setGameError(""); }
+    try { await placeTarotOnlineCard(roomId, cell, selectedCardId); playGameSound("place"); setSelectedCardId(null); setGameError(""); }
     catch (playError) { setGameError(playError instanceof Error ? playError.message : "Unable to play that card."); }
   }
 
@@ -276,7 +349,7 @@ export default function TarotOnlineRoomPage() {
         <h1 className="tarot-header-title">TAROCCHI</h1>
         {canReturnToLobby
           ? <button type="button" className="tarot-online-room-username tarot-online-top-link" onClick={() => void exitRoom()}>LOBBY</button>
-          : <a className="tarot-online-room-username tarot-online-top-link" href="/tarot-game?rules=1">RULES</a>}
+          : <button type="button" className="tarot-online-room-username tarot-online-top-link" onClick={() => setShowRules(true)}>RULES</button>}
       </header>
 
       {!room ? <p className="tarot-online-board-loading">{error || "Loading room…"}</p> : (
@@ -322,7 +395,7 @@ export default function TarotOnlineRoomPage() {
                       return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "") + (!placed && selectedCardId && game?.phase === "building" ? " can-place" : "")}
                         onClick={() => { if (room.status !== "ACTIVE" || game?.phase !== "building" || myRole !== "PLAYER") return; if (placed) void returnCard(cell); else void playCard(cell); }}
                         onDragOver={(event) => event.preventDefault()}
-                        onDrop={(event) => { event.preventDefault(); const draggedId = event.dataTransfer.getData("text/plain"); if (!placed && draggedId && game?.phase === "building" && myRole === "PLAYER") { setSelectedCardId(draggedId); void placeTarotOnlineCard(roomId, cell, draggedId).then(() => setSelectedCardId(null)).catch((dropError) => setGameError(dropError instanceof Error ? dropError.message : "Unable to place that card.")); } }}
+                        onDrop={(event) => { event.preventDefault(); const draggedId = event.dataTransfer.getData("text/plain"); if (!placed && draggedId && game?.phase === "building" && myRole === "PLAYER") { setSelectedCardId(draggedId); void placeTarotOnlineCard(roomId, cell, draggedId).then(() => { playGameSound("place"); setSelectedCardId(null); }).catch((dropError) => setGameError(dropError instanceof Error ? dropError.message : "Unable to place that card.")); } }}
                         role="button" tabIndex={0} aria-label={placed?.card.name ?? "Place selected card"}>
                         {placed && <CardFace card={placed.card as TarotCardData} small />}{!placed && selectedCardId && <span className="cell-plus">+</span>}
                       </div>;
@@ -336,7 +409,7 @@ export default function TarotOnlineRoomPage() {
                 <button type="button" className="table-deck-button prize-deck" onClick={() => setDeckViewerOpen(true)}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{drawPileCards.length} cards</small></button>
                 <button type="button" className="table-deck-button trash-deck" onClick={() => setTrashViewerOpen(true)}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{game.trashPileCount ?? 0} cards</small></button>
               </div>}
-              {game?.phase === "building" && !showAllOpponentBoards && selectedInfoCard && <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:`translate(${Number(cardInfoOffsetX)}px, ${Number(cardInfoOffsetY)}px)`}} aria-live="polite" aria-label="Card information">
+              {game?.phase === "building" && !showAllOpponentBoards && selectedInfoCard && <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",translate:`${Number(cardInfoOffsetX)}px ${Number(cardInfoOffsetY)}px`}} aria-live="polite" aria-label="Card information">
                 <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}>
                   <strong className="card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong>
                   <div className="card-information-overview"><div className="card-info-card-wrap"><CardFace card={selectedInfoCard as TarotCardData} small />{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)] && <span className="card-info-symbol" style={{right:-166,bottom:-176,fontSize:13,transform:"translate(1px, 1px)"}} aria-hidden="true">{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)]}</span>}</div><p>{riderWaiteDescription(selectedInfoCard as TarotCardData)}</p></div>
@@ -351,7 +424,7 @@ export default function TarotOnlineRoomPage() {
             {room.status === "ACTIVE" && game && myRole === "PLAYER" && <section className="hand-panel tarot-online-hand-panel">
               <div className="hand-heading"><span className="panel-kicker">YOUR HAND ({myHand.length})</span></div>
               <div className="hand-cards tarot-online-real-hand">
-                {sortedHand.map((card) => <div role="button" tabIndex={0} draggable key={card.id} className={"tarot-online-hand-card" + (selectedCardId === card.id ? " is-selected" : "")} onDragStart={(event) => { event.dataTransfer.setData("text/plain", card.id); setSelectedCardId(card.id); }} onClick={() => { setSelectedCardId(selectedCardId === card.id ? null : card.id); setSelectedInfoCard(card); setCardInfoVisible(true); }}>
+                {sortedHand.map((card) => <div role="button" tabIndex={0} draggable key={card.id} className={"tarot-online-hand-card" + (selectedCardId === card.id ? " is-selected" : "")} onDragStart={(event) => { event.dataTransfer.setData("text/plain", card.id); setSelectedCardId(card.id); }} onClick={() => { playGameSound("card"); setSelectedCardId(selectedCardId === card.id ? null : card.id); setSelectedInfoCard(card); setCardInfoVisible(true); }}>
                   <CardFace card={card} />
                 </div>)}
               </div>
@@ -367,8 +440,13 @@ export default function TarotOnlineRoomPage() {
         {room.status === "WAITING" ? <button onClick={() => void enter("PLAYER")} disabled={busy}>JOIN ROOM</button> : <button onClick={() => void enter("SPECTATOR")} disabled={busy}>WATCH GAME</button>}
       </section>}
       {canReturnToLobby && <button type="button" className="tarot-online-spectator-back" onClick={() => void exitRoom()}>BACK TO LOBBY</button>}
-      <details className="tarot-online-layout-debugger" open={layoutDebuggerOpen} onToggle={(event) => setLayoutDebuggerOpen(event.currentTarget.open)}>
-        <summary>BOARD DEBUGGER</summary>
+      <details className="tarot-online-layout-debugger" open={layoutDebuggerOpen} onToggle={(event) => setLayoutDebuggerOpen(event.currentTarget.open)} style={{ transform: `translate(${debuggerPosition.x}px, ${debuggerPosition.y}px)` }}>
+        <summary
+          onPointerDown={(event) => { if (event.button !== 0) return; debuggerDragRef.current = { pointerX: event.clientX, pointerY: event.clientY, offsetX: debuggerPosition.x, offsetY: debuggerPosition.y }; event.currentTarget.setPointerCapture(event.pointerId); }}
+          onPointerMove={(event) => { const drag = debuggerDragRef.current; if (!drag) return; setDebuggerPosition({ x: drag.offsetX + event.clientX - drag.pointerX, y: drag.offsetY + event.clientY - drag.pointerY }); }}
+          onPointerUp={() => { debuggerDragRef.current = null; }}
+          onPointerCancel={() => { debuggerDragRef.current = null; }}
+        >BOARD DEBUGGER</summary>
         <div className="tarot-online-debugger-fields">
           <strong>PLAYER BOARD</strong>
           <label>X <input type="number" step="1" value={boardOffsetX} onChange={(event) => setBoardOffsetX(event.target.value)} /> px</label>
@@ -381,6 +459,42 @@ export default function TarotOnlineRoomPage() {
           <label>Y <input type="number" step="1" value={cardInfoOffsetY} onChange={(event) => setCardInfoOffsetY(event.target.value)} /> px</label>
         </div>
       </details>
+      {showRules && <div className="game-modal-backdrop tarot-online-rules-backdrop"><section className="game-modal rules-modal tarot-online-rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-online-rules-title">
+        <div className="rules-text">
+          <h2 id="tarot-online-rules-title">GAMEPLAY</h2>
+          <ol>
+            <li>Each player places cards on their grid to form horizontal or vertical connections.</li>
+            <li>When the building phase ends, players take turns asking another player or team to form an alliance. Players may accept, reject, or remain alone.</li>
+            <li>The player or team with the highest-scoring connected string wins the round. Only the highest-scoring string counts.</li>
+            <li>Cards from the grids are distributed to the winners as prize cards. Rounds continue until only one player has cards left in their hand.</li>
+          </ol>
+          <h2>CARD CONNECTIONS</h2>
+          <ol>
+            <li>Numerals connect in groups II–IV, V–VII, and VIII–X.</li>
+            <li>Swords and Wands are grouped together; Cups and Pentacles are grouped together.</li>
+            <li>Major Arcana cards connect by their astrological sign or planet. A planet connects with signs it rules.</li>
+            <li>Sign cards connect with their own sign and sister sign.</li>
+            <li>Aces and Pages connect with any card of the same suit.</li>
+          </ol>
+          <h2>WILD CARDS</h2>
+          <ul>
+            <li><strong>The Fool:</strong> Can connect any two cards, but no more than two.</li>
+            <li><strong>The Hanged Man:</strong> Can exclude one winner from collecting prize cards. Their share goes to the trash.</li>
+            <li><strong>Last Judgement:</strong> Can force an alliance after a rejected request.</li>
+          </ul>
+          <h2>RULES</h2>
+          <ol>
+            <li>The Hanged Man and Last Judgement can only be placed when they are the only cards in your hand.</li>
+            <li>Cards can connect on up to four sides, except The Fool, which can connect two cards.</li>
+            <li>Aces, Pages, and planet cards cannot connect with themselves.</li>
+            <li>Only the connected string with the highest points counts for a player or team.</li>
+            <li>Prize cards are dealt to winners in turn order until they run out. Ties send the round's prize cards to the trash.</li>
+          </ol>
+          <h2>CARD POINTS</h2>
+          <div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div>
+        </div>
+        <button className="gold-button" onClick={() => setShowRules(false)}>Close</button>
+      </section></div>}
       {deckViewerOpen && <div className="game-modal-backdrop"><section className="game-modal tarot-online-pile-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">DECK</p><h2>Cards remaining</h2><p>{drawPileCards.length} cards remaining in the deck</p>
         <div className="prize-pile-gallery">{drawPileCards.map((card, index) => <div key={card.id + "-deck-" + index}><CardFace card={card as TarotCardData} onClick={() => { setSelectedInfoCard(card); setCardInfoVisible(true); }} /><small>{card.name} · {card.points} pts</small></div>)}</div>
