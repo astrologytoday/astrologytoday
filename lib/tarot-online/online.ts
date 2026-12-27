@@ -63,7 +63,7 @@ const ROOM_PRESENCE_GRACE_MS = 90_000;
 let abandonedRoomCleanupInFlight: Promise<number> | null = null;
 
 async function deleteCollectionDocuments(db: ReturnType<typeof getFirestore>, path: string[]) {
-  const target = collection(db, ...path);
+  const target = collection(db, path.join("/"));
   while (true) {
     const snapshot = await getDocs(target);
     if (snapshot.empty) return;
