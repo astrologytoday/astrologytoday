@@ -101,6 +101,7 @@ async function runAbandonedRoomCleanup(): Promise<number> {
     const memberRefs = initialMembers.docs.map((member) => doc(db, ROOM_COLLECTION, roomId, "players", member.id));
     let roomDeleted = false;
     await runTransaction(db, async (transaction) => {
+      roomDeleted = false;
       const currentRoom = await transaction.get(roomRef);
       if (!currentRoom.exists()) return;
       const currentUpdatedAt = currentRoom.data().updatedAt instanceof Timestamp ? currentRoom.data().updatedAt.toMillis() : null;
