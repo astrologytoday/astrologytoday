@@ -270,6 +270,18 @@ export async function advanceTarotOnlinePhaseIfExpired(roomId: string) {
   });
 }
 
+export async function passTarotOnlineAskingTurn(roomId: string) {
+  const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref); if (!snap.exists()) return;
+    const state = snap.data();
+    if (state.phase !== "asking" || state.currentAskerUid !== user.uid) throw new Error("It is not your alliance turn.");
+    const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
+    if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next });
+    else tx.update(ref, { askingCursor: next, currentAskerUid: queue[next], updatedAt: serverTimestamp() });
+  });
+}
+
 export async function submitTarotOnlineAllianceInvite(roomId: string, targetUid: string) {
   const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId);
   await runTransaction(db, async (tx) => {
@@ -417,7 +429,7 @@ export async function finishTarotOnlineAlliance(roomId: string, forceAuto = fals
       const nextBoards = { ...boards };
       members.forEach((uid) => { nextBoards[uid] = (boards[uid] ?? []).filter((item) => !selected.has(item.card.id)); });
       nextBoards[proposer] = [...(nextBoards[proposer] ?? []), ...best.map((card, index) => ({ card, cell: index, ownerUid: proposer }))];
-      tx.update(ref, { boards: nextBoards });
+      state.boards = nextBoards;
     }
     const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
     if (next >= queue.length) {
