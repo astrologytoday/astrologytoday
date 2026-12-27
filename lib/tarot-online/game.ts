@@ -338,7 +338,7 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
         const judgement = cards.find((card) => card.name === "Judgement");
         if (judgement) {
           tx.update(proposerHandRef, { cards: cards.filter((card) => card.id !== judgement.id), updatedAt: serverTimestamp() });
-          tx.update(ref, { phase: "alliance", alliances: mergeGroups(state.alliances ?? [], [...invite.requestTeam, ...invite.targetTeam]), allianceProposerUid: invite.fromUid, allianceMembers: [...new Set([...invite.requestTeam, ...invite.targetTeam])], allianceStartedAt: Timestamp.now(), phaseStartedAt: Timestamp.now(), pendingInvite: { ...invite, votes, forced: true }, updatedAt: serverTimestamp() });
+          tx.update(ref, { phase: "alliance", alliances: mergeGroups(state.alliances ?? [], [...invite.requestTeam, ...invite.targetTeam]), allianceProposerUid: invite.fromUid, allianceMembers: [...new Set([...invite.requestTeam, ...invite.targetTeam])], allianceStartedAt: Timestamp.now(), phaseStartedAt: Timestamp.now(), pendingInvite: { ...invite, votes, forced: true }, [`handCounts.${invite.fromUid}`]: Math.max(0, Number(state.handCounts?.[invite.fromUid] ?? cards.length) - 1), updatedAt: serverTimestamp() });
           return;
         }
       }
@@ -487,6 +487,7 @@ export async function resolveTarotOnlineHangedMan(roomId: string, excludedUid: s
     const cards = (handSnap.data()?.cards ?? []) as OnlineTarotCard[];
     await completeAskingInTransaction(tx, roomId, state, excludedUid, holder);
     tx.update(hand, { cards: cards.filter((card) => card.name !== "The Hanged Man"), updatedAt: serverTimestamp() });
+    tx.update(ref, { [`handCounts.${holder}`]: Math.max(0, cards.length - 1), updatedAt: serverTimestamp() });
   });
 }
 
