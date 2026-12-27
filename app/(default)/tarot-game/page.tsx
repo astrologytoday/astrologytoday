@@ -5,7 +5,7 @@ import "./tarot-game.css";
 import { useRouter } from "next/navigation";
 import { attachTarotUsernameExitCleanup, claimTarotUsername, createTarotRoom } from "../../../lib/tarot-online/online";
 
-import { TarotCardData, sortHand, sortNewlyDealtCards, buildDeck, hasPlayableCards, shuffle, canConnect, formatCardConnections, displayCardTitle, cardInfoSymbols, normalizeCardName, riderWaiteDescription, CardFace } from "../../../lib/tarot-game/shared";
+import { type TarotCardData, sortHand, sortNewlyDealtCards, buildDeck, hasPlayableCards, shuffle, canConnect, formatCardConnections, displayCardTitle, cardInfoSymbols, normalizeCardName, riderWaiteDescription, CardFace } from "../../../lib/tarot-game/shared";
 
 type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number; originalOwner?: string };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number; field?: PlacedCard[] };
