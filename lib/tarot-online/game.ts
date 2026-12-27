@@ -237,7 +237,7 @@ export function watchTarotOnlineGame(roomId: string, callback: (state: OnlineGam
       hangedTargets: Array.isArray(d.hangedTargets) ? d.hangedTargets : [],
       winningTeam: Array.isArray(d.winningTeam) ? d.winningTeam : [],
       roundAwards: d.roundAwards ?? {}, roundPrizeCounts: d.roundPrizeCounts ?? {},
-      roundTie: Boolean(d.roundTie), gameWinner: typeof d.gameWinner === "string" ? d.gameWinner : null,
+      roundTie: Boolean(d.roundTie), finalRound: Boolean(d.finalRound), gameWinner: typeof d.gameWinner === "string" ? d.gameWinner : null,
       updatedAt: d.updatedAt instanceof Timestamp ? d.updatedAt : null,
     });
   }, (error) => onError?.(error));
