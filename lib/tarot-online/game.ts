@@ -108,6 +108,14 @@ export async function initializeTarotOnlineGame(input: {
   });
 }
 
+/** Watches the shared remaining deck for the Practice-style deck viewer. */
+export function watchTarotOnlineDrawPile(roomId:string,callback:(cards:OnlineTarotCard[])=>void,onError?:(error:Error)=>void):Unsubscribe{
+  return onSnapshot(doc(getDb(),GAME_COLLECTION,roomId,"private","engine"),snap=>{
+    callback(snap.exists() ? ((snap.data().drawPile ?? []) as OnlineTarotCard[]) : []);
+  },error=>onError?.(error));
+}
+
+
 export function watchTarotOnlineGame(roomId:string,callback:(state:OnlineGameState|null)=>void,onError?:(error:Error)=>void):Unsubscribe{
   return onSnapshot(doc(getDb(),GAME_COLLECTION,roomId),snap=>{
     if(!snap.exists()){callback(null);return;}
