@@ -25,6 +25,8 @@ export type OnlineGameState = {
   firstAskingUid: string;
   dealerIndex: number;
   secondsRemaining: number;
+  timerSeconds: number;
+  buildStartedAt: Timestamp | null;
   updatedAt: Timestamp | null;
 };
 
@@ -172,12 +174,12 @@ export async function initializeTarotOnlineGame(input: {
     boards:Object.fromEntries(players.map(p=>[p.uid,[]])),
     handCounts:Object.fromEntries(players.map(p=>[p.uid,hands[p.uid].length])),
     firstAskingUid:players[firstIndex].uid,dealerIndex,
-    secondsRemaining:input.settings.timerMinutes*60,updatedAt:null,
+    secondsRemaining:input.settings.timerMinutes*60,timerSeconds:input.settings.timerMinutes*60,buildStartedAt:null,updatedAt:null,
   };
   await runTransaction(db,async tx=>{
     const existing=await tx.get(gameRef);
     if(existing.exists()) return;
-    tx.set(gameRef,{...state,updatedAt:serverTimestamp()});
+    tx.set(gameRef,{...state,buildStartedAt:serverTimestamp(),updatedAt:serverTimestamp()});
     tx.set(secretRef,{drawPile:deck,creatorUid:user.uid,createdAt:serverTimestamp()});
     players.forEach(player=>{
       tx.set(doc(db,GAME_COLLECTION,input.roomId,"hands",player.uid),{
@@ -199,7 +201,8 @@ export function watchTarotOnlineGame(roomId:string,callback:(state:OnlineGameSta
       boards:(d.boards??{}) as Record<string,OnlineBoardCard[]>,
       handCounts:(d.handCounts??{}) as Record<string,number>,
       firstAskingUid:String(d.firstAskingUid??""),dealerIndex:Number(d.dealerIndex??0),
-      secondsRemaining:Number(d.secondsRemaining??0),
+      secondsRemaining:Number(d.secondsRemaining??0),timerSeconds:Number(d.timerSeconds??180),
+      buildStartedAt:d.buildStartedAt instanceof Timestamp?d.buildStartedAt:null,
       updatedAt:d.updatedAt instanceof Timestamp?d.updatedAt:null,
     });
   },error=>onError?.(error));
@@ -235,6 +238,27 @@ export async function placeTarotOnlineCard(roomId:string,cell:number,cardId:stri
       [`boards.${user.uid}`]:[...board,{card,cell,ownerUid:user.uid}],
       [`handCounts.${user.uid}`]:Math.max(0,hand.length-1),
       updatedAt:serverTimestamp(),
+    });
+  });
+}
+
+
+/** Any connected player may advance the shared phase once the persisted build timer expires. */
+export async function advanceTarotOnlinePhaseIfExpired(roomId: string) {
+  const db = getDb();
+  const gameRef = doc(db, GAME_COLLECTION, roomId);
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(gameRef);
+    if (!snap.exists()) return;
+    const data = snap.data();
+    if (data.phase !== "building" || !(data.buildStartedAt instanceof Timestamp)) return;
+    const duration = Number(data.timerSeconds ?? 180) * 1000;
+    if (Date.now() < data.buildStartedAt.toMillis() + duration) return;
+    tx.update(gameRef, {
+      phase: "asking",
+      secondsRemaining: 0,
+      phaseChangedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     });
   });
 }
