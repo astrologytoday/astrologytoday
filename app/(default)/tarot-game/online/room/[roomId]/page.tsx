@@ -136,11 +136,13 @@ export default function TarotOnlineRoomPage() {
 
   const activePlayers = players.filter((player) => player.role === "PLAYER");
   const spectators = players.filter((player) => player.role === "SPECTATOR");
+  const myRole = players.find((player) => player.uid === userUid)?.role ?? null;
+  const canReturnToLobby = joined && myRole === "SPECTATOR";
 
   return (
     <main className="tarot-online-page">
       <header className="tarot-online-header">
-        <button type="button" className="tarot-online-back" onClick={() => void exitRoom()}>← Back to Lobby</button>
+        {canReturnToLobby ? <button type="button" className="tarot-online-back" onClick={() => void exitRoom()}>← Back to Lobby</button> : <span />}
         <h1>TAROCCHI</h1>
         <span>ONLINE ROOM</span>
       </header>
@@ -224,7 +226,7 @@ export default function TarotOnlineRoomPage() {
             {spectators.length > 0 && <><div><h3>SPECTATORS</h3><span>{spectators.length}/20</span></div>{spectators.map((player) => <p key={player.uid}><span>{player.username}</span><small>WATCHING</small></p>)}</>}
           </div>
           {error && <p className="tarot-online-error" role="alert">{error}</p>}
-          <button className="tarot-online-leaderboards" onClick={() => void exitRoom()}>LEAVE ROOM</button>
+          {canReturnToLobby && <button className="tarot-online-leaderboards" onClick={() => void exitRoom()}>BACK TO LOBBY</button>}
         </section>
       )}
     </main>
