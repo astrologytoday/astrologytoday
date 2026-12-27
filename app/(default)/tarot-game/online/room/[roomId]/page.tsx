@@ -61,12 +61,12 @@ export default function TarotOnlineRoomPage() {
   const [soundMuted, setSoundMuted] = useState(false);
   const [firstNoticeOpen, setFirstNoticeOpen] = useState(false);
   const [layoutDebuggerOpen, setLayoutDebuggerOpen] = useState(false);
-  const [boardOffsetX, setBoardOffsetX] = useState(0);
-  const [boardOffsetY, setBoardOffsetY] = useState(0);
-  const [previewOffsetX, setPreviewOffsetX] = useState(0);
-  const [previewOffsetY, setPreviewOffsetY] = useState(0);
-  const [cardInfoOffsetX, setCardInfoOffsetX] = useState(0);
-  const [cardInfoOffsetY, setCardInfoOffsetY] = useState(0);
+  const [boardOffsetX, setBoardOffsetX] = useState("0");
+  const [boardOffsetY, setBoardOffsetY] = useState("0");
+  const [previewOffsetX, setPreviewOffsetX] = useState("0");
+  const [previewOffsetY, setPreviewOffsetY] = useState("0");
+  const [cardInfoOffsetX, setCardInfoOffsetX] = useState("0");
+  const [cardInfoOffsetY, setCardInfoOffsetY] = useState("0");
   const leavingRef = useRef(false);
   const myRole = players.find((player) => player.uid === userUid)?.role ?? null;
 
@@ -275,7 +275,7 @@ export default function TarotOnlineRoomPage() {
         </div>
         <h1 className="tarot-header-title">TAROCCHI</h1>
         {canReturnToLobby
-          ? <a className="tarot-online-room-username tarot-online-top-link" href="/tarot-game/online">LOBBY</a>
+          ? <button type="button" className="tarot-online-room-username tarot-online-top-link" onClick={() => void exitRoom()}>LOBBY</button>
           : <a className="tarot-online-room-username tarot-online-top-link" href="/tarot-game?rules=1">RULES</a>}
       </header>
 
@@ -314,7 +314,7 @@ export default function TarotOnlineRoomPage() {
                     </div>;
                   })}
                 </div>}
-                <div className="player-zone your-zone" style={{transform:`translate(${boardOffsetX}px, ${boardOffsetY}px)`, ...(showAllOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
+                <div className="player-zone your-zone" style={{transform:`translate(${Number(boardOffsetX)}px, ${Number(boardOffsetY)}px)`, ...(showAllOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
                   <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>YOUR TABLE</small></div></div>
                   <div className="placement-grid">
                     {Array.from({ length: 35 }, (_, cell) => {
@@ -336,14 +336,14 @@ export default function TarotOnlineRoomPage() {
                 <button type="button" className="table-deck-button prize-deck" onClick={() => setDeckViewerOpen(true)}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{drawPileCards.length} cards</small></button>
                 <button type="button" className="table-deck-button trash-deck" onClick={() => setTrashViewerOpen(true)}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{game.trashPileCount ?? 0} cards</small></button>
               </div>}
-              {game?.phase === "building" && !showAllOpponentBoards && selectedInfoCard && <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:`translate(${cardInfoOffsetX}px, ${cardInfoOffsetY}px)`}} aria-live="polite" aria-label="Card information">
+              {game?.phase === "building" && !showAllOpponentBoards && selectedInfoCard && <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:`translate(${Number(cardInfoOffsetX)}px, ${Number(cardInfoOffsetY)}px)`}} aria-live="polite" aria-label="Card information">
                 <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}>
                   <strong className="card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong>
                   <div className="card-information-overview"><div className="card-info-card-wrap"><CardFace card={selectedInfoCard as TarotCardData} small />{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)] && <span className="card-info-symbol" style={{right:-166,bottom:-176,fontSize:13,transform:"translate(1px, 1px)"}} aria-hidden="true">{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)]}</span>}</div><p>{riderWaiteDescription(selectedInfoCard as TarotCardData)}</p></div>
                   {selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard as TarotCardData).map((name) => <li key={name}>{name}</li>)}</ul></>}
                 </div><div className="card-information-footer-position"><div className="card-information-divider" /><p className={"card-placement-error" + (gameError ? " is-visible" : "")}>{gameError}</p></div>
               </section>}
-              {!showAllOpponentBoards && <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112,transform:`translate(${previewOffsetX}px, ${previewOffsetY}px)`}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.filter((uid) => uid !== userUid).slice(0,4).map((uid) => <span className="preview-mini-board" key={uid}><b>{(displayNames[uid] ?? "P").slice(0,8)}</b><i>{Array.from({length:12},(_,cell)=><em key={cell}>{(game?.boards[uid] ?? []).some((item)=>item.cell===cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>}
+              {!showAllOpponentBoards && <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112,transform:`translate(${Number(previewOffsetX)}px, ${Number(previewOffsetY)}px)`}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.filter((uid) => uid !== userUid).slice(0,4).map((uid) => <span className="preview-mini-board" key={uid}><b>{(displayNames[uid] ?? "P").slice(0,8)}</b><i>{Array.from({length:12},(_,cell)=><em key={cell}>{(game?.boards[uid] ?? []).some((item)=>item.cell===cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>}
               {room.status === "WAITING" && <div className="tarot-online-waiting-overlay"><p>Waiting to join<span className="tarot-online-dots"><i>.</i><i>.</i><i>.</i></span></p></div>}
               {room.status === "ACTIVE" && !game && <div className="tarot-online-waiting-overlay"><p>Initializing game<span className="tarot-online-dots"><i>.</i><i>.</i><i>.</i></span></p></div>}
             </section>
@@ -371,14 +371,14 @@ export default function TarotOnlineRoomPage() {
         <summary>BOARD DEBUGGER</summary>
         <div className="tarot-online-debugger-fields">
           <strong>PLAYER BOARD</strong>
-          <label>X <input type="number" step="1" value={boardOffsetX} onChange={(event) => setBoardOffsetX(Number(event.target.value) || 0)} /> px</label>
-          <label>Y <input type="number" step="1" value={boardOffsetY} onChange={(event) => setBoardOffsetY(Number(event.target.value) || 0)} /> px</label>
+          <label>X <input type="number" step="1" value={boardOffsetX} onChange={(event) => setBoardOffsetX(event.target.value)} /> px</label>
+          <label>Y <input type="number" step="1" value={boardOffsetY} onChange={(event) => setBoardOffsetY(event.target.value)} /> px</label>
           <strong>PREVIEW BOARDS BUBBLE</strong>
-          <label>X <input type="number" step="1" value={previewOffsetX} onChange={(event) => setPreviewOffsetX(Number(event.target.value) || 0)} /> px</label>
-          <label>Y <input type="number" step="1" value={previewOffsetY} onChange={(event) => setPreviewOffsetY(Number(event.target.value) || 0)} /> px</label>
+          <label>X <input type="number" step="1" value={previewOffsetX} onChange={(event) => setPreviewOffsetX(event.target.value)} /> px</label>
+          <label>Y <input type="number" step="1" value={previewOffsetY} onChange={(event) => setPreviewOffsetY(event.target.value)} /> px</label>
           <strong>CARD INFO BUBBLE</strong>
-          <label>X <input type="number" step="1" value={cardInfoOffsetX} onChange={(event) => setCardInfoOffsetX(Number(event.target.value) || 0)} /> px</label>
-          <label>Y <input type="number" step="1" value={cardInfoOffsetY} onChange={(event) => setCardInfoOffsetY(Number(event.target.value) || 0)} /> px</label>
+          <label>X <input type="number" step="1" value={cardInfoOffsetX} onChange={(event) => setCardInfoOffsetX(event.target.value)} /> px</label>
+          <label>Y <input type="number" step="1" value={cardInfoOffsetY} onChange={(event) => setCardInfoOffsetY(event.target.value)} /> px</label>
         </div>
       </details>
       {deckViewerOpen && <div className="game-modal-backdrop"><section className="game-modal tarot-online-pile-modal" role="dialog" aria-modal="true">
