@@ -34,6 +34,7 @@ export default function TarotOnlineRoomPage() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<TarotOnlineRoom | null>(null);
+  const [roomLoaded, setRoomLoaded] = useState(false);
   const [players, setPlayers] = useState<TarotOnlinePlayer[]>([]);
   const [username, setUsername] = useState("");
   const [joined, setJoined] = useState(false);
@@ -73,7 +74,11 @@ export default function TarotOnlineRoomPage() {
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => watchTarotRoom(roomId, setRoom, (watchError) => setError(watchError.message)), [roomId]);
+  useEffect(() => watchTarotRoom(roomId, (nextRoom) => { setRoom(nextRoom); setRoomLoaded(true); }, (watchError) => setError(watchError.message)), [roomId]);
+
+  useEffect(() => {
+    if (roomLoaded && room === null && joined) router.replace("/tarot-game/online");
+  }, [roomLoaded, room, joined, router]);
   useEffect(() => watchTarotRoomPlayers(roomId, setPlayers, (watchError) => setError(watchError.message)), [roomId]);
 
   useEffect(() => {
