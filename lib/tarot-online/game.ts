@@ -405,7 +405,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   if (winners.length !== 1) {
     const cards = Object.values(boards).flat().map((item) => item.card);
     tx.update(engine, { trashPile: [...trashPile, ...cards], prizePiles, drawPile });
-    tx.update(gameRef(roomId), { phase: "results", winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: winners.length > 1, finalRound, trashPileCount: trashPile.length + cards.length, updatedAt: serverTimestamp() });
+    tx.update(gameRef(roomId), { phase: "results", winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: winners.length > 1, finalRound, trashPileCount: trashPile.length + cards.length, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
     return;
   }
   const winningMembers = winners[0].members;
@@ -415,7 +415,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   });
   const hangedHolder = hangedHolders[0] ?? null;
   if (hangedHolder && winningMembers.length > 1 && excludedUid === null) {
-    tx.update(gameRef(roomId), { phase: "hanged", hangedHolderUid: hangedHolder, hangedTargets: winningMembers.filter((uid) => uid !== hangedHolder), winningTeam: winningMembers, updatedAt: serverTimestamp() });
+    tx.update(gameRef(roomId), { phase: "hanged", hangedHolderUid: hangedHolder, hangedTargets: winningMembers.filter((uid) => uid !== hangedHolder), winningTeam: winningMembers, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
     return;
   }
   const fieldCards = Object.values(boards).flat().map((item) => item.card);
@@ -439,6 +439,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   tx.update(gameRef(roomId), {
     phase: "results", winningTeam: winningMembers, roundAwards: awards, roundPrizeCounts: counts, roundTie: false,
     hangedHolderUid: null, hangedTargets: [], trashPileCount: nextTrash.length,
+    allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null,
     finalRound, updatedAt: serverTimestamp(),
   });
 }
