@@ -305,22 +305,9 @@ function arrangeAllianceFields(memberUids: string[], originalFields: Record<stri
   return boards;
 }
 
-function autoArrangeAllianceBoards(boards: Record<string, OnlineBoardCard[]>, members: string[], proposer: string, bestFallback: OnlineTarotCard[]) {
-  return arrangeAllianceFields(members, boards, proposer) ?? (() => {
-    const next: Record<string, OnlineBoardCard[]> = { ...boards };
-    const bestIds = new Set(bestFallback.map((card) => card.id));
-    const original = members.flatMap((uid) => (boards[uid] ?? []).map((item) => ({ uid, card: item.card })));
-    members.forEach((uid) => { next[uid] = []; });
-    bestFallback.forEach((card, index) => { if (index < 35) next[proposer].push({ card, cell: index, ownerUid: proposer }); });
-    for (const item of original.filter((entry) => !bestIds.has(entry.card.id))) {
-      const occupied = new Set((next[item.uid] ?? []).map((entry) => entry.cell));
-      const cell = Array.from({ length: 35 }, (_, index) => index).find((candidate) => !occupied.has(candidate));
-      if (cell !== undefined) next[item.uid].push({ card: item.card, cell, ownerUid: item.uid });
-    }
-    return next;
-  })();
+function autoArrangeAllianceBoards(boards: Record<string, OnlineBoardCard[]>, members: string[], proposer: string) {
+  return arrangeAllianceFields(members, boards, proposer) ?? boards;
 }
-
 
 function emptyGame(input: { roomId: string; players: { uid: string; username: string }[]; timerSeconds: number; firstUid: string; dealerIndex: number; drawPile: OnlineTarotCard[] }) {
   const names = Object.fromEntries(input.players.map((player) => [player.uid, player.username]));
@@ -647,9 +634,7 @@ export async function finishTarotOnlineAlliance(roomId: string, forceAuto = fals
     if (expired || forceAuto) {
       const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
       const members = state.allianceMembers as string[];
-      const cards = members.flatMap((uid) => (boards[uid] ?? []).map((item) => item.card));
-      const best = bestAllianceLine(cards);
-      state.boards = autoArrangeAllianceBoards(boards, members, proposer, best);
+      state.boards = autoArrangeAllianceBoards(boards, members, proposer);
     }
     const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
     if (next >= queue.length) {
@@ -670,9 +655,7 @@ export async function resolveTarotOnlineAllianceTimer(roomId: string, proposerCo
     const proposer = String(state.allianceProposerUid ?? "");
     const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
     const members = state.allianceMembers as string[];
-    const cards = members.flatMap((uid) => (boards[uid] ?? []).map((item) => item.card));
-    const best = bestAllianceLine(cards);
-    const nextBoards = autoArrangeAllianceBoards(boards, members, proposer, best);
+    const nextBoards = autoArrangeAllianceBoards(boards, members, proposer);
     const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
     if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, boards: nextBoards, askingCursor: next });
     else tx.update(ref, { boards: nextBoards, phase: "asking", askingCursor: next, currentAskerUid: queue[next], allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
