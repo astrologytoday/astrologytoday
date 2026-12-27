@@ -10,6 +10,7 @@ import {
 } from "firebase/auth";
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -22,6 +23,7 @@ import {
   Timestamp,
   where,
   query,
+  writeBatch,
   type Unsubscribe,
 } from "firebase/firestore";
 import { getFirebaseApp } from "../firebase/config";
@@ -56,6 +58,108 @@ export type TarotOnlineRoom = {
 const USERNAME_LEASE_MS = 90_000;
 const ROOM_COLLECTION = "tarotRooms";
 const USERNAME_COLLECTION = "tarotActiveUsernames";
+
+const ROOM_PRESENCE_GRACE_MS = 90_000;
+let abandonedRoomCleanupInFlight: Promise<number> | null = null;
+
+async function deleteCollectionDocuments(db: ReturnType<typeof getFirestore>, path: string[]) {
+  const target = collection(db, ...path);
+  while (true) {
+    const snapshot = await getDocs(target);
+    if (snapshot.empty) return;
+    const batch = writeBatch(db);
+    snapshot.docs.slice(0, 450).forEach((item) => batch.delete(item.ref));
+    await batch.commit();
+    if (snapshot.size <= 450) return;
+  }
+}
+
+async function deleteTarotRoomArtifacts(db: ReturnType<typeof getFirestore>, roomId: string) {
+  await Promise.all([
+    deleteCollectionDocuments(db, [ROOM_COLLECTION, roomId, "messages"]),
+    deleteCollectionDocuments(db, ["tarotGames", roomId, "hands"]),
+    deleteCollectionDocuments(db, ["tarotGames", roomId, "private"]),
+  ]);
+  await deleteDoc(doc(db, "tarotGames", roomId)).catch(() => undefined);
+}
+
+/**
+ * Free, lobby-triggered cleanup for rooms whose seated players have all stopped
+ * sending presence heartbeats. No scheduled functions or paid services are used.
+ */
+async function runAbandonedRoomCleanup(): Promise<number> {
+  const { db } = getOnlineFirebase();
+  const roomsQuery = query(collection(db, ROOM_COLLECTION), where("status", "in", ["WAITING", "ACTIVE"]));
+  const rooms = await getDocs(roomsQuery);
+  let removedRooms = 0;
+  for (const roomItem of rooms.docs) {
+    const roomId = roomItem.id;
+    const roomRef = doc(db, ROOM_COLLECTION, roomId);
+    const initialUpdatedAt = roomItem.data().updatedAt instanceof Timestamp ? roomItem.data().updatedAt.toMillis() : null;
+    const initialMembers = await getDocs(collection(db, ROOM_COLLECTION, roomId, "players"));
+    const memberRefs = initialMembers.docs.map((member) => doc(db, ROOM_COLLECTION, roomId, "players", member.id));
+    let roomDeleted = false;
+    await runTransaction(db, async (transaction) => {
+      const currentRoom = await transaction.get(roomRef);
+      if (!currentRoom.exists()) return;
+      const currentUpdatedAt = currentRoom.data().updatedAt instanceof Timestamp ? currentRoom.data().updatedAt.toMillis() : null;
+      // A room changed after the initial scan (for example, someone joined); recheck next time.
+      if (currentUpdatedAt !== initialUpdatedAt) return;
+      const memberSnapshots = await Promise.all(memberRefs.map((memberRef) => transaction.get(memberRef)));
+      const now = Date.now();
+      const presentMembers = memberSnapshots.filter((member) => member.exists());
+      const activeMembers = presentMembers.filter((member) => {
+        const data = member.data();
+        const lastSeen = data.lastSeenAt instanceof Timestamp ? data.lastSeenAt : data.joinedAt instanceof Timestamp ? data.joinedAt : null;
+        return !!lastSeen && now - lastSeen.toMillis() <= ROOM_PRESENCE_GRACE_MS;
+      });
+      const activePlayers = activeMembers.filter((member) => member.data().role === "PLAYER");
+      const activeSpectators = activeMembers.filter((member) => member.data().role === "SPECTATOR");
+      const staleMembers = presentMembers.filter((member) => !activeMembers.some((active) => active.id === member.id));
+      if (activePlayers.length === 0) {
+        presentMembers.forEach((member) => transaction.delete(member.ref));
+        transaction.delete(roomRef);
+        roomDeleted = true;
+        return;
+      }
+      staleMembers.forEach((member) => transaction.delete(member.ref));
+      const roomData = currentRoom.data();
+      const activeCreator = activePlayers.some((member) => member.id === roomData.creatorUid);
+      const nextCreator = activeCreator ? null : [...activePlayers].sort((a, b) => {
+        const aTime = a.data().joinedAt instanceof Timestamp ? a.data().joinedAt.toMillis() : 0;
+        const bTime = b.data().joinedAt instanceof Timestamp ? b.data().joinedAt.toMillis() : 0;
+        return aTime - bTime;
+      })[0];
+      if (staleMembers.length > 0 || Number(roomData.playerCount ?? 0) !== activePlayers.length || Number(roomData.spectatorCount ?? 0) !== activeSpectators.length || nextCreator) {
+        const update: Record<string, unknown> = {
+          playerCount: activePlayers.length,
+          spectatorCount: activeSpectators.length,
+          updatedAt: serverTimestamp(),
+        };
+        if (nextCreator) {
+          update.creatorUid = nextCreator.id;
+          update.creatorUsername = String(nextCreator.data().username ?? "");
+        }
+        transaction.update(roomRef, update);
+      }
+    });
+    if (roomDeleted) {
+      removedRooms += 1;
+      await deleteTarotRoomArtifacts(db, roomId).catch(() => undefined);
+    }
+  }
+  return removedRooms;
+}
+
+/** Runs abandoned-room cleanup once per browser tab at a time. */
+export function cleanupAbandonedTarotRooms(): Promise<number> {
+  if (abandonedRoomCleanupInFlight) return abandonedRoomCleanupInFlight;
+  abandonedRoomCleanupInFlight = runAbandonedRoomCleanup().finally(() => {
+    abandonedRoomCleanupInFlight = null;
+  });
+  return abandonedRoomCleanupInFlight;
+}
+
 
 let onlineAuthReady: Promise<User> | null = null;
 
@@ -228,6 +332,7 @@ async function createTarotRoomInternal(input: {
   timerMinutes: number;
   deckCount: number;
 }) {
+  await cleanupAbandonedTarotRooms().catch(() => 0);
   const { db } = getOnlineFirebase();
   const user = await getTarotOnlineUser();
   const normalized = await claimTarotUsername(input.username);
@@ -458,6 +563,7 @@ export async function leaveTarotRoom(roomId: string) {
   const roomRef = doc(db, ROOM_COLLECTION, roomId);
   const memberRef = doc(db, ROOM_COLLECTION, roomId, "players", user.uid);
   let releasedUsername = "";
+  let roomDeleted = false;
   const existingMembers = await getDocs(collection(db, ROOM_COLLECTION, roomId, "players"));
   await runTransaction(db, async (transaction) => {
     const [roomSnap, memberSnap] = await Promise.all([
@@ -481,6 +587,7 @@ export async function leaveTarotRoom(roomId: string) {
     transaction.delete(memberRef);
     if (isPlayer && nextPlayers === 0) {
       transaction.delete(roomRef);
+      roomDeleted = true;
     } else {
       const update: Record<string, unknown> = {
         playerCount: nextPlayers,
@@ -495,6 +602,7 @@ export async function leaveTarotRoom(roomId: string) {
     }
   });
   if (releasedUsername) await releaseTarotUsername(releasedUsername).catch(() => undefined);
+  if (roomDeleted) await deleteTarotRoomArtifacts(db, roomId).catch(() => undefined);
 }
 
 export type TarotLeaderboardEntry = { id: string; username: string; score: number; wins: number };
