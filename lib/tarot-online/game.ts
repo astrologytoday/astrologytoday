@@ -113,51 +113,214 @@ function bestString(field: OnlineBoardCard[]) {
     b.reduce((sum, item) => sum + item.card.points, 0) - a.reduce((sum, item) => sum + item.card.points, 0) || b.length - a.length
   )[0] ?? [];
 }
-function bestAllianceLine(cards: OnlineTarotCard[]) {
-  const unique = Array.from(new Map(cards.map((card) => [card.id, card])).values());
-  const ordered = unique.slice().sort((a, b) => b.points - a.points);
-  let best: OnlineTarotCard[] = [];
-  let bestScore = -1;
-  let visitedNodes = 0;
-  const walk = (path: OnlineTarotCard[], remaining: OnlineTarotCard[]) => {
-    if (++visitedNodes > 30000) return;
-    const score = path.reduce((sum, card) => sum + card.points, 0);
-    if (score > bestScore || (score === bestScore && path.length > best.length)) { best = path; bestScore = score; }
-    if (path.length >= 35) return;
-    const tail = path[path.length - 1];
-    for (const next of remaining) {
-      if (tail && !canConnect(tail, next)) continue;
-      walk([...path, next], remaining.filter((card) => card.id !== next.id));
-      if (visitedNodes > 30000) return;
-    }
+type AlliancePotential = { score: number; cards: OnlineTarotCard[]; field: OnlineBoardCard[] };
+const alliancePotentialCache = new Map<string, AlliancePotential>();
+
+function bestAlliancePotential(cards: OnlineTarotCard[], seedFields: OnlineBoardCard[][] = []): AlliancePotential {
+  const unique = Array.from(new Map(cards
+    .filter((card) => card.name !== "The Hanged Man" && card.name !== "Judgement")
+    .map((card) => [card.id, card])).values())
+    .sort((a, b) => a.id.localeCompare(b.id));
+  if (!unique.length) return { score: 0, cards: [], field: [] };
+  const validIds = new Set(unique.map((card) => card.id));
+  const usableSeeds = seedFields.map((field) => field.filter((item) => validIds.has(item.card.id))).filter((field) => field.length > 0);
+  const seedKey = usableSeeds.map((field) => field.map((item) => item.cell + ":" + item.card.id).sort().join(",")).sort().join(";");
+  const cacheKey = unique.map((card) => card.id).join("|") + "#" + seedKey;
+  const cached = alliancePotentialCache.get(cacheKey);
+  if (cached) return cached;
+  type SearchState = { field: OnlineBoardCard[]; remaining: OnlineTarotCard[]; score: number };
+  const width = 7, height = 5, beamWidth = 256, expansionLimit = 85000;
+  let expansions = 0;
+  let best: AlliancePotential = { score: 0, cards: [], field: [] };
+  const neighboursOf = (cell: number) => {
+    const row = Math.floor(cell / width), col = cell % width;
+    return [...(row > 0 ? [cell - width] : []), ...(row < height - 1 ? [cell + width] : []), ...(col > 0 ? [cell - 1] : []), ...(col < width - 1 ? [cell + 1] : [])];
   };
-  for (const first of ordered) {
-    walk([first], ordered.filter((card) => card.id !== first.id));
-    if (visitedNodes > 30000) break;
+  const scoreField = (field: OnlineBoardCard[]) => field.reduce((sum, item) => sum + item.card.points, 0);
+  const makeState = (field: OnlineBoardCard[]): SearchState => {
+    const included = new Set(field.map((item) => item.card.id));
+    return { field: field.map((item) => ({ ...item })), remaining: unique.filter((card) => !included.has(card.id)), score: scoreField(field) };
+  };
+  const initialCell = 17;
+  const beam: SearchState[] = unique.map((card) => ({
+    field: [{ card, cell: initialCell, ownerUid: "" }],
+    remaining: unique.filter((item) => item.id !== card.id),
+    score: card.points,
+  }));
+  for (const seed of usableSeeds) {
+    const seedState = makeState(seed);
+    const occupied = new Map(seedState.field.map((item) => [item.cell, item.card]));
+    const seedIsLegal = seedState.field.every((item) => {
+      const adjacent = neighboursOf(item.cell).map((cell) => occupied.get(cell)).filter((card): card is OnlineTarotCard => !!card);
+      return adjacent.every((card) => canConnect(item.card, card)) && (item.card.name !== "The Fool" || adjacent.length <= 2);
+    });
+    if (!seedIsLegal) continue;
+    if (seedState.score > best.score || (seedState.score === best.score && seedState.field.length > best.cards.length)) {
+      best = { score: seedState.score, cards: seedState.field.map((item) => item.card), field: seedState.field };
+    }
+    beam.push(seedState);
   }
+  const stateKey = (state: SearchState) =>
+    state.field.map((item) => item.cell + ":" + item.card.id).sort().join("|") + "/" + state.remaining.map((card) => card.id).sort().join(",");
+  let currentBeam = beam;
+  while (currentBeam.length && expansions < expansionLimit) {
+    const expanded: SearchState[] = [];
+    for (const state of currentBeam) {
+      if (state.score > best.score || (state.score === best.score && state.field.length > best.cards.length)) {
+        best = { score: state.score, cards: state.field.map((item) => item.card), field: state.field };
+      }
+      if (!state.remaining.length) continue;
+      const occupied = new Map(state.field.map((item) => [item.cell, item.card]));
+      const candidateCells = Array.from(new Set(state.field.flatMap((item) => neighboursOf(item.cell)))).filter((cell) => !occupied.has(cell));
+      for (const card of state.remaining) {
+        for (const cell of candidateCells) {
+          if (++expansions > expansionLimit) break;
+          const adjacent = neighboursOf(cell).map((neighbor) => occupied.get(neighbor)).filter((neighbor): neighbor is OnlineTarotCard => !!neighbor);
+          if (!adjacent.length || adjacent.length > 4 || adjacent.some((neighbor) => !canConnect(card, neighbor))) continue;
+          if (card.name === "The Fool" && adjacent.length > 2) continue;
+          const foolAlreadyFull = adjacent.some((neighbor) => {
+            if (neighbor.name !== "The Fool") return false;
+            const foolItem = state.field.find((item) => item.card.name === "The Fool");
+            return !!foolItem && neighboursOf(foolItem.cell).filter((neighborCell) => occupied.has(neighborCell)).length >= 2;
+          });
+          if (foolAlreadyFull) continue;
+          expanded.push({
+            field: [...state.field, { card, cell, ownerUid: "" }],
+            remaining: state.remaining.filter((item) => item.id !== card.id),
+            score: state.score + card.points,
+          });
+        }
+        if (expansions > expansionLimit) break;
+      }
+      if (expansions > expansionLimit) break;
+    }
+    if (!expanded.length) break;
+    const seen = new Set<string>();
+    currentBeam = expanded.sort((a, b) => b.score - a.score || b.field.length - a.field.length).filter((state) => {
+      const key = stateKey(state); if (seen.has(key)) return false; seen.add(key); return true;
+    }).slice(0, beamWidth);
+  }
+  if (alliancePotentialCache.size >= 512) {
+    const oldestKey = alliancePotentialCache.keys().next().value;
+    if (oldestKey) alliancePotentialCache.delete(oldestKey);
+  }
+  alliancePotentialCache.set(cacheKey, best);
   return best;
 }
-function autoArrangeAllianceBoards(boards: Record<string, OnlineBoardCard[]>, members: string[], proposer: string, best: OnlineTarotCard[]) {
-  const snakeCells = Array.from({ length: 5 }, (_, row) =>
-    Array.from({ length: 7 }, (_, col) => row * 7 + (row % 2 === 0 ? col : 6 - col))
-  ).flat();
-  const bestIds = new Set(best.map((card) => card.id));
-  const next: Record<string, OnlineBoardCard[]> = { ...boards };
-  const original = members.flatMap((uid) => (boards[uid] ?? []).map((item) => ({ uid, card: item.card })));
-  members.forEach((uid) => { next[uid] = []; });
-  best.forEach((card, index) => {
-    const cell = snakeCells[index];
-    if (cell !== undefined) next[proposer].push({ card, cell, ownerUid: proposer });
-  });
-  for (const item of original.filter((entry) => !bestIds.has(entry.card.id))) {
-    const uid = item.uid;
-    const occupied = new Set((next[uid] ?? []).map((entry) => entry.cell));
-    const isolated = snakeCells.find((cell) => !occupied.has(cell) && neighbours(cell).every((n) => !occupied.has(n)));
-    const cell = isolated ?? Array.from({ length: 35 }, (_, index) => index).find((candidate) => !occupied.has(candidate));
-    if (cell !== undefined) next[uid].push({ card: item.card, cell, ownerUid: uid });
+
+function arrangeAllianceFields(memberUids: string[], originalFields: Record<string, OnlineBoardCard[]>, preferredHost: string): Record<string, OnlineBoardCard[]> | null {
+  const names = Array.from(new Set(memberUids));
+  const originalItems = names.flatMap((uid) => (originalFields[uid] ?? []).map((item) => ({ ...item, owner: uid })));
+  const uniqueItems = Array.from(new Map(originalItems.map((item) => [item.card.id, item])).values());
+  const seedEntries = names.flatMap((owner) => connectedComponents(originalFields[owner] ?? []).map((field) => ({ owner, field })));
+  const scoreOf = (field: OnlineBoardCard[]) => field.reduce((sum, item) => sum + item.card.points, 0);
+  const baseline = seedEntries.filter(({ field }) => field.some((item) => item.card.name !== "The Hanged Man" && item.card.name !== "Judgement"))
+    .sort((a, b) => scoreOf(b.field) - scoreOf(a.field) || b.field.length - a.field.length)[0];
+  if (!baseline) return null;
+  const potential = bestAlliancePotential(uniqueItems.map((item) => item.card), seedEntries.map((entry) => entry.field));
+  const useBaseline = potential.score <= scoreOf(baseline.field);
+  const selectedField = useBaseline ? baseline.field : potential.field;
+  const selectedCards = useBaseline ? baseline.field.map((item) => item.card) : potential.cards;
+  const strongestStringByOwner = new Map<string, number>();
+  seedEntries.forEach(({ owner, field }) => strongestStringByOwner.set(owner, Math.max(strongestStringByOwner.get(owner) ?? 0, scoreOf(field))));
+  const host = names.slice().sort((a, b) => {
+    const cardCountDifference = (originalFields[b] ?? []).length - (originalFields[a] ?? []).length;
+    if (cardCountDifference) return cardCountDifference;
+    const stringDifference = (strongestStringByOwner.get(b) ?? 0) - (strongestStringByOwner.get(a) ?? 0);
+    if (stringDifference) return stringDifference;
+    if (a === preferredHost) return -1;
+    if (b === preferredHost) return 1;
+    return names.indexOf(a) - names.indexOf(b);
+  })[0] ?? preferredHost;
+  const selectedIds = new Set(selectedCards.map((card) => card.id));
+  const boards: Record<string, OnlineBoardCard[]> = Object.fromEntries(names.map((uid) => [
+    uid,
+    uniqueItems.filter((item) => item.owner === uid && !selectedIds.has(item.card.id)).map(({ card, cell }) => ({ card, cell, ownerUid: uid })),
+  ]));
+  const width = 7, height = 5;
+  const neighboursOf = (cell: number) => {
+    const row = Math.floor(cell / width), col = cell % width;
+    return [...(row > 0 ? [cell - width] : []), ...(row < height - 1 ? [cell + width] : []), ...(col > 0 ? [cell - 1] : []), ...(col < width - 1 ? [cell + 1] : [])];
+  };
+  const hostLeftovers = boards[host] ?? [];
+  const isLegalCombined = (candidate: OnlineBoardCard[]) => {
+    const combined = [...hostLeftovers, ...candidate];
+    const occupied = new Map<number, OnlineTarotCard>();
+    for (const item of combined) { if (occupied.has(item.cell)) return false; occupied.set(item.cell, item.card); }
+    for (const item of combined) {
+      const adjacent = neighboursOf(item.cell).map((cell) => occupied.get(cell)).filter((card): card is OnlineTarotCard => !!card);
+      if (adjacent.some((card) => !canConnect(item.card, card))) return false;
+      if (item.card.name === "The Fool" && adjacent.length > 2) return false;
+    }
+    return true;
+  };
+  let hostString: OnlineBoardCard[] | null = null;
+  if (useBaseline && host === baseline.owner && isLegalCombined(selectedField)) hostString = selectedField.map((item) => ({ ...item, ownerUid: host }));
+  else {
+    const transforms = [
+      (x: number, y: number) => [x, y] as const,
+      (x: number, y: number) => [width - 1 - x, y] as const,
+      (x: number, y: number) => [x, height - 1 - y] as const,
+      (x: number, y: number) => [width - 1 - x, height - 1 - y] as const,
+    ];
+    for (const transform of transforms) {
+      const transformed = selectedField.map((item) => {
+        const x = item.cell % width, y = Math.floor(item.cell / width);
+        const [tx, ty] = transform(x, y);
+        return { card: item.card, x: tx, y: ty };
+      });
+      const minX = Math.min(...transformed.map((item) => item.x)), maxX = Math.max(...transformed.map((item) => item.x));
+      const minY = Math.min(...transformed.map((item) => item.y)), maxY = Math.max(...transformed.map((item) => item.y));
+      for (let offsetY = -minY; offsetY <= height - 1 - maxY && !hostString; offsetY++) {
+        for (let offsetX = -minX; offsetX <= width - 1 - maxX && !hostString; offsetX++) {
+          const candidate = transformed.map((item) => ({ card: item.card, cell: (item.y + offsetY) * width + item.x + offsetX, ownerUid: host }));
+          if (isLegalCombined(candidate)) hostString = candidate;
+        }
+      }
+      if (hostString) break;
+    }
   }
-  return next;
+  if (!hostString && !useBaseline) {
+    const fallbackHost = baseline.owner;
+    const baselineIds = new Set(baseline.field.map((item) => item.card.id));
+    const fallbackBoards: Record<string, OnlineBoardCard[]> = Object.fromEntries(names.map((uid) => [
+      uid,
+      originalItems.filter((item) => item.owner === uid && !baselineIds.has(item.card.id)).map(({ card, cell }) => ({ card, cell, ownerUid: uid })),
+    ]));
+    const fallbackLeftovers = fallbackBoards[fallbackHost] ?? [];
+    const occupied = new Set(fallbackLeftovers.map((item) => item.cell));
+    const fallback = baseline.field.map((item) => ({ ...item, ownerUid: fallbackHost }));
+    if (fallback.every((item) => !occupied.has(item.cell))) {
+      const combined = [...fallbackLeftovers, ...fallback];
+      const map = new Map(combined.map((item) => [item.cell, item.card]));
+      const valid = combined.every((item) => {
+        const adjacent = neighboursOf(item.cell).map((cell) => map.get(cell)).filter((card): card is OnlineTarotCard => !!card);
+        return adjacent.every((card) => canConnect(item.card, card)) && (item.card.name !== "The Fool" || adjacent.length <= 2);
+      });
+      if (valid) { fallbackBoards[fallbackHost] = [...fallbackLeftovers, ...fallback]; return fallbackBoards; }
+    }
+  }
+  if (!hostString) return null;
+  boards[host] = [...hostLeftovers, ...hostString];
+  return boards;
 }
+
+function autoArrangeAllianceBoards(boards: Record<string, OnlineBoardCard[]>, members: string[], proposer: string, bestFallback: OnlineTarotCard[]) {
+  return arrangeAllianceFields(members, boards, proposer) ?? (() => {
+    const next: Record<string, OnlineBoardCard[]> = { ...boards };
+    const bestIds = new Set(bestFallback.map((card) => card.id));
+    const original = members.flatMap((uid) => (boards[uid] ?? []).map((item) => ({ uid, card: item.card })));
+    members.forEach((uid) => { next[uid] = []; });
+    bestFallback.forEach((card, index) => { if (index < 35) next[proposer].push({ card, cell: index, ownerUid: proposer }); });
+    for (const item of original.filter((entry) => !bestIds.has(entry.card.id))) {
+      const occupied = new Set((next[item.uid] ?? []).map((entry) => entry.cell));
+      const cell = Array.from({ length: 35 }, (_, index) => index).find((candidate) => !occupied.has(candidate));
+      if (cell !== undefined) next[item.uid].push({ card: item.card, cell, ownerUid: item.uid });
+    }
+    return next;
+  })();
+}
+
 
 function emptyGame(input: { roomId: string; players: { uid: string; username: string }[]; timerSeconds: number; firstUid: string; dealerIndex: number; drawPile: OnlineTarotCard[] }) {
   const names = Object.fromEntries(input.players.map((player) => [player.uid, player.username]));
