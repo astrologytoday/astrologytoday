@@ -384,19 +384,22 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   const teamScores = groups.map((members) => ({ members, score: Math.max(0, ...members.map((uid) => bestString(boards[uid] ?? []).reduce((sum, item) => sum + item.card.points, 0))) }));
   const high = Math.max(0, ...teamScores.map((team) => team.score));
   const winners = high > 0 ? teamScores.filter((team) => team.score === high) : [];
+  const handSnaps = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
+  const hands: Record<string, OnlineTarotCard[]> = {};
+  handSnaps.forEach((snap, index) => { hands[order[index]] = (snap.data()?.cards ?? []) as OnlineTarotCard[]; });
+  const playableCounts = order.map((uid) => hands[uid].filter((card) => card.kind !== "WC" && card.name !== "The Hanged Man" && card.name !== "Judgement").length);
+  const playersWithPlayable = playableCounts.filter((count) => count > 0).length;
+  const finalRound = playersWithPlayable <= 1 || (drawPile.length === 0 && playersWithPlayable === 0);
   if (winners.length !== 1) {
     const cards = Object.values(boards).flat().map((item) => item.card);
     tx.update(engine, { trashPile: [...trashPile, ...cards], prizePiles, drawPile });
-    tx.update(gameRef(roomId), { phase: "results", winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: winners.length > 1, trashPileCount: trashPile.length + cards.length, updatedAt: serverTimestamp() });
+    tx.update(gameRef(roomId), { phase: "results", winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: winners.length > 1, finalRound, trashPileCount: trashPile.length + cards.length, updatedAt: serverTimestamp() });
     return;
   }
   const winningMembers = winners[0].members;
   const hangedHolders: string[] = [];
-  const handSnaps = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
-  const hands: Record<string, OnlineTarotCard[]> = {};
-  handSnaps.forEach((snap, index) => {
-    const cards = (snap.data()?.cards ?? []) as OnlineTarotCard[]; hands[order[index]] = cards;
-    if (order[index] !== skipHangedUid && cards.some((card) => card.name === "The Hanged Man")) hangedHolders.push(order[index]);
+  hands && Object.entries(hands).forEach(([uid, cards]) => {
+    if (uid !== skipHangedUid && cards.some((card) => card.name === "The Hanged Man")) hangedHolders.push(uid);
   });
   const hangedHolder = hangedHolders[0] ?? null;
   if (hangedHolder && winningMembers.length > 1 && excludedUid === null) {
@@ -421,9 +424,6 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   });
   const nextTrash = [...trashPile, ...discarded];
   tx.update(engine, { trashPile: nextTrash, prizePiles, drawPile });
-  const playableCounts = order.map((uid) => hands[uid].filter((card) => card.kind !== "WC" && card.name !== "The Hanged Man" && card.name !== "Judgement").length);
-  const playersWithPlayable = playableCounts.filter((count) => count > 0).length;
-  const finalRound = playersWithPlayable <= 1 || (drawPile.length === 0 && playersWithPlayable === 0);
   tx.update(gameRef(roomId), {
     phase: "results", winningTeam: winningMembers, roundAwards: awards, roundPrizeCounts: counts, roundTie: false,
     hangedHolderUid: null, hangedTargets: [], trashPileCount: nextTrash.length,
@@ -491,7 +491,7 @@ export async function resolveTarotOnlineHangedMan(roomId: string, excludedUid: s
 }
 
 export async function startNextTarotOnlineRound(roomId: string) {
-  const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId); const engine = engineRef(roomId);
+  const db = getDb(); const ref = gameRef(roomId); const engine = engineRef(roomId);
   await runTransaction(db, async (tx) => {
     const [snap, engineSnap] = await Promise.all([tx.get(ref), tx.get(engine)]);
     if (!snap.exists() || !engineSnap.exists()) throw new Error("The game is not ready.");
@@ -504,14 +504,18 @@ export async function startNextTarotOnlineRound(roomId: string) {
       const prizePiles = (privateData.prizePiles ?? {}) as Record<string, OnlineTarotCard[]>;
       const scores = order.map((uid) => ({ uid, score: (prizePiles[uid] ?? []).reduce((sum, card) => sum + card.points, 0) }));
       const high = Math.max(0, ...scores.map((item) => item.score)); const winners = scores.filter((item) => item.score === high);
-      tx.update(ref, { phase: "gameover", status: "COMPLETED", gameWinner: winners.length === 1 ? winners[0].uid : "TIE", updatedAt: serverTimestamp() });
+      const heldCards = order.flatMap((uid) => hands[uid]);
+      const trashPile = (privateData.trashPile ?? []) as OnlineTarotCard[];
+      tx.update(engine, { trashPile: [...trashPile, ...heldCards] });
+      for (const uid of order) tx.set(handRef(roomId, uid), { cards: [], updatedAt: serverTimestamp() });
+      tx.update(ref, { phase: "gameover", status: "COMPLETED", gameWinner: winners.length === 1 ? winners[0].uid : "TIE", handCounts: Object.fromEntries(order.map((uid) => [uid, 0])), trashPileCount: trashPile.length + heldCards.length, updatedAt: serverTimestamp() });
       return;
     }
     const nextRound = Number(state.round ?? 1) + 1; const dealerIndex = (Number(state.dealerIndex ?? 0) + 1) % order.length;
     for (let pass = 0; pass < 7; pass++) for (let offset = 1; offset <= order.length; offset++) {
       const recipient = order[(dealerIndex + offset) % order.length]; const card = deck.shift(); if (card) hands[recipient].push(card);
     }
-    const firstIndex = (order.indexOf(String(state.currentAskerUid ?? state.firstAskingUid)) + order.length) % order.length;
+    const firstIndex = (order.indexOf(String(state.firstAskingUid)) - 1 + order.length) % order.length;
     const firstUid = order[firstIndex];
     for (const uid of order) tx.set(handRef(roomId, uid), { cards: hands[uid], updatedAt: serverTimestamp() });
     tx.update(engine, { drawPile: deck });
@@ -522,7 +526,7 @@ export async function startNextTarotOnlineRound(roomId: string) {
       drawPileCount: deck.length, secondsRemaining: Number(state.timerSeconds ?? 180),
       buildStartedAt: Timestamp.now(), phaseStartedAt: null,
       allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null,
-      askingQueue: [], askingCursor: 0, currentAskerUid: null, pendingInvite: null,
+      askingQueue: [], askingCursor: 0, currentAskerUid: null, alliances: [], pendingInvite: null,
       hangedHolderUid: null, hangedTargets: [], winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: false,
       finalRound: false, updatedAt: serverTimestamp(),
     });
