@@ -367,6 +367,9 @@ export async function moveTarotOnlineAllianceCard(roomId: string, fromUid: strin
     const snap = await tx.get(ref); if (!snap.exists()) throw new Error("The game is not ready.");
     const state = snap.data();
     if (state.phase !== "alliance" || state.allianceProposerUid !== user.uid) throw new Error("Only the alliance proposer can rearrange these cards.");
+    const startedAt = state.allianceStartedAt instanceof Timestamp ? state.allianceStartedAt.toMillis() : 0;
+    if (!startedAt || Date.now() >= startedAt + ALLIANCE_SECONDS * 1000) throw new Error("The two-minute alliance timer has ended.");
+    if (!Number.isInteger(fromCell) || fromCell < 0 || fromCell >= 35 || !Number.isInteger(toCell) || toCell < 0 || toCell >= 35) throw new Error("Choose a valid board space.");
     if (!(state.allianceMembers as string[]).includes(fromUid) || !(state.allianceMembers as string[]).includes(toUid)) throw new Error("Cards can only move between alliance members' boards.");
     const boards = state.boards ?? {}; const source = (boards[fromUid] ?? []) as OnlineBoardCard[]; const destination = (boards[toUid] ?? []) as OnlineBoardCard[];
     const item = source.find((entry) => entry.cell === fromCell); if (!item) throw new Error("That card is no longer in that space.");
@@ -381,7 +384,7 @@ export async function moveTarotOnlineAllianceCard(roomId: string, fromUid: strin
 }
 
 async function completeAskingInTransaction(tx: any, roomId: string, state: Record<string, any>, excludedUid: string | null = null, skipHangedUid: string | null = null) {
-  const db = getDb(); const engine = engineRef(roomId);
+  const engine = engineRef(roomId);
   const engineSnap = await tx.get(engine);
   const privateData = engineSnap.data() ?? {};
   const drawPile = (privateData.drawPile ?? []) as OnlineTarotCard[];
