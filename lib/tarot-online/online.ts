@@ -40,6 +40,7 @@ export type TarotOnlinePlayer = {
   usernameLower: string;
   role: "PLAYER" | "SPECTATOR";
   joinedAt: Timestamp | null;
+  lastSeenAt: Timestamp | null;
   connected: boolean;
 };
 export type TarotOnlineRoom = {
@@ -496,6 +497,7 @@ export function watchTarotRoomPlayers(
         usernameLower: String(data.usernameLower ?? ""),
         role: data.role === "SPECTATOR" ? "SPECTATOR" : "PLAYER",
         joinedAt: data.joinedAt instanceof Timestamp ? data.joinedAt : null,
+        lastSeenAt: data.lastSeenAt instanceof Timestamp ? data.lastSeenAt : null,
         connected: Boolean(data.connected),
       };
     })),
