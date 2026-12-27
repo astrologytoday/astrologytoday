@@ -620,7 +620,7 @@ export default function TarotOnlineRoomPage() {
       {game?.phase === "results" && !trashViewerOpen && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">ROUND {game.round} COMPLETE</p>
         <h2>{game.roundTie ? "The round is tied" : game.winningTeam.length ? game.winningTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ") + " won the round" : "No winning alliance"}</h2>
-        <p>{game.roundTie ? "No prize cards were awarded. All cards from the playing fields went to the trash pile." : "Prize cards have been distributed among the winning alliance."}</p>
+        <p>{game.roundTie || !game.winningTeam.length ? "No prize cards were awarded. All cards from the playing fields went to the trash pile." : "Prize cards have been distributed among the winning alliance."}</p>
         <div className="round-results-modal-list">{playerOrder.map((uid) => <div key={uid}><span>{displayNames[uid] ?? "Player"}</span><strong>{game.roundPrizeCounts[uid] ?? 0} cards · {game.roundAwards[uid] ?? 0} points</strong></div>)}</div>
         <p>{trashPileCards.length} cards in the trash pile.</p>
         <div className="modal-actions"><button className="quiet-button" onClick={() => setTrashViewerOpen(true)}>VIEW TRASH PILE</button><button className="gold-button" onClick={() => void continueRound()}>{game.finalRound || game.drawPileCount === 0 ? "Finish game and reveal winner" : "Continue playing"}</button></div>
