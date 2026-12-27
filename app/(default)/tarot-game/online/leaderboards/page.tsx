@@ -24,8 +24,8 @@ export default function TarotOnlineLeaderboardsPage() {
         <span />
       </header>
       <section className="tarot-online-leaderboard-list">
-        <div className="tarot-online-room-heading">
-          <h2>PLAYERS</h2>
+        <div className="tarot-online-room-heading tarot-online-ranked-heading">
+          <h2>RANKED</h2>
         </div>
         <div className="tarot-online-leaderboard-row">
           <span>RANK</span><span>PLAYER</span><span>SCORE</span><span>WINS</span>
