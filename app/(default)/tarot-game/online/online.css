@@ -349,7 +349,7 @@
 .tarot-online-tile-overlay { position:relative; z-index:1; display:flex; width:min(88%,270px); flex-direction:column; align-items:center; gap:12px; padding:18px 12px 14px; border:1px solid rgba(95,74,45,.6); border-radius:8px; background:rgba(245,239,225,.92); text-align:center; box-shadow:0 3px 12px rgba(0,0,0,.1); }
 .tarot-online-tile-overlay h2 { margin:0; color:#51432f; font-size:clamp(.78rem,1.3vw,1.05rem); font-weight:700; letter-spacing:.06em; }
 .tarot-online-tile-details { display:flex; flex-direction:column; gap:3px; color:#685638; font-size:clamp(.56rem,.85vw,.72rem); font-weight:700; line-height:1.25; letter-spacing:.08em; }
-.tarot-online-tile-actions { position:absolute; z-index:2; right:10%; bottom:7%; left:10%; display:flex; justify-content:center; gap:12px; }
+.tarot-online-tile-actions { position:absolute; z-index:2; right:10%; bottom:5.5%; left:10%; display:flex; justify-content:center; gap:12px; padding:7px 9px; border:1px solid rgba(151,181,119,.95); border-radius:7px; background:linear-gradient(180deg,rgba(218,231,198,.96),rgba(148,171,123,.96)); box-shadow:0 0 0 3px rgba(67,91,57,.92),inset 0 0 0 1px rgba(242,248,229,.8),0 5px 12px rgba(0,0,0,.2); }
 .tarot-online-tile-actions button { min-width:84px; min-height:32px; padding:0 14px; border:1px solid #3d82b8; border-radius:4px; background:linear-gradient(180deg,#438bc2,#28699d); color:#fff8e9; font:700 .62rem/1 Avenir,"Avenir Next",Arial,sans-serif; letter-spacing:.1em; cursor:pointer; }
 .tarot-online-tile-actions button.is-watch { border-color:#b94f49; background:linear-gradient(180deg,#bd514b,#963a36); }
 .tarot-online-tile-actions button:disabled { opacity:.35; cursor:not-allowed; filter:grayscale(.6); }
