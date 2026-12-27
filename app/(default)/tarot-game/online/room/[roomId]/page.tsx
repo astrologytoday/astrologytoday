@@ -34,7 +34,6 @@ export default function TarotOnlineRoomPage() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
-  const debuggerDragRef = useRef<{ pointerX: number; pointerY: number; offsetX: number; offsetY: number } | null>(null);
   const chatMessagesRef = useRef<HTMLDivElement>(null);
   const chatSnapshotReadyRef = useRef(false);
   const playGameSoundRef = useRef<(kind: "card" | "place" | "button" | "chat") => void>(() => {});
@@ -68,17 +67,7 @@ export default function TarotOnlineRoomPage() {
   const [sfxVolume, setSfxVolume] = useState(2);
   const [soundMuted, setSoundMuted] = useState(false);
   const [firstNoticeOpen, setFirstNoticeOpen] = useState(false);
-  const [layoutDebuggerOpen, setLayoutDebuggerOpen] = useState(false);
-  const [debuggerPosition, setDebuggerPosition] = useState({ x: 0, y: 0 });
   const [showRules, setShowRules] = useState(false);
-  const [boardOffsetX, setBoardOffsetX] = useState("-96");
-  const [boardOffsetY, setBoardOffsetY] = useState("0");
-  const [previewOffsetX, setPreviewOffsetX] = useState("26");
-  const [previewOffsetY, setPreviewOffsetY] = useState("0");
-  const [cardInfoOffsetX, setCardInfoOffsetX] = useState("24");
-  const [cardInfoOffsetY, setCardInfoOffsetY] = useState("0");
-  const [cardInfoSymbolOffsetX, setCardInfoSymbolOffsetX] = useState("1");
-  const [cardInfoSymbolOffsetY, setCardInfoSymbolOffsetY] = useState("1");
   const leavingRef = useRef(false);
   const myRole = players.find((player) => player.uid === userUid)?.role ?? null;
 
@@ -382,9 +371,9 @@ export default function TarotOnlineRoomPage() {
         <section className="tarot-game-layout tarot-online-game-layout">
           <aside className="tarot-sidebar tarot-online-chat-sidebar">
             <section className="tarot-panel tarot-online-chat-panel">
-              <div className="tarot-online-chat-header"><button type="button" className="tarot-online-people-trigger" aria-expanded={peopleMenuOpen} onClick={() => setPeopleMenuOpen((open) => !open)}>{players.length} USERS</button><strong>{timerLabel}</strong></div>{peopleMenuOpen && <div className="tarot-online-people-menu" role="dialog" aria-label="People in this room"><div className="tarot-online-people-list">{players.map((person) => <div className="tarot-online-person-row" key={person.uid}><span>{person.username}{person.uid === userUid ? " (You)" : ""}</span><button type="button" onClick={() => setMutedChatUsers((current) => current.includes(person.uid) ? current.filter((uid) => uid !== person.uid) : [...current, person.uid])}>{mutedChatUsers.includes(person.uid) ? "UNMUTE" : "MUTE"}</button></div>)}</div><label className="tarot-online-mute-chat"><input type="checkbox" checked={chatSoundsMuted} onChange={(event) => setChatSoundsMuted(event.target.checked)} /><span>Mute chat sounds</span></label></div>}<div className="panel-kicker">ROOM CHAT</div>
+              <div className="tarot-online-chat-header"><button type="button" className="tarot-online-people-trigger" aria-expanded={peopleMenuOpen} onClick={() => setPeopleMenuOpen((open) => !open)}>{players.length} USERS</button><strong>{timerLabel}</strong></div>{peopleMenuOpen && <div className="tarot-online-people-menu" role="dialog" aria-label="People in this room"><div className="tarot-online-people-list">{players.map((person) => <div className="tarot-online-person-row" key={person.uid}><span>{person.username}{person.uid === userUid ? " (You)" : ""}</span><button type="button" disabled={person.uid === userUid} onClick={() => setMutedChatUsers((current) => current.includes(person.uid) ? current.filter((uid) => uid !== person.uid) : [...current, person.uid])}>{mutedChatUsers.includes(person.uid) ? "UNMUTE" : "MUTE"}</button></div>)}</div><label className="tarot-online-mute-chat"><input type="checkbox" checked={chatSoundsMuted} onChange={(event) => setChatSoundsMuted(event.target.checked)} /><span>Mute chat sounds</span></label></div>}<div className="panel-kicker">ROOM CHAT</div>
               <div className="tarot-online-chat-messages" ref={chatMessagesRef} aria-live="polite">
-                {chatMessages.map((message) => <div className={"tarot-online-chat-message" + (message.system ? " is-system" : "")} key={message.id}>
+                {chatMessages.filter((message) => message.system || message.uid === userUid || !mutedChatUsers.includes(message.uid)).map((message) => <div className={"tarot-online-chat-message" + (message.system ? " is-system" : "")} key={message.id}>
                   <strong>{message.system ? "TAROCCHI" : message.username}</strong><p>{message.text}</p>
                 </div>)}
               </div>
@@ -412,7 +401,7 @@ export default function TarotOnlineRoomPage() {
                     </div>;
                   })}
                 </div>}
-                {myRole !== "SPECTATOR" && !(room.status === "ACTIVE" && userUid && !playerOrder.includes(userUid)) && <div className="player-zone your-zone" style={{transform:`translate(${Number(boardOffsetX)}px, ${Number(boardOffsetY)}px)`, ...(showAllOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
+                {myRole !== "SPECTATOR" && !(room.status === "ACTIVE" && userUid && !playerOrder.includes(userUid)) && <div className="player-zone your-zone" style={{transform:showAllOpponentBoards ? "none" : "translate(-96px, 0px)", ...(showAllOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
                   <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>YOUR TABLE</small></div></div>
                   <div className="placement-grid">
                     {Array.from({ length: 35 }, (_, cell) => {
@@ -434,14 +423,14 @@ export default function TarotOnlineRoomPage() {
                 <button type="button" className="table-deck-button prize-deck" onClick={() => setDeckViewerOpen(true)}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{drawPileCards.length} cards</small></button>
                 <button type="button" className="table-deck-button trash-deck" onClick={() => setTrashViewerOpen(true)}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{game.trashPileCount ?? 0} cards</small></button>
               </div>}
-              {game?.phase === "building" && !showAllOpponentBoards && <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",translate:`${Number(cardInfoOffsetX)}px ${Number(cardInfoOffsetY)}px`}} aria-live="polite" aria-label="Card information">
+              {game?.phase === "building" && !showAllOpponentBoards && <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",translate:"24px 0px"}} aria-live="polite" aria-label="Card information">
                 {selectedInfoCard && <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}>
                   <strong className="card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong>
-                  <div className="card-information-overview"><div className="card-info-card-wrap"><CardFace card={selectedInfoCard as TarotCardData} small />{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)] && <span className="card-info-symbol" style={{right:-166,bottom:-176,fontSize:13,transform:`translate(${Number(cardInfoSymbolOffsetX)}px, ${Number(cardInfoSymbolOffsetY)}px)`}} aria-hidden="true">{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)]}</span>}</div><p>{riderWaiteDescription(selectedInfoCard as TarotCardData)}</p></div>
+                  <div className="card-information-overview"><div className="card-info-card-wrap"><CardFace card={selectedInfoCard as TarotCardData} small />{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)] && <span className="card-info-symbol" style={{right:-166,bottom:-176,fontSize:13,transform:"translate(1px, -6px)"}} aria-hidden="true">{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)]}</span>}</div><p>{riderWaiteDescription(selectedInfoCard as TarotCardData)}</p></div>
                   {selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard as TarotCardData).map((name) => <li key={name}>{name}</li>)}</ul></>}
                 </div>}<div className="card-information-footer-position"><div className="card-information-divider" /><p className={"card-placement-error" + (gameError ? " is-visible" : "")}>{gameError}</p></div>
               </section>}
-              {!showAllOpponentBoards && <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112,transform:`translate(${Number(previewOffsetX)}px, ${Number(previewOffsetY)}px)`}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.filter((uid) => uid !== userUid).slice(0,4).map((uid) => <span className="preview-mini-board" key={uid}><b>{(displayNames[uid] ?? "P").slice(0,8)}</b><i>{Array.from({length:12},(_,cell)=><em key={cell}>{(game?.boards[uid] ?? []).some((item)=>item.cell===cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>}
+              {!showAllOpponentBoards && <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112,transform:"translate(28px, 0px)"}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.filter((uid) => uid !== userUid).slice(0,4).map((uid) => <span className="preview-mini-board" key={uid}><b>{(displayNames[uid] ?? "P").slice(0,8)}</b><i>{Array.from({length:12},(_,cell)=><em key={cell}>{(game?.boards[uid] ?? []).some((item)=>item.cell===cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>}
               {room.status === "WAITING" && <div className="tarot-online-waiting-overlay"><p>Waiting to join<span className="tarot-online-dots"><i>.</i><i>.</i><i>.</i></span></p></div>}
               {room.status === "ACTIVE" && !game && <div className="tarot-online-waiting-overlay"><p>Initializing game<span className="tarot-online-dots"><i>.</i><i>.</i><i>.</i></span></p></div>}
             </section>
@@ -464,28 +453,6 @@ export default function TarotOnlineRoomPage() {
         {room.status === "WAITING" ? <button onClick={() => void enter("PLAYER")} disabled={busy}>JOIN ROOM</button> : <button onClick={() => void enter("SPECTATOR")} disabled={busy}>WATCH GAME</button>}
       </section>}
       {canReturnToLobby && <button type="button" className="tarot-online-spectator-back" onClick={() => void exitRoom()}>BACK TO LOBBY</button>}
-      <details className="tarot-online-layout-debugger" open={layoutDebuggerOpen} onToggle={(event) => setLayoutDebuggerOpen(event.currentTarget.open)} style={{ transform: `translate(${debuggerPosition.x}px, ${debuggerPosition.y}px)` }}>
-        <summary
-          onPointerDown={(event) => { if (event.button !== 0) return; debuggerDragRef.current = { pointerX: event.clientX, pointerY: event.clientY, offsetX: debuggerPosition.x, offsetY: debuggerPosition.y }; event.currentTarget.setPointerCapture(event.pointerId); }}
-          onPointerMove={(event) => { const drag = debuggerDragRef.current; if (!drag) return; setDebuggerPosition({ x: drag.offsetX + event.clientX - drag.pointerX, y: drag.offsetY + event.clientY - drag.pointerY }); }}
-          onPointerUp={() => { debuggerDragRef.current = null; }}
-          onPointerCancel={() => { debuggerDragRef.current = null; }}
-        >BOARD DEBUGGER</summary>
-        <div className="tarot-online-debugger-fields">
-          <strong>PLAYER BOARD</strong>
-          <label>X <input type="number" step="1" value={boardOffsetX} onChange={(event) => setBoardOffsetX(event.target.value)} /> px</label>
-          <label>Y <input type="number" step="1" value={boardOffsetY} onChange={(event) => setBoardOffsetY(event.target.value)} /> px</label>
-          <strong>PREVIEW BOARDS BUBBLE</strong>
-          <label>X <input type="number" step="1" value={previewOffsetX} onChange={(event) => setPreviewOffsetX(event.target.value)} /> px</label>
-          <label>Y <input type="number" step="1" value={previewOffsetY} onChange={(event) => setPreviewOffsetY(event.target.value)} /> px</label>
-          <strong>CARD INFO BUBBLE</strong>
-          <label>X <input type="number" step="1" value={cardInfoOffsetX} onChange={(event) => setCardInfoOffsetX(event.target.value)} /> px</label>
-          <label>Y <input type="number" step="1" value={cardInfoOffsetY} onChange={(event) => setCardInfoOffsetY(event.target.value)} /> px</label>
-          <strong>CARD INFO ASTROLOGICAL SYMBOL</strong>
-          <label>X <input type="number" step="1" value={cardInfoSymbolOffsetX} onChange={(event) => setCardInfoSymbolOffsetX(event.target.value)} /> px</label>
-          <label>Y <input type="number" step="1" value={cardInfoSymbolOffsetY} onChange={(event) => setCardInfoSymbolOffsetY(event.target.value)} /> px</label>
-        </div>
-      </details>
       {showRules && <div className="game-modal-backdrop tarot-online-rules-backdrop"><section className="game-modal rules-modal tarot-online-rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-online-rules-title">
         <div className="rules-text"><h2 id="tarot-rules-title">GAMEPLAY</h2><ol><li>Seven cards are dealt to each player at the start of each round, except for the first round when nine cards are dealt.</li><li>Each player places cards on their grid to form connections. Connections are formed either vertically or horizontally.</li><li>Once everyone has placed their desired cards on their grids or the timer runs out, players can now connect their cards with one another to form teams. Players must follow a turn order when asking another player or team to form an alliance. Each player can choose to form a team or remain alone.</li><li>The person or team who has the string of cards with the highest points wins the round.</li><li>Grids are cleared, and all cards from the grids are shuffled and distributed to the winners as prize cards.</li><li>Rounds continue until only one person has cards left in their hand, at which point the game is over.</li><li>At the end of the game, each player counts the number of points in their prize pile. The person with the highest number of points is declared the winner.</li></ol><h2>CARD CONNECTIONS</h2><ol><li>Numerically, cards are grouped by II, III, IV, versus V, VI, VII, versus VIII, IX, X.</li><li>Suits are grouped by Swords &amp; Wands versus Cups &amp; Pentacles, e.g., the Knight of Swords can connect with the Knight of Wands.</li><li>Any card that is a II, III, or IV of Swords or Wands can be matched with any other card that is a II, III, or IV of Swords or Wands.</li><li>The Major Arcana cards are grouped by sign and planet. Any card that represents a planet will connect with a sign that belongs to the same planet and vice versa.</li><li>Any card that represents a sign will connect to a card that represents its own sign or its sister sign, e.g., Libra cards will match with Aries cards.</li></ol><h2>WILD CARDS</h2><ul><li><strong>The Fool:</strong> The Fool cannot connect to more than two cards, but can connect any two cards.</li><li><strong>The Hanged Man:</strong> After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile.</li><li><strong>The Last Judgement:</strong> If rejected from joining an alliance, the holder can enact this card to force the alliance.</li></ul><h2>RULES</h2><ol><li>Aces and Pages can connect to any card of the same suit.</li><li>You cannot put the Hanged Man or The Last Judgement cards on your grid unless they are the only cards in your hand.</li><li>Cards can connect with up to four other cards, one for each side of the card; except for The Fool, which can only connect two cards.</li><li>Aces, Pages, and Major Arcana cards cannot connect with themselves.</li><li>Cards can be arranged in any way on a grid, but only the string of cards with the highest points counts towards the player or team’s final score for each round. Unconnected cards and strings with lower points value are not counted towards the player or team’s final score.</li><li>If a player has already formed an alliance by the time their turn comes around, any decision to form further alliances must be approved by a majority vote of the team members.</li><li>If two or more players have the same amount of points at the end of a round, the round ends in a tie and all prize cards go to the trash pile.</li><li>Prize cards are dealt to winners in turn order until they run out.</li></ol><h2>CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div></div>
         <button className="gold-button" onClick={() => setShowRules(false)}>Close</button>
