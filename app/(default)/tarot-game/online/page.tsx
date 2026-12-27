@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   attachTarotUsernameExitCleanup,
+  cleanupAbandonedTarotRooms,
   joinTarotRoom,
   normalizeTarotUsername,
   watchTarotRooms,
@@ -31,16 +32,27 @@ export default function TarotOnlineLobbyPage() {
   }, [username]);
 
   useEffect(() => {
-    return watchTarotRooms(
-      (nextRooms) => {
-        setRooms(nextRooms.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)));
-        setLoading(false);
-      },
-      (subscriptionError) => {
-        setError(subscriptionError.message || "Unable to load rooms.");
-        setLoading(false);
-      },
-    );
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    void cleanupAbandonedTarotRooms().catch((cleanupError) => {
+      if (active) setError(cleanupError instanceof Error ? cleanupError.message : "Unable to clean up abandoned rooms.");
+    }).finally(() => {
+      if (!active) return;
+      unsubscribe = watchTarotRooms(
+        (nextRooms) => {
+          setRooms(nextRooms.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)));
+          setLoading(false);
+        },
+        (subscriptionError) => {
+          setError(subscriptionError.message || "Unable to load rooms.");
+          setLoading(false);
+        },
+      );
+    });
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
   }, []);
 
   async function enterRoom(room: TarotOnlineRoom, role: "PLAYER" | "SPECTATOR") {
