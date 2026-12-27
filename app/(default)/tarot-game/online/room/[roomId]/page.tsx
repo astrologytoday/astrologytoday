@@ -567,8 +567,40 @@ export default function TarotOnlineRoomPage() {
         <button className="quiet-button" onClick={() => setDeckViewerOpen(false)}>Close deck</button>
       </section></div>}
       {trashViewerOpen && <div className="game-modal-backdrop"><section className="game-modal tarot-online-pile-modal" role="dialog" aria-modal="true">
-        <p className="panel-kicker">TRASH PILE</p><h2>Discarded cards</h2><p>{game?.trashPileCount ?? 0} cards</p><p className="tarot-online-empty-pile">The trash pile is empty.</p>
+        <p className="panel-kicker">TRASH PILE</p><h2>Discarded cards</h2><p>{trashPileCards.length} cards · {trashPileCards.reduce((sum, card) => sum + card.points, 0)} points</p>
+        {trashPileCards.length ? <div className="prize-pile-gallery">{trashPileCards.map((card, index) => <div key={card.id + "-trash-" + index}><CardFace card={card as TarotCardData} /><small>{card.name} · {card.points} pts</small></div>)}</div> : <p className="tarot-online-empty-pile">The trash pile is empty.</p>}
         <button className="quiet-button" onClick={() => setTrashViewerOpen(false)}>Close trash pile</button>
+      </section></div>}
+      {game?.phase === "voting" && activeInvite && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
+        <p className="panel-kicker">ALLIANCE INVITATION</p>
+        <h2>{displayNames[activeInvite.fromUid] ?? "A player"} proposes an alliance</h2>
+        <p>{activeInvite.requestTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ")} invite {activeInvite.targetTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ")}.</p>
+        <div className="alliance-vote-list">
+          {[...activeInvite.requestTeam, ...activeInvite.targetTeam].map((uid) => <div className="alliance-vote-card" key={uid}><span>{displayNames[uid] ?? "Player"}{uid === userUid ? " (You)" : ""}</span><strong>{typeof activeInvite.votes[uid] === "boolean" ? activeInvite.votes[uid] ? "ACCEPTED" : "REJECTED" : "PENDING"}</strong></div>)}
+        </div>
+        {canVoteOnInvite && !hasVotedOnInvite && myRole === "PLAYER"
+          ? <div className="modal-actions"><button className="quiet-button" onClick={() => void voteOnInvite(false)}>REJECT</button><button className="gold-button" onClick={() => void voteOnInvite(true)}>ACCEPT</button></div>
+          : <p>Your vote has been recorded or you are not part of either team. Waiting for the remaining votes.</p>}
+      </section></div>}
+      {game?.phase === "hanged" && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
+        <p className="panel-kicker">SPECIAL CARD</p><h2>The Hanged Man</h2>
+        {game.hangedHolderUid === userUid
+          ? <><p>You hold The Hanged Man. You may exclude one member of the winning alliance from receiving prize cards. Their share goes to the trash pile.</p><div className="modal-actions"><button className="quiet-button" onClick={() => void resolveHanged(null)}>DO NOT PLAY</button></div><div className="exclude-options">{game.hangedTargets.map((uid) => <button key={uid} className="ask-button" onClick={() => void resolveHanged(uid)}>{displayNames[uid] ?? "Player"}</button>)}</div></>
+          : <p>{displayNames[game.hangedHolderUid ?? ""] ?? "A player"} is deciding whether to use The Hanged Man.</p>}
+      </section></div>}
+      {game?.phase === "results" && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
+        <p className="panel-kicker">ROUND {game.round} COMPLETE</p>
+        <h2>{game.roundTie ? "The round is tied" : game.winningTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ") + " won the round"}</h2>
+        <p>{game.roundTie ? "No prize cards were awarded. All cards from the playing fields went to the trash pile." : "Prize cards have been distributed among the winning alliance."}</p>
+        <div className="round-results-modal-list">{playerOrder.map((uid) => <div key={uid}><span>{displayNames[uid] ?? "Player"}</span><strong>{game.roundPrizeCounts[uid] ?? 0} cards · {game.roundAwards[uid] ?? 0} points</strong></div>)}</div>
+        <p>{trashPileCards.length} cards in the trash pile.</p>
+        <button className="gold-button" onClick={() => void continueRound()}>{game.finalRound ? "Finish game and reveal winner" : "Continue playing"}</button>
+      </section></div>}
+      {game?.phase === "gameover" && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
+        <p className="panel-kicker">GAME COMPLETE</p>
+        <h2>{game.gameWinner === "TIE" ? "It’s a tie!" : (displayNames[game.gameWinner ?? ""] ?? "A player") + " wins!"}</h2>
+        <div className="round-results-modal-list">{playerOrder.map((uid) => <div key={uid}><span>{displayNames[uid] ?? "Player"}</span><strong>{(prizePiles[uid] ?? []).length} cards · {(prizePiles[uid] ?? []).reduce((sum, card) => sum + card.points, 0)} points</strong></div>)}</div>
+        <button className="gold-button" onClick={() => void exitRoom()}>RETURN TO LOBBY</button>
       </section></div>}
       {room && firstNoticeOpen && game && <div className="game-modal-backdrop first-asking-backdrop"><section className="game-modal first-asking-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">THE FIRST MOVE</p><h2>{firstAskingName} is the first to start an alliance.</h2>
