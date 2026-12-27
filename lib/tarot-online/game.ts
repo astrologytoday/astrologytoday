@@ -468,7 +468,7 @@ export async function advanceTarotOnlinePhaseIfExpired(roomId: string) {
       if ((boards[uid] ?? []).length > 0 || !hands[uid].length) continue;
       const forced = hands[uid][Math.floor(Math.random() * hands[uid].length)];
       const openCell = Array.from({ length: 35 }, (_, cell) => cell).find((cell) =>
-        !Object.values(boards).flat().some((item) => item.cell === cell && item.ownerUid === uid)
+        !(boards[uid] ?? []).some((item) => item.cell === cell)
       );
       if (openCell === undefined) continue;
       boards[uid] = [{ card: forced, cell: openCell, ownerUid: uid }];
