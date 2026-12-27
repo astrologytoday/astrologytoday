@@ -14,20 +14,14 @@ import {
   type TarotOnlinePlayer, type TarotOnlineRoom,
 } from "../../../../../../lib/tarot-online/online";
 import {
-  advanceTarotOnlinePhaseIfExpired, initializeTarotOnlineGame, placeTarotOnlineCard,
+  advanceTarotOnlinePhaseIfExpired, initializeTarotOnlineGame, placeTarotOnlineCard, returnTarotOnlineCard,
   watchTarotOnlineGame, watchTarotOnlineHand,
   type OnlineGameState, type OnlineTarotCard,
 } from "../../../../../../lib/tarot-online/game";
+import { CardFace, cardInfoSymbols, displayCardTitle, formatCardConnections, normalizeCardName, riderWaiteDescription, sortHand, type TarotCardData } from "../../../../../../lib/tarot-game/shared";
 import "../../../tarot-game.css";
 import "../../online.css";
 
-function OnlineCardFace({ card, small = false }: { card: OnlineTarotCard; small?: boolean }) {
-  const rankWords: Record<string, string> = { "2":"Two","3":"Three","4":"Four","5":"Five","6":"Six","7":"Seven","8":"Eight","9":"Nine","10":"Ten" };
-  const artworkName = card.name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => rankWords[rank] + " of ");
-  const commonsName = card.name === "Ace of Pentacles" ? "One of Pentacles" : card.name === "Ace of Swords" ? "One of Swords" : artworkName;
-  const imageUrl = "https://commons.wikimedia.org/wiki/Special:FilePath/" + encodeURIComponent(commonsName + " (Rider-Waite Smith tarot deck).png") + "?width=500";
-  return <div className={"tarot-card" + (small ? " tarot-card-small" : "")}><span className="tarot-card-inner"><img className="tarot-card-image" src={imageUrl} alt={card.name} loading="lazy" /></span></div>;
-}
 
 type RoomChatMessage = {
   id: string; uid: string; username: string; text: string; system?: boolean; createdAt: Timestamp | null;
@@ -49,6 +43,9 @@ export default function TarotOnlineRoomPage() {
   const [game, setGame] = useState<OnlineGameState | null>(null);
   const [myHand, setMyHand] = useState<OnlineTarotCard[]>([]);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [selectedInfoCard, setSelectedInfoCard] = useState<OnlineTarotCard | null>(null);
+  const [cardInfoVisible, setCardInfoVisible] = useState(false);
+  const [showAllOpponentBoards, setShowAllOpponentBoards] = useState(false);
   const [gameError, setGameError] = useState("");
   const [clockNow, setClockNow] = useState(Date.now());
   const [chatMessages, setChatMessages] = useState<RoomChatMessage[]>([]);
@@ -215,12 +212,22 @@ export default function TarotOnlineRoomPage() {
     catch (playError) { setGameError(playError instanceof Error ? playError.message : "Unable to play that card."); }
   }
 
+  async function returnCard(cell: number) {
+    try { await returnTarotOnlineCard(roomId, cell); setGameError(""); }
+    catch (returnError) { setGameError(returnError instanceof Error ? returnError.message : "Unable to return that card."); }
+  }
+
   const activePlayers = players.filter((player) => player.role === "PLAYER");
   const spectators = players.filter((player) => player.role === "SPECTATOR");
   const canReturnToLobby = joined && myRole === "SPECTATOR";
   const playerOrder = game?.playerOrder ?? activePlayers.map((player) => player.uid);
   const displayNames = game?.playerNames ?? Object.fromEntries(activePlayers.map((player) => [player.uid, player.username]));
   const firstAskingName = game?.playerNames[game.firstAskingUid] ?? "A player";
+  const sortedHand = sortHand(myHand as TarotCardData[]);
+  const secondsLeft = game?.phase === "building" && game.buildStartedAt
+    ? Math.max(0, Math.ceil((game.buildStartedAt.toMillis() + game.timerSeconds * 1000 - clockNow) / 1000))
+    : null;
+  const timerLabel = secondsLeft === null ? "--:--" : `${String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:${String(secondsLeft % 60).padStart(2, "0")}`;
 
   return (
     <main className="tarot-game-shell tarot-online-board-shell">
@@ -245,7 +252,7 @@ export default function TarotOnlineRoomPage() {
         <section className="tarot-game-layout tarot-online-game-layout">
           <aside className="tarot-sidebar tarot-online-chat-sidebar">
             <section className="tarot-panel tarot-online-chat-panel">
-              <div className="panel-kicker">ROOM CHAT</div>
+              <div className="tarot-online-chat-header"><span>{players.length} USERS</span><strong>{timerLabel}</strong></div><div className="panel-kicker">ROOM CHAT</div>
               <div className="tarot-online-chat-messages" aria-live="polite">
                 {chatMessages.map((message) => <div className={"tarot-online-chat-message" + (message.system ? " is-system" : "")} key={message.id}>
                   <strong>{message.system ? "TAROCCHI" : message.username}</strong><p>{message.text}</p>
@@ -262,28 +269,49 @@ export default function TarotOnlineRoomPage() {
 
           <div className="tarot-main-column tarot-online-board-column">
             <section className={"table-surface tarot-online-table-surface" + (room.status === "WAITING" ? " is-waiting" : "")}>
-              <div className="tarot-online-table-meta">
-                <span>{room.settings.playerCount} PLAYERS</span><span>{room.settings.timerMinutes} MIN TIMER</span><span>{room.settings.deckCount} {room.settings.deckCount === 1 ? "DECK" : "DECKS"}</span>
-                {game?.phase === "building" && game.buildStartedAt && <strong>{String(Math.floor(Math.max(0, Math.ceil((game.buildStartedAt.toMillis() + game.timerSeconds * 1000 - clockNow) / 1000)) / 60)).padStart(2, "0")}:{String(Math.max(0, Math.ceil((game.buildStartedAt.toMillis() + game.timerSeconds * 1000 - clockNow) / 1000)) % 60).padStart(2, "0")}</strong>}
+              <div className={"player-zones building-phase-layout" + (showAllOpponentBoards ? " has-expanded-opponent" : "")}>
+                {showAllOpponentBoards && <div className="opponent-previews">
+                  {playerOrder.filter((uid) => uid !== userUid).map((uid) => {
+                    const playerBoard = game?.boards[uid] ?? [];
+                    const name = displayNames[uid] ?? "Player";
+                    return <div className="player-zone opponent-zone" key={uid}>
+                      <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>PLAYER TABLE</small></div></div>
+                      <div className="placement-grid">
+                        {Array.from({ length: 35 }, (_, cell) => { const placed = playerBoard.find((item) => item.cell === cell); return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "")}>{placed && <CardFace card={placed.card as TarotCardData} small />}</div>; })}
+                      </div>
+                    </div>;
+                  })}
+                </div>}
+                <div className="player-zone your-zone">
+                  <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>YOUR TABLE</small></div></div>
+                  <div className="placement-grid">
+                    {Array.from({ length: 35 }, (_, cell) => {
+                      const placed = (game?.boards[userUid] ?? []).find((item) => item.cell === cell);
+                      return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "") + (!placed && selectedCardId && game?.phase === "building" ? " can-place" : "")}
+                        onClick={() => { if (room.status !== "ACTIVE" || game?.phase !== "building" || myRole !== "PLAYER") return; if (placed) void returnCard(cell); else void playCard(cell); }}
+                        onDragOver={(event) => event.preventDefault()}
+                        onDrop={(event) => { event.preventDefault(); const draggedId = event.dataTransfer.getData("text/plain"); if (!placed && draggedId && game?.phase === "building" && myRole === "PLAYER") { setSelectedCardId(draggedId); void placeTarotOnlineCard(roomId, cell, draggedId).then(() => setSelectedCardId(null)).catch((dropError) => setGameError(dropError instanceof Error ? dropError.message : "Unable to place that card.")); } }}
+                        role="button" tabIndex={0} aria-label={placed?.card.name ?? "Place selected card"}>
+                        {placed && <CardFace card={placed.card as TarotCardData} small />}{!placed && selectedCardId && <span className="cell-plus">+</span>}
+                      </div>;
+                    })}
+                  </div>
+                  <small className="zone-help">{room.status === "WAITING" ? "Your board will begin when all player seats are filled." : game?.phase === "building" ? "Select a card below, then choose a space. Click a placed card to return it to your hand." : "The building phase has ended."}</small>
+                </div>
+                {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
               </div>
-              <div className="tarot-online-board-grid">
-                {playerOrder.map((uid) => {
-                  const playerBoard = game?.boards[uid] ?? [];
-                  const isMine = uid === userUid;
-                  return <div className={"player-zone tarot-online-seat-board" + (isMine ? " is-mine" : "")} key={uid}>
-                    <div className="zone-head"><span className="player-avatar">{(displayNames[uid] ?? "P").charAt(0)}</span><div><strong>{displayNames[uid] ?? "Player"}</strong><small>{isMine ? "YOUR TABLE" : "PLAYER TABLE"}</small></div></div>
-                    <div className="placement-grid">
-                      {Array.from({ length: 35 }, (_, cell) => {
-                        const placed = playerBoard.find((item) => item.cell === cell);
-                        return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "") + (isMine && selectedCardId && !placed ? " can-place" : "")} onClick={() => { if (isMine && !placed && game?.phase === "building") void playCard(cell); }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); const draggedId = event.dataTransfer.getData("text/plain"); if (isMine && !placed && draggedId && game?.phase === "building") { setSelectedCardId(draggedId); void placeTarotOnlineCard(roomId, cell, draggedId).then(() => setSelectedCardId(null)).catch((dropError) => setGameError(dropError instanceof Error ? dropError.message : "Unable to place that card.")); } }} role="button" tabIndex={0} aria-label={placed?.card.name ?? (isMine ? "Place selected card" : "Board space")}>
-                          {placed && <OnlineCardFace card={placed.card} small /> }
-                          {!placed && isMine && selectedCardId && <span className="cell-plus">+</span>}
-                        </div>;
-                      })}
-                    </div>
-                  </div>;
-                })}
-              </div>
+              {game?.phase === "building" && !showAllOpponentBoards && <div className="table-decks">
+                <div className="table-deck-button prize-deck"><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{game.drawPileCount ?? 0} cards</small></div>
+                <div className="table-deck-button trash-deck"><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{game.trashPileCount ?? 0} cards</small></div>
+              </div>}
+              {game?.phase === "building" && !showAllOpponentBoards && selectedInfoCard && <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",transform:"none"}} aria-live="polite" aria-label="Card information">
+                <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}>
+                  <strong className="card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong>
+                  <div className="card-information-overview"><div className="card-info-card-wrap"><CardFace card={selectedInfoCard as TarotCardData} small />{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)] && <span className="card-info-symbol" style={{right:-166,bottom:-176,fontSize:13,transform:"translate(1px, 1px)"}} aria-hidden="true">{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)]}</span>}</div><p>{riderWaiteDescription(selectedInfoCard as TarotCardData)}</p></div>
+                  {selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard as TarotCardData).map((name) => <li key={name}>{name}</li>)}</ul></>}
+                </div><div className="card-information-footer-position"><div className="card-information-divider" /><p className={"card-placement-error" + (gameError ? " is-visible" : "")}>{gameError}</p></div>
+              </section>}
+              {!showAllOpponentBoards && <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{playerOrder.filter((uid) => uid !== userUid).slice(0,4).map((uid) => <span className="preview-mini-board" key={uid}><b>{(displayNames[uid] ?? "P").slice(0,8)}</b><i>{Array.from({length:12},(_,cell)=><em key={cell}>{(game?.boards[uid] ?? []).some((item)=>item.cell===cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>}
               {room.status === "WAITING" && <div className="tarot-online-waiting-overlay"><p>Waiting to join<span className="tarot-online-dots"><i>.</i><i>.</i><i>.</i></span></p></div>}
               {room.status === "ACTIVE" && !game && <div className="tarot-online-waiting-overlay"><p>Initializing game<span className="tarot-online-dots"><i>.</i><i>.</i><i>.</i></span></p></div>}
             </section>
@@ -291,9 +319,9 @@ export default function TarotOnlineRoomPage() {
             {room.status === "ACTIVE" && game && myRole === "PLAYER" && <section className="hand-panel tarot-online-hand-panel">
               <div className="hand-heading"><span className="panel-kicker">YOUR HAND ({myHand.length})</span></div>
               <div className="hand-cards tarot-online-real-hand">
-                {myHand.map((card) => <button type="button" draggable key={card.id} className={"tarot-online-hand-card" + (selectedCardId === card.id ? " is-selected" : "")} onDragStart={(event) => { event.dataTransfer.setData("text/plain", card.id); setSelectedCardId(card.id); }} onClick={() => setSelectedCardId(selectedCardId === card.id ? null : card.id)}>
-                  <OnlineCardFace card={card} small /><small>{card.name}</small>
-                </button>)}
+                {sortedHand.map((card) => <div role="button" tabIndex={0} draggable key={card.id} className={"tarot-online-hand-card" + (selectedCardId === card.id ? " is-selected" : "")} onDragStart={(event) => { event.dataTransfer.setData("text/plain", card.id); setSelectedCardId(card.id); }} onClick={() => { setSelectedCardId(selectedCardId === card.id ? null : card.id); setSelectedInfoCard(card); setCardInfoVisible(true); }}>
+                  <CardFace card={card} small /><small>{card.name}</small>
+                </div>)}
               </div>
             </section>}
             {gameError && <p className="tarot-online-error" role="alert">{gameError}</p>}
