@@ -15,6 +15,8 @@ import {
   getDocs,
   getFirestore,
   onSnapshot,
+  orderBy,
+  limit,
   runTransaction,
   serverTimestamp,
   Timestamp,
@@ -337,7 +339,6 @@ export async function joinTarotRoom(roomId: string, username: string, role: "PLA
         updatedAt: serverTimestamp(),
       });
     } else {
-      if (status !== "ACTIVE") throw new Error("This room is not currently active.");
       if (Number(room.spectatorCount ?? 0) >= 20) throw new Error("This room has reached its spectator limit.");
       transaction.set(playerRef, {
         uid: user.uid,
@@ -494,4 +495,19 @@ export async function leaveTarotRoom(roomId: string) {
     }
   });
   if (releasedUsername) await releaseTarotUsername(releasedUsername).catch(() => undefined);
+}
+
+export type TarotLeaderboardEntry = { id: string; username: string; score: number; wins: number };
+
+/** Watches the top 500 recorded Tarocchi leaderboard entries. */
+export function watchTarotLeaderboards(
+  callback: (entries: TarotLeaderboardEntry[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const { db } = getOnlineFirebase();
+  const leaderboardQuery = query(collection(db, "tarotLeaderboards"), orderBy("score", "desc"), limit(500));
+  return onSnapshot(leaderboardQuery, (snapshot) => callback(snapshot.docs.map((item) => {
+    const data = item.data();
+    return { id: item.id, username: String(data.username ?? "Unknown"), score: Number(data.score ?? 0), wins: Number(data.wins ?? 0) };
+  })), (error) => onError?.(error));
 }
