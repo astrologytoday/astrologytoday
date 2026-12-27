@@ -120,6 +120,9 @@ export function watchTarotOnlineGame(roomId:string,callback:(state:OnlineGameSta
   return onSnapshot(doc(getDb(),GAME_COLLECTION,roomId),snap=>{
     if(!snap.exists()){callback(null);return;}
     const d=snap.data();
+    // Keep the snapshot mapper aligned with OnlineGameState, including pile counts.
+    const drawPileCount = Number(d.drawPileCount ?? 0);
+    const trashPileCount = Number(d.trashPileCount ?? 0);
     callback({
       roomId,status:d.status==="COMPLETED"?"COMPLETED":"ACTIVE",
       phase:(d.phase??"building") as OnlineGamePhase,round:Number(d.round??1),
@@ -127,7 +130,7 @@ export function watchTarotOnlineGame(roomId:string,callback:(state:OnlineGameSta
       playerNames:(d.playerNames??{}) as Record<string,string>,
       boards:(d.boards??{}) as Record<string,OnlineBoardCard[]>,
       handCounts:(d.handCounts??{}) as Record<string,number>,
-      drawPileCount:Number(d.drawPileCount??0),trashPileCount:Number(d.trashPileCount??0),
+      drawPileCount,trashPileCount,
       firstAskingUid:String(d.firstAskingUid??""),dealerIndex:Number(d.dealerIndex??0),
       secondsRemaining:Number(d.secondsRemaining??0),timerSeconds:Number(d.timerSeconds??180),
       buildStartedAt:d.buildStartedAt instanceof Timestamp?d.buildStartedAt:null,
