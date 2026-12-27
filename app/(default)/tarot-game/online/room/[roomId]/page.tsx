@@ -275,7 +275,7 @@ export default function TarotOnlineRoomPage() {
                     <div className="placement-grid">
                       {Array.from({ length: 35 }, (_, cell) => {
                         const placed = playerBoard.find((item) => item.cell === cell);
-                        return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "") + (isMine && selectedCardId && !placed ? " can-place" : "")} onClick={() => { if (isMine && !placed && game?.phase === "building") void playCard(cell); }} role="button" tabIndex={0} aria-label={placed?.card.name ?? (isMine ? "Place selected card" : "Board space")}>
+                        return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "") + (isMine && selectedCardId && !placed ? " can-place" : "")} onClick={() => { if (isMine && !placed && game?.phase === "building") void playCard(cell); }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); const draggedId = event.dataTransfer.getData("text/plain"); if (isMine && !placed && draggedId && game?.phase === "building") { setSelectedCardId(draggedId); void placeTarotOnlineCard(roomId, cell, draggedId).then(() => setSelectedCardId(null)).catch((dropError) => setGameError(dropError instanceof Error ? dropError.message : "Unable to place that card.")); } }} role="button" tabIndex={0} aria-label={placed?.card.name ?? (isMine ? "Place selected card" : "Board space")}>
                           {placed && <OnlineCardFace card={placed.card} small /> }
                           {!placed && isMine && selectedCardId && <span className="cell-plus">+</span>}
                         </div>;
@@ -291,7 +291,7 @@ export default function TarotOnlineRoomPage() {
             {room.status === "ACTIVE" && game && myRole === "PLAYER" && <section className="hand-panel tarot-online-hand-panel">
               <div className="hand-heading"><span className="panel-kicker">YOUR HAND ({myHand.length})</span></div>
               <div className="hand-cards tarot-online-real-hand">
-                {myHand.map((card) => <button type="button" key={card.id} className={"tarot-online-hand-card" + (selectedCardId === card.id ? " is-selected" : "")} onClick={() => setSelectedCardId(selectedCardId === card.id ? null : card.id)}>
+                {myHand.map((card) => <button type="button" draggable key={card.id} className={"tarot-online-hand-card" + (selectedCardId === card.id ? " is-selected" : "")} onDragStart={(event) => { event.dataTransfer.setData("text/plain", card.id); setSelectedCardId(card.id); }} onClick={() => setSelectedCardId(selectedCardId === card.id ? null : card.id)}>
                   <OnlineCardFace card={card} small /><small>{card.name}</small>
                 </button>)}
               </div>
