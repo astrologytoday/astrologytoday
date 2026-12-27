@@ -179,8 +179,11 @@ export default function TarotOnlineRoomPage() {
           void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve the alliance turn."));
         }
       }
-      if (playersLoaded && game.phase === "hanged" && game.hangedHolderUid && !players.some((player) => player.uid === game.hangedHolderUid && player.connected)) {
-        void resolveTarotOnlineHangedMan(roomId, null).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Hanged Man."));
+      if (playersLoaded && game.phase === "hanged" && game.hangedHolderUid) {
+        const holder = players.find((player) => player.uid === game.hangedHolderUid);
+        const lastSeen = holder?.lastSeenAt?.toMillis() ?? holder?.joinedAt?.toMillis() ?? 0;
+        const holderConnected = !!holder && holder.connected && (!lastSeen || now - lastSeen < 45000);
+        if (!holderConnected) void resolveTarotOnlineHangedMan(roomId, null).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Hanged Man."));
       }
     };
     updateClock();
@@ -596,17 +599,17 @@ export default function TarotOnlineRoomPage() {
       </section></div>}
       {game?.phase === "results" && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">ROUND {game.round} COMPLETE</p>
-        <h2>{game.roundTie ? "The round is tied" : game.winningTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ") + " won the round"}</h2>
+        <h2>{game.roundTie ? "The round is tied" : game.winningTeam.length ? game.winningTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ") + " won the round" : "No winning alliance"}</h2>
         <p>{game.roundTie ? "No prize cards were awarded. All cards from the playing fields went to the trash pile." : "Prize cards have been distributed among the winning alliance."}</p>
         <div className="round-results-modal-list">{playerOrder.map((uid) => <div key={uid}><span>{displayNames[uid] ?? "Player"}</span><strong>{game.roundPrizeCounts[uid] ?? 0} cards · {game.roundAwards[uid] ?? 0} points</strong></div>)}</div>
         <p>{trashPileCards.length} cards in the trash pile.</p>
-        <button className="gold-button" onClick={() => void continueRound()}>{game.finalRound ? "Finish game and reveal winner" : "Continue playing"}</button>
+        <div className="modal-actions"><button className="quiet-button" onClick={() => setTrashViewerOpen(true)}>VIEW TRASH PILE</button><button className="gold-button" onClick={() => void continueRound()}>{game.finalRound || game.drawPileCount === 0 ? "Finish game and reveal winner" : "Continue playing"}</button></div>
       </section></div>}
       {game?.phase === "gameover" && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">GAME COMPLETE</p>
         <h2>{game.gameWinner === "TIE" ? "It’s a tie!" : (displayNames[game.gameWinner ?? ""] ?? "A player") + " wins!"}</h2>
         <div className="round-results-modal-list">{playerOrder.map((uid) => <div key={uid}><span>{displayNames[uid] ?? "Player"}</span><strong>{(prizePiles[uid] ?? []).length} cards · {(prizePiles[uid] ?? []).reduce((sum, card) => sum + card.points, 0)} points</strong></div>)}</div>
-        <button className="gold-button" onClick={() => void exitRoom()}>RETURN TO LOBBY</button>
+        <div className="modal-actions"><button className="quiet-button" onClick={() => setTrashViewerOpen(true)}>VIEW TRASH PILE</button><button className="gold-button" onClick={() => void exitRoom()}>RETURN TO LOBBY</button></div>
       </section></div>}
       {room && firstNoticeOpen && game && <div className="game-modal-backdrop first-asking-backdrop"><section className="game-modal first-asking-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">THE FIRST MOVE</p><h2>{firstAskingName} is the first to start an alliance.</h2>
