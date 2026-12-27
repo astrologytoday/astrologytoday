@@ -641,3 +641,103 @@
   color:#897653;
   text-align:center;
 }
+
+
+/* Online room finishing details and unconstrained layout tuning controls. */
+.tarot-online-game-topbar {
+  height:72px;
+  min-height:72px;
+  box-sizing:border-box;
+}
+.tarot-online-top-link {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:72px;
+  min-height:30px;
+  padding:0 12px;
+  border:1px solid rgba(217,179,108,.62);
+  border-radius:999px;
+  background:rgba(26,22,17,.48);
+  color:#e7d1a8;
+  text-decoration:none;
+  font-size:.62rem;
+  font-weight:700;
+  letter-spacing:.14em;
+}
+.tarot-online-top-link:hover {
+  background:rgba(185,149,92,.2);
+  color:#fff0ce;
+}
+.tarot-online-layout-debugger {
+  position:fixed;
+  z-index:45;
+  top:84px;
+  right:18px;
+  width:245px;
+  max-width:calc(100vw - 36px);
+  border:1px solid rgba(201,177,135,.75);
+  border-radius:9px;
+  background:rgba(248,241,227,.97);
+  color:#51432f;
+  box-shadow:0 12px 34px rgba(0,0,0,.32);
+  font-family:Avenir,"Avenir Next",Arial,sans-serif;
+}
+.tarot-online-layout-debugger summary {
+  padding:11px 13px;
+  color:#795d31;
+  cursor:pointer;
+  font-size:.65rem;
+  font-weight:800;
+  letter-spacing:.14em;
+  list-style-position:inside;
+}
+.tarot-online-debugger-fields {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:7px 9px;
+  padding:0 13px 13px;
+}
+.tarot-online-debugger-fields strong {
+  grid-column:1/-1;
+  margin-top:5px;
+  color:#8a6b3e;
+  font-size:.57rem;
+  letter-spacing:.1em;
+}
+.tarot-online-debugger-fields label {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  color:#78684f;
+  font-size:.65rem;
+}
+.tarot-online-debugger-fields input {
+  width:66px;
+  min-width:0;
+  box-sizing:border-box;
+  padding:5px 4px;
+  border:1px solid #c9b995;
+  border-radius:4px;
+  background:#fffdf7;
+  color:#3e3427;
+  font:inherit;
+  font-variant-numeric:tabular-nums;
+}
+.player-zones.building-phase-layout.has-expanded-opponent.online-preview-small {
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+}
+.player-zones.building-phase-layout.has-expanded-opponent.online-preview-large {
+  grid-template-columns:repeat(4,minmax(0,1fr))!important;
+}
+@media(max-width:1100px) {
+  .player-zones.building-phase-layout.has-expanded-opponent.online-preview-large {
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+}
+@media(max-width:760px) {
+  .player-zones.building-phase-layout.has-expanded-opponent.online-preview-small,
+  .player-zones.building-phase-layout.has-expanded-opponent.online-preview-large {
+    grid-template-columns:1fr!important;
+  }
+}
