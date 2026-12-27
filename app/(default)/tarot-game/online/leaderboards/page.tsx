@@ -21,12 +21,11 @@ export default function TarotOnlineLeaderboardsPage() {
       <header className="tarot-online-header">
         <button type="button" className="tarot-online-back" onClick={() => router.push("/tarot-game/online")}>← Back to Lobby</button>
         <h1>LEADERBOARDS</h1>
-        <span>TOP 500</span>
+        <span />
       </header>
       <section className="tarot-online-leaderboard-list">
         <div className="tarot-online-room-heading">
-          <h2>TOP 500 PLAYERS</h2>
-          <span>{entries.length} / 500</span>
+          <h2>PLAYERS</h2>
         </div>
         <div className="tarot-online-leaderboard-row">
           <span>RANK</span><span>PLAYER</span><span>SCORE</span><span>WINS</span>
