@@ -18,8 +18,8 @@ import {
   watchTarotOnlineGame, watchTarotOnlineHand,
   type OnlineGameState, type OnlineTarotCard,
 } from "../../../../../../lib/tarot-online/game";
-import "../../online.css";
 import "../../../tarot-game.css";
+import "../../online.css";
 
 type RoomChatMessage = {
   id: string; uid: string; username: string; text: string; system?: boolean; createdAt: Timestamp | null;
@@ -288,7 +288,7 @@ export default function TarotOnlineRoomPage() {
       {canReturnToLobby && <button type="button" className="tarot-online-spectator-back" onClick={() => void exitRoom()}>BACK TO LOBBY</button>}
       {room && firstNoticeOpen && game && <div className="game-modal-backdrop first-asking-backdrop"><section className="game-modal first-asking-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">THE FIRST MOVE</p><h2>{firstAskingName} is the first to start an alliance.</h2>
-        <button className="gold-button" onClick={() => setFirstNoticeOpen(false)}>Continue</button>
+        <button className="gold-button" onClick={() => { setFirstNoticeOpen(false); if (!soundMuted) void audioRef.current?.play().catch(() => undefined); }}>Continue</button>
       </section></div>}
     </main>
   );
