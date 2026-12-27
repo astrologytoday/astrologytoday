@@ -37,6 +37,7 @@ export default function TarotOnlineRoomPage() {
   const debuggerDragRef = useRef<{ pointerX: number; pointerY: number; offsetX: number; offsetY: number } | null>(null);
   const chatMessagesRef = useRef<HTMLDivElement>(null);
   const chatSnapshotReadyRef = useRef(false);
+  const playGameSoundRef = useRef<(kind: "card" | "place" | "button" | "chat") => void>(() => {});
   const [room, setRoom] = useState<TarotOnlineRoom | null>(null);
   const [roomLoaded, setRoomLoaded] = useState(false);
   const [players, setPlayers] = useState<TarotOnlinePlayer[]>([]);
@@ -189,7 +190,7 @@ export default function TarotOnlineRoomPage() {
         if (change.type !== "added") return;
         const data = change.doc.data();
         const senderUid = String(data.uid ?? "");
-        if (data.system !== true && senderUid && senderUid !== userUid && !chatSoundsMuted && !mutedChatUsers.includes(senderUid)) playGameSound("chat");
+        if (data.system !== true && senderUid && senderUid !== userUid && !chatSoundsMuted && !mutedChatUsers.includes(senderUid)) playGameSoundRef.current("chat");
       });
       chatSnapshotReadyRef.current = true;
       setChatMessages(snapshot.docs.map((item) => {
@@ -309,6 +310,8 @@ export default function TarotOnlineRoomPage() {
       playTone(523.25, now, 0.085, 0.029);
     }
   }
+
+  playGameSoundRef.current = playGameSound;
 
   useEffect(() => {
     if (masterGainRef.current) masterGainRef.current.gain.setTargetAtTime(soundMuted ? 0 : sfxVolume, audioContextRef.current?.currentTime ?? 0, 0.04);
