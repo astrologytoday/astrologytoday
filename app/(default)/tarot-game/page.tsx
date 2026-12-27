@@ -1090,7 +1090,7 @@ export default function TarotGamePage() {
         timerMinutes: onlineTimerMinutes,
         deckCount: onlineDeckCount,
       });
-      window.sessionStorage.setItem("tarot-online-username-v1", room.username);
+      window.localStorage.setItem("tarot-online-username-v1", room.username);
       window.location.assign("/tarot-game/online/room/" + room.roomId);
     } catch (error) {
       setOnlineUsernameError(error instanceof Error ? error.message : "Unable to create the room. Please try again.");
