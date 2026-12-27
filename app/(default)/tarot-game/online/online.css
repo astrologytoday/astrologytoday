@@ -379,3 +379,133 @@
 @media(max-width:760px) {
   .tarot-online-tile-overlay { width:min(82%,238px); padding:12px 8px 10px; }
 }
+
+
+/* Online initialization screen: practice-table styling with a dedicated chat column. */
+.tarot-online-board-shell {
+  width:100%;
+  max-width:none!important;
+  min-height:100vh;
+  box-sizing:border-box;
+  padding:16px 24px 42px;
+}
+.tarot-online-game-topbar { max-width:1600px; margin:0 auto 12px; }
+.tarot-online-audio-anchor { position:absolute; left:0; top:8px; z-index:30; }
+.tarot-online-audio-trigger {
+  display:grid; place-items:center; width:48px; height:48px;
+  border:1px solid rgba(217,179,108,.75); border-radius:50%;
+  background:rgba(26,22,17,.7); color:#f0dfbd; font-size:25px; cursor:pointer;
+}
+.tarot-online-audio-popup {
+  position:absolute; top:58px; left:0; width:245px; padding:17px;
+  border:1px solid #c9b995; border-radius:10px; background:#f8f1e3;
+  color:#51432f; box-shadow:0 12px 30px rgba(0,0,0,.32);
+}
+.tarot-online-audio-popup .panel-kicker { margin-bottom:13px; }
+.tarot-online-audio-popup .setup-label { display:block; margin:10px 0 5px; }
+.tarot-online-room-username {
+  position:absolute; right:0; color:#d8c39e; font-size:.7rem; letter-spacing:.12em;
+}
+.tarot-online-game-layout {
+  display:grid!important; grid-template-columns:minmax(245px,300px) minmax(0,1fr);
+  gap:18px; max-width:1600px; margin:12px auto 0; align-items:stretch;
+}
+.tarot-online-chat-sidebar { min-width:0; display:flex; flex-direction:column; }
+.tarot-online-chat-panel {
+  display:flex; flex:1; min-height:570px; max-height:calc(100vh - 145px);
+  flex-direction:column; padding:18px!important; overflow:hidden;
+}
+.tarot-online-chat-messages {
+  display:flex; flex:1; min-height:260px; flex-direction:column; gap:10px;
+  overflow-y:auto; margin:12px -4px; padding:4px;
+}
+.tarot-online-chat-message {
+  padding:9px 11px; border:1px solid rgba(172,148,108,.35);
+  border-radius:8px; background:rgba(255,253,247,.76); overflow-wrap:anywhere;
+}
+.tarot-online-chat-message strong { color:#8c6d3e; font-size:.62rem; letter-spacing:.08em; }
+.tarot-online-chat-message p { margin:4px 0 0; color:#51432f; font-size:.76rem; line-height:1.4; white-space:pre-wrap; }
+.tarot-online-chat-message.is-system { border-color:#c6a66d; background:#eee2c8; }
+.tarot-online-chat-form { display:flex; gap:7px; margin-top:auto; }
+.tarot-online-chat-form input {
+  min-width:0; flex:1; padding:10px; border:1px solid #c9b995; border-radius:6px;
+  background:#fffdf7; color:#3e3427; font:inherit; font-size:.72rem;
+}
+.tarot-online-chat-form button,.tarot-online-join-gate button {
+  padding:0 12px; border:1px solid #b38b4f; border-radius:6px;
+  background:linear-gradient(180deg,#b9955c,#94703e); color:#fff8e9;
+  font:700 .62rem/1 Avenir,"Avenir Next",Arial,sans-serif; letter-spacing:.08em; cursor:pointer;
+}
+.tarot-online-chat-form button:disabled { opacity:.45; cursor:not-allowed; }
+.tarot-online-board-column { min-width:0; }
+.tarot-online-table-surface {
+  position:relative; min-height:570px; padding:38px 28px!important;
+  border-radius:14px!important; overflow:hidden;
+}
+.tarot-online-table-meta {
+  display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:16px;
+  margin:0 0 24px; color:#e8d7b7; font-size:.62rem; font-weight:700; letter-spacing:.1em;
+}
+.tarot-online-table-meta strong { color:#f5e3b8; font-size:.9rem; font-variant-numeric:tabular-nums; }
+.tarot-online-board-grid {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));
+  gap:20px; align-items:start;
+}
+.tarot-online-seat-board { min-width:0; padding:10px; border:1px solid rgba(209,183,137,.35); border-radius:9px; background:rgba(242,232,210,.12); }
+.tarot-online-seat-board .zone-head { margin-bottom:9px; }
+.tarot-online-seat-board .zone-head strong { color:#f0dfbd; }
+.tarot-online-seat-board .zone-head small { color:#c6b28d; }
+.tarot-online-seat-board .placement-grid {
+  display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:3px;
+  padding:5px; border:1px solid rgba(214,193,157,.45); border-radius:5px; background:rgba(27,49,31,.7);
+}
+.tarot-online-seat-board .placement-cell {
+  display:flex; min-width:0; aspect-ratio:.72; align-items:center; justify-content:center;
+  padding:2px; border:1px solid rgba(213,197,166,.4); border-radius:3px;
+  background:#eee5d2; overflow:hidden;
+}
+.tarot-online-seat-board .placement-cell.occupied { background:#fffaf0; }
+.tarot-online-placed-card { display:flex; min-width:0; width:100%; height:100%; flex-direction:column; align-items:center; justify-content:center; gap:2px; color:#594a36; }
+.tarot-online-placed-card b { font-size:clamp(.8rem,1.2vw,1.2rem); }
+.tarot-online-placed-card small { max-width:100%; overflow:hidden; font-size:clamp(.35rem,.52vw,.5rem); text-align:center; line-height:1.05; }
+.tarot-online-table-surface.is-waiting .tarot-online-board-grid { opacity:.22; filter:saturate(.55); }
+.tarot-online-waiting-overlay {
+  position:absolute; z-index:5; inset:0; display:flex; align-items:center; justify-content:center;
+  background:rgba(21,37,24,.25); pointer-events:none;
+}
+.tarot-online-waiting-overlay p {
+  margin:0; padding:18px 28px; border:1px solid rgba(232,213,177,.75); border-radius:9px;
+  background:rgba(30,39,29,.86); color:#f1e3c8; font-family:"Iowan Old Style","Palatino Linotype",serif;
+  font-size:clamp(1.1rem,2vw,1.7rem); letter-spacing:.06em; text-align:center;
+}
+.tarot-online-hand-panel { margin-top:16px; }
+.tarot-online-real-hand { display:flex; flex-wrap:wrap; gap:8px; }
+.tarot-online-hand-card {
+  display:flex; min-width:68px; max-width:92px; min-height:98px; flex-direction:column;
+  align-items:center; justify-content:center; gap:6px; padding:8px 5px;
+  border:1px solid #c7b58f; border-radius:5px; background:#fffdf8; color:#51432f; cursor:pointer;
+}
+.tarot-online-hand-card span { font-size:1.2rem; }
+.tarot-online-hand-card small { font-size:.56rem; text-align:center; }
+.tarot-online-hand-card.is-selected { border:2px solid #3d80a8; background:#e8f1f5; }
+.tarot-online-board-loading { color:#eadfc9; text-align:center; padding:60px 0; }
+.tarot-online-join-gate {
+  display:flex; max-width:330px; flex-wrap:wrap; gap:8px; align-items:center;
+  margin:16px auto; padding:15px; border:1px solid #c9b995; border-radius:9px; background:#f8f1e3;
+}
+.tarot-online-join-gate label { width:100%; color:#7f6745; font-size:.68rem; }
+.tarot-online-join-gate input { min-width:0; flex:1; padding:9px; border:1px solid #c9b995; border-radius:5px; }
+.tarot-online-join-gate button { min-height:36px; }
+.tarot-online-spectator-back { display:block; margin:16px auto; padding:10px 20px; border:1px solid #b38b4f; border-radius:6px; background:transparent; color:#e0c89f; cursor:pointer; }
+@media(max-width:900px) {
+  .tarot-online-game-layout { grid-template-columns:1fr!important; }
+  .tarot-online-chat-panel { min-height:260px; max-height:420px; }
+  .tarot-online-board-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:560px) {
+  .tarot-online-board-shell { padding:12px 10px 30px; }
+  .tarot-online-board-grid { grid-template-columns:1fr; }
+  .tarot-online-table-surface { padding:22px 10px!important; }
+  .tarot-online-audio-trigger { width:40px; height:40px; }
+  .tarot-online-room-username { font-size:.55rem; }
+}
