@@ -76,6 +76,7 @@ async function deleteCollectionDocuments(db: ReturnType<typeof getFirestore>, pa
 
 async function deleteTarotRoomArtifacts(db: ReturnType<typeof getFirestore>, roomId: string) {
   await Promise.all([
+    deleteCollectionDocuments(db, [ROOM_COLLECTION, roomId, "players"]),
     deleteCollectionDocuments(db, [ROOM_COLLECTION, roomId, "messages"]),
     deleteCollectionDocuments(db, ["tarotGames", roomId, "hands"]),
     deleteCollectionDocuments(db, ["tarotGames", roomId, "private"]),
