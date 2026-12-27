@@ -12,6 +12,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   getFirestore,
   onSnapshot,
   runTransaction,
@@ -450,6 +451,7 @@ export async function leaveTarotRoom(roomId: string) {
   const roomRef = doc(db, ROOM_COLLECTION, roomId);
   const memberRef = doc(db, ROOM_COLLECTION, roomId, "players", user.uid);
   let releasedUsername = "";
+  const existingMembers = await getDocs(collection(db, ROOM_COLLECTION, roomId, "players"));
   await runTransaction(db, async (transaction) => {
     const [roomSnap, memberSnap] = await Promise.all([
       transaction.get(roomRef),
@@ -460,8 +462,7 @@ export async function leaveTarotRoom(roomId: string) {
     const member = memberSnap.data();
     releasedUsername = String(member.username ?? "");
     const isPlayer = member.role === "PLAYER";
-    const remainingMembers = await transaction.get(query(collection(db, ROOM_COLLECTION, roomId, "players")));
-    const nextCreator = remainingMembers.docs
+    const nextCreator = existingMembers.docs
       .filter((item) => item.id !== user.uid && item.data().role === "PLAYER")
       .sort((a, b) => {
         const aTime = a.data().joinedAt instanceof Timestamp ? a.data().joinedAt.toMillis() : 0;
