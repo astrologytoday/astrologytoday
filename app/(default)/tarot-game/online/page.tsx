@@ -105,7 +105,7 @@ export default function TarotOnlineLobbyPage() {
   return (
     <main className="tarot-online-page">
       <header className="tarot-online-header tarot-online-lobby-header">
-        <a href="/tarot-game" className="tarot-online-back">← Back to Main Page</a>
+        <button type="button" className="tarot-online-back" onClick={() => router.push("/tarot-game")}>← Back to Main Page</button>
         <h1>LOBBY</h1>
         <span className="tarot-online-username">{username || "PLAYER"}</span>
       </header>
