@@ -460,7 +460,7 @@ export async function leaveTarotRoom(roomId: string) {
     const member = memberSnap.data();
     releasedUsername = String(member.username ?? "");
     const isPlayer = member.role === "PLAYER";
-    const remainingMembers = await transaction.get(collection(db, ROOM_COLLECTION, roomId, "players"));
+    const remainingMembers = await transaction.get(query(collection(db, ROOM_COLLECTION, roomId, "players")));
     const nextCreator = remainingMembers.docs
       .filter((item) => item.id !== user.uid && item.data().role === "PLAYER")
       .sort((a, b) => {
