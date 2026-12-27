@@ -438,9 +438,7 @@ export default function TarotOnlineRoomPage() {
             {room.status === "ACTIVE" && game && myRole === "PLAYER" && <section className="hand-panel tarot-online-hand-panel">
               <div className="hand-heading"><span className="panel-kicker">YOUR HAND ({myHand.length})</span></div>
               <div className="hand-cards tarot-online-real-hand">
-                {sortedHand.map((card) => <div role="button" tabIndex={0} draggable key={card.id} className={"tarot-online-hand-card" + (selectedCardId === card.id ? " is-selected" : "")} onDragStart={(event) => { event.dataTransfer.setData("text/plain", card.id); setSelectedCardId(card.id); }} onClick={() => { playGameSound("card"); setSelectedCardId(selectedCardId === card.id ? null : card.id); setSelectedInfoCard(card); setCardInfoVisible(true); }}>
-                  <CardFace card={card} />
-                </div>)}
+                {sortedHand.map((card) => <CardFace key={card.id} card={card} selected={selectedCardId === card.id} onClick={() => { playGameSound("card"); setSelectedCardId(selectedCardId === card.id ? null : card.id); setSelectedInfoCard(card); setCardInfoVisible(true); }} />)}
               </div>
             </section>}
           </div>
