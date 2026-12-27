@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  attachTarotUsernameExitCleanup,
   joinTarotRoom,
   normalizeTarotUsername,
   watchTarotRooms,
@@ -17,6 +18,17 @@ export default function TarotOnlineLobbyPage() {
   const [error, setError] = useState("");
   const [busyRoomId, setBusyRoomId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("tarot-online-username-v1") ?? "";
+    if (saved) setUsername(saved);
+    else router.replace("/tarot-game?online=join");
+  }, [router]);
+
+  useEffect(() => {
+    if (!username) return;
+    return attachTarotUsernameExitCleanup(username);
+  }, [username]);
 
   useEffect(() => {
     return watchTarotRooms(
@@ -42,7 +54,7 @@ export default function TarotOnlineLobbyPage() {
     setError("");
     try {
       const joined = await joinTarotRoom(room.id, normalized.username, role);
-      window.sessionStorage.setItem("tarot-online-username-v1", joined.username);
+      window.localStorage.setItem("tarot-online-username-v1", joined.username);
       router.push("/tarot-game/online/room/" + room.id);
     } catch (joinError) {
       setError(joinError instanceof Error ? joinError.message : "Unable to enter this room.");
