@@ -346,7 +346,7 @@ export default function TarotOnlineRoomPage() {
       if (!(target instanceof HTMLElement)) return;
       if (target.closest(".tarot-online-real-hand")) return;
       if (target.closest(".tarot-card")) playGameSound("card");
-      else if (target.closest("button") && !target.closest(".tarot-online-layout-debugger")) playGameSound("button");
+      else if (target.closest("button") && true) playGameSound("button");
     }}>
       <audio ref={audioRef} src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/Tarocchi%20Music.mp3" loop preload="auto" />
       <header className="tarot-topbar tarot-online-game-topbar">
