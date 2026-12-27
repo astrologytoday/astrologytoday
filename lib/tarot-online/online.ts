@@ -480,7 +480,7 @@ export async function leaveTarotRoom(roomId: string) {
         spectatorCount: nextSpectators,
         updatedAt: serverTimestamp(),
       };
-      if (isPlayer && room.creatorUid === user.uid && room.status === "WAITING") {
+      if (isPlayer && room.creatorUid === user.uid) {
         update.creatorUid = nextCreator?.id ?? "";
         update.creatorUsername = String(nextCreator?.data().username ?? "");
       }
