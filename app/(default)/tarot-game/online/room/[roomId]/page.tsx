@@ -460,39 +460,7 @@ export default function TarotOnlineRoomPage() {
         </div>
       </details>
       {showRules && <div className="game-modal-backdrop tarot-online-rules-backdrop"><section className="game-modal rules-modal tarot-online-rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-online-rules-title">
-        <div className="rules-text">
-          <h2 id="tarot-online-rules-title">GAMEPLAY</h2>
-          <ol>
-            <li>Each player places cards on their grid to form horizontal or vertical connections.</li>
-            <li>When the building phase ends, players take turns asking another player or team to form an alliance. Players may accept, reject, or remain alone.</li>
-            <li>The player or team with the highest-scoring connected string wins the round. Only the highest-scoring string counts.</li>
-            <li>Cards from the grids are distributed to the winners as prize cards. Rounds continue until only one player has cards left in their hand.</li>
-          </ol>
-          <h2>CARD CONNECTIONS</h2>
-          <ol>
-            <li>Numerals connect in groups II–IV, V–VII, and VIII–X.</li>
-            <li>Swords and Wands are grouped together; Cups and Pentacles are grouped together.</li>
-            <li>Major Arcana cards connect by their astrological sign or planet. A planet connects with signs it rules.</li>
-            <li>Sign cards connect with their own sign and sister sign.</li>
-            <li>Aces and Pages connect with any card of the same suit.</li>
-          </ol>
-          <h2>WILD CARDS</h2>
-          <ul>
-            <li><strong>The Fool:</strong> Can connect any two cards, but no more than two.</li>
-            <li><strong>The Hanged Man:</strong> Can exclude one winner from collecting prize cards. Their share goes to the trash.</li>
-            <li><strong>Last Judgement:</strong> Can force an alliance after a rejected request.</li>
-          </ul>
-          <h2>RULES</h2>
-          <ol>
-            <li>The Hanged Man and Last Judgement can only be placed when they are the only cards in your hand.</li>
-            <li>Cards can connect on up to four sides, except The Fool, which can connect two cards.</li>
-            <li>Aces, Pages, and planet cards cannot connect with themselves.</li>
-            <li>Only the connected string with the highest points counts for a player or team.</li>
-            <li>Prize cards are dealt to winners in turn order until they run out. Ties send the round's prize cards to the trash.</li>
-          </ol>
-          <h2>CARD POINTS</h2>
-          <div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div>
-        </div>
+        <div className="rules-text"><h2 id="tarot-rules-title">GAMEPLAY</h2><ol><li>Seven cards are dealt to each player at the start of each round, except for the first round when nine cards are dealt.</li><li>Each player places cards on their grid to form connections. Connections are formed either vertically or horizontally.</li><li>Once everyone has placed their desired cards on their grids or the timer runs out, players can now connect their cards with one another to form teams. Players must follow a turn order when asking another player or team to form an alliance. Each player can choose to form a team or remain alone.</li><li>The person or team who has the string of cards with the highest points wins the round.</li><li>Grids are cleared, and all cards from the grids are shuffled and distributed to the winners as prize cards.</li><li>Rounds continue until only one person has cards left in their hand, at which point the game is over.</li><li>At the end of the game, each player counts the number of points in their prize pile. The person with the highest number of points is declared the winner.</li></ol><h2>CARD CONNECTIONS</h2><ol><li>Numerically, cards are grouped by II, III, IV, versus V, VI, VII, versus VIII, IX, X.</li><li>Suits are grouped by Swords &amp; Wands versus Cups &amp; Pentacles, e.g., the Knight of Swords can connect with the Knight of Wands.</li><li>Any card that is a II, III, or IV of Swords or Wands can be matched with any other card that is a II, III, or IV of Swords or Wands.</li><li>The Major Arcana cards are grouped by sign and planet. Any card that represents a planet will connect with a sign that belongs to the same planet and vice versa.</li><li>Any card that represents a sign will connect to a card that represents its own sign or its sister sign, e.g., Libra cards will match with Aries cards.</li></ol><h2>WILD CARDS</h2><ul><li><strong>The Fool:</strong> The Fool cannot connect to more than two cards, but can connect any two cards.</li><li><strong>The Hanged Man:</strong> After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile.</li><li><strong>The Last Judgement:</strong> If rejected from joining an alliance, the holder can enact this card to force the alliance.</li></ul><h2>RULES</h2><ol><li>Aces and Pages can connect to any card of the same suit.</li><li>You cannot put the Hanged Man or The Last Judgement cards on your grid unless they are the only cards in your hand.</li><li>Cards can connect with up to four other cards, one for each side of the card; except for The Fool, which can only connect two cards.</li><li>Aces, Pages, and cards that represent planets cannot connect with themselves.</li><li>Cards can be arranged in any way on a grid, but only the string of cards with the highest points counts towards the player or team’s final score for each round. Unconnected cards and strings with lower points value are not counted towards the player or team’s final score.</li><li>If a player has already formed an alliance by the time their turn comes around, any decision to form further alliances must be approved by a majority vote of the team members.</li><li>If two or more players have the same amount of points at the end of a round, the round ends in a tie and all prize cards go to the trash pile.</li><li>Prize cards are dealt to winners in turn order until they run out.</li></ol><h2>CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div></div>
         <button className="gold-button" onClick={() => setShowRules(false)}>Close</button>
       </section></div>}
       {deckViewerOpen && <div className="game-modal-backdrop"><section className="game-modal tarot-online-pile-modal" role="dialog" aria-modal="true">
