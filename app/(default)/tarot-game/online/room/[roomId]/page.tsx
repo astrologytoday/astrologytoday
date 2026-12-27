@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   addDoc, collection, doc, onSnapshot, orderBy, query, serverTimestamp, setDoc,
-  type Timestamp,
+  Timestamp,
 } from "firebase/firestore";
 import {
   attachTarotUsernameExitCleanup, getTarotOnlineFirestore, getTarotOnlineUser,
@@ -135,7 +136,7 @@ export default function TarotOnlineRoomPage() {
     return onSnapshot(messagesQuery, (snapshot) => {
       setChatMessages(snapshot.docs.map((item) => {
         const data = item.data();
-        return { id: item.id, uid: String(data.uid ?? ""), username: String(data.username ?? "Tarocchi"), text: String(data.text ?? ""), system: data.system === true, createdAt: data.createdAt instanceof Object && "toMillis" in data.createdAt ? data.createdAt as Timestamp : null };
+        return { id: item.id, uid: String(data.uid ?? ""), username: String(data.username ?? "Tarocchi"), text: String(data.text ?? ""), system: data.system === true, createdAt: data.createdAt instanceof Timestamp ? data.createdAt : null };
       }));
     }, (chatError) => setError(chatError.message || "Unable to load chat."));
   }, [roomId]);
@@ -172,7 +173,7 @@ export default function TarotOnlineRoomPage() {
     router.push("/tarot-game/online");
   }
 
-  async function sendChat(event: React.FormEvent<HTMLFormElement>) {
+  async function sendChat(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = chatText.trim();
     if (!text || !joined || !username || chatBusy) return;
