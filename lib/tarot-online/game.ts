@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  collection, doc, onSnapshot, runTransaction, serverTimestamp, Timestamp,
+  doc, onSnapshot, runTransaction, serverTimestamp, Timestamp,
   type Unsubscribe,
 } from "firebase/firestore";
 import { getTarotOnlineUser, getTarotOnlineFirestore } from "./online";
