@@ -34,6 +34,7 @@ export default function TarotOnlineLobbyPage() {
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | undefined;
+    const cleanupInterval = window.setInterval(() => { void cleanupAbandonedTarotRooms().catch(() => undefined); }, 30_000);
     void cleanupAbandonedTarotRooms().catch((cleanupError) => {
       if (active) setError(cleanupError instanceof Error ? cleanupError.message : "Unable to clean up abandoned rooms.");
     }).finally(() => {
@@ -52,6 +53,7 @@ export default function TarotOnlineLobbyPage() {
     return () => {
       active = false;
       unsubscribe?.();
+      window.clearInterval(cleanupInterval);
     };
   }, []);
 
