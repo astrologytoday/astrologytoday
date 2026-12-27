@@ -331,6 +331,7 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
     const state = snap.data(); const invite = state.pendingInvite as OnlineInvite | null;
     if (state.phase !== "voting" || !invite) throw new Error("There is no active alliance invitation.");
     if (![...invite.requestTeam, ...invite.targetTeam].includes(user.uid)) throw new Error("You are not part of either voting team.");
+    if (typeof invite.votes[user.uid] === "boolean") throw new Error("You have already voted on this invitation.");
     const votes = { ...invite.votes, [user.uid]: accept };
     const teams = [invite.requestTeam, invite.targetTeam];
     const complete = teams.every((team) => team.every((uid) => typeof votes[uid] === "boolean"));
