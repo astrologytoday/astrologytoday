@@ -355,7 +355,7 @@ export function riderWaiteDescription(card: TarotCardData): string {
     "Nine of Wands": "Strength in opposition. Delay, suspension. A good friend. Alternatively, obstacles, adversity. A small profit, imprudence, usury.",
     "Ten of Wands": "The chief meaning is oppression simply, but it is also fortune, gain, any kind of success, and then it is the oppression of these things. It is also a card of false-seeming or disguise.",
     "Page of Wands": "Beside a man, he will bear favourable testimony concerning him. Young man in search of young lady. Disquiet, dispute, dangerous illness. Alternatively, anecdotes, bad news, indecision.",
-    "Knight of Wands": "Departure, flight, emigration, absence. Change of residence. Alternatively, alienation, division, and discord. Intimacy, lively debate, serious matters. For a woman, marriage, but frustrated.",
+    "Knight of Wands": "Departure, flight, emigration, absence. Change of residence. Alternatively, alienation, division, and discord. Intimacy, lively debate, serious matters.",
     "Queen of Wands": "Love of money, or a certain success in business. Deception by women; great debate. Alternatively, good, economical, obliging, serviceable.",
     "King of Wands": "Great honour. May mean news of unexpected inheritance. Generally favourable; may signify a good marriage. Alternatively, advice that should be followed. Projects, commerce.",
     "Ace of Cups": "House of the true heart, joy, contentment, nourishment, abundance, fertility; Inflexible will, unalterable law. Alternatively, house of the false heart, instability.",
