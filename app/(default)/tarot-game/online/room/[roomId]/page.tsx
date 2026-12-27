@@ -385,10 +385,20 @@ export default function TarotOnlineRoomPage() {
   const sortedHand = sortHand(myHand as TarotCardData[]);
   const secondsLeft = game?.phase === "building" && game.buildStartedAt
     ? Math.max(0, Math.ceil((game.buildStartedAt.toMillis() + game.timerSeconds * 1000 - clockNow) / 1000))
-    : null;
+    : game?.phase === "alliance" && game.allianceStartedAt
+      ? Math.max(0, Math.ceil((game.allianceStartedAt.toMillis() + 120000 - clockNow) / 1000))
+      : null;
   const timerLabel = secondsLeft === null
     ? room?.status === "WAITING" ? `${String(room.settings.timerMinutes).padStart(2, "0")}:00` : "--:--"
     : `${String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:${String(secondsLeft % 60).padStart(2, "0")}`;
+  const isAllianceProposer = game?.phase === "alliance" && game.allianceProposerUid === userUid;
+  const isAllianceMember = !!game?.allianceMembers.includes(userUid);
+  const isCurrentAsker = game?.phase === "asking" && game.currentAskerUid === userUid;
+  const shouldShowOpponentBoards = showAllOpponentBoards || game?.phase === "asking" || game?.phase === "voting" || game?.phase === "alliance";
+  const activeInvite = game?.pendingInvite ?? null;
+  const canVoteOnInvite = !!activeInvite && [...activeInvite.requestTeam, ...activeInvite.targetTeam].includes(userUid);
+  const hasVotedOnInvite = !!activeInvite && typeof activeInvite.votes[userUid] === "boolean";
+  const myAlliance = game?.alliances.find((group) => group.includes(userUid)) ?? [userUid];
   const previewSeatOrder = (() => {
     const seats = playerOrder;
     if (!seats.length) return [];
@@ -444,37 +454,76 @@ export default function TarotOnlineRoomPage() {
 
           <div className="tarot-main-column tarot-online-board-column">
             <section className={"table-surface tarot-online-table-surface" + (room.status === "WAITING" ? " is-waiting" : "")}>
-              <div className={"player-zones building-phase-layout" + (showAllOpponentBoards ? " has-expanded-opponent" + (previewColumns === 2 ? " online-preview-small" : " online-preview-large") : "")}>
-                {showAllOpponentBoards && <div className="opponent-previews">
+              <div className={"player-zones building-phase-layout" + (shouldShowOpponentBoards ? " has-expanded-opponent" + (previewColumns === 2 ? " online-preview-small" : " online-preview-large") : "")}>
+                {shouldShowOpponentBoards && <div className="opponent-previews">
                   {playerOrder.filter((uid) => uid !== userUid).map((uid) => {
                     const playerBoard = game?.boards[uid] ?? [];
                     const name = displayNames[uid] ?? "Player";
                     const seatIndex = previewSeatOrder.indexOf(uid);
-                    return <div className="player-zone opponent-zone" key={uid} style={showAllOpponentBoards ? {gridColumn: `${(seatIndex % previewColumns) + 1} / span 1`, gridRow: `${Math.floor(seatIndex / previewColumns) + 1} / span 1`} : undefined}>
-                      <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>PLAYER TABLE</small></div></div>
-                      <div className="placement-grid">
-                        {Array.from({ length: 35 }, (_, cell) => { const placed = playerBoard.find((item) => item.cell === cell); return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "")}>{placed && <CardFace card={placed.card as TarotCardData} small />}</div>; })}
+                    const sameAlliance = myAlliance.includes(uid);
+                    const canProposeTo = isCurrentAsker && !sameAlliance && myRole === "PLAYER";
+                    const allianceEditable = !!isAllianceProposer && !!game?.allianceMembers.includes(uid);
+                    return <div className="player-zone opponent-zone" key={uid} style={shouldShowOpponentBoards ? {gridColumn: `${(seatIndex % previewColumns) + 1} / span 1`, gridRow: `${Math.floor(seatIndex / previewColumns) + 1} / span 1`} : undefined}>
+                      <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>{sameAlliance ? "ALLIANCE MEMBER" : "PLAYER TABLE"}</small></div>
+                        {canProposeTo && <button type="button" className="gold-button tarot-online-join-alliance" onClick={() => void invitePlayer(uid)}>JOIN ALLIANCE</button>}
+                        {allianceEditable && <button type="button" className="gold-button tarot-online-end-alliance" onClick={() => void endAllianceTurn()}>END TURN</button>}
                       </div>
-                    </div>;
+                      <div className="placement-grid">
+                        {Array.from({ length: 35 }, (_, cell) => {
+                          const placed = playerBoard.find((item) => item.cell === cell);
+                          const selected = allianceSelectedCard?.uid === uid && allianceSelectedCard.cell === cell;
+                          return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "") + (allianceEditable ? " is-alliance-editable" : "") + (selected ? " is-alliance-selected" : "")}
+                            onClick={() => {
+                              if (!allianceEditable) return;
+                              if (allianceSelectedCard) {
+                                if (placed && allianceSelectedCard.uid === uid && allianceSelectedCard.cell === cell) { setAllianceSelectedCard(null); return; }
+                                if (!placed) void moveAllianceCard(allianceSelectedCard.uid, allianceSelectedCard.cell, uid, cell);
+                                else setAllianceSelectedCard({ uid, cell });
+                              } else if (placed) setAllianceSelectedCard({ uid, cell });
+                            }}
+                            role={allianceEditable ? "button" : undefined} tabIndex={allianceEditable ? 0 : undefined}>
+                            {placed && <CardFace card={placed.card as TarotCardData} small />}
+                            {!placed && allianceEditable && <span className="cell-plus">+</span>}
+                          </div>;
+                        })}
+                      </div>
+                    </div>
                   })}
                 </div>}
                 {myRole !== "SPECTATOR" && !(room.status === "ACTIVE" && userUid && !playerOrder.includes(userUid)) && <div className="player-zone your-zone" style={{transform:showAllOpponentBoards ? "none" : "translate(-96px, 0px)", ...(showAllOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
-                  <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>YOUR TABLE</small></div></div>
+                  <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>{isAllianceMember ? "ALLIANCE MEMBER" : "YOUR TABLE"}</small></div>
+                    {isCurrentAsker && <button type="button" className="quiet-button tarot-online-pass-turn" onClick={() => void passAllianceTurn()}>PASS</button>}
+                    {isAllianceProposer && <button type="button" className="gold-button tarot-online-end-alliance" onClick={() => void endAllianceTurn()}>END TURN</button>}
+                  </div>
                   <div className="placement-grid">
                     {Array.from({ length: 35 }, (_, cell) => {
                       const placed = (game?.boards[userUid] ?? []).find((item) => item.cell === cell);
-                      return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "") + (!placed && selectedCardId && game?.phase === "building" ? " can-place" : "")}
-                        onClick={() => { if (room.status !== "ACTIVE" || game?.phase !== "building" || myRole !== "PLAYER") return; if (placed) void returnCard(cell); else void playCard(cell); }}
+                      const allianceEditable = !!isAllianceProposer && isAllianceMember;
+                      const selected = allianceSelectedCard?.uid === userUid && allianceSelectedCard.cell === cell;
+                      return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "") + (!placed && selectedCardId && game?.phase === "building" ? " can-place" : "") + (allianceEditable ? " is-alliance-editable" : "") + (selected ? " is-alliance-selected" : "")}
+                        onClick={() => {
+                          if (allianceEditable) {
+                            if (allianceSelectedCard) {
+                              if (placed && allianceSelectedCard.uid === userUid && allianceSelectedCard.cell === cell) { setAllianceSelectedCard(null); return; }
+                              if (!placed) void moveAllianceCard(allianceSelectedCard.uid, allianceSelectedCard.cell, userUid, cell);
+                              else setAllianceSelectedCard({ uid: userUid, cell });
+                            } else if (placed) setAllianceSelectedCard({ uid: userUid, cell });
+                            return;
+                          }
+                          if (room.status !== "ACTIVE" || game?.phase !== "building" || myRole !== "PLAYER") return;
+                          if (placed) void returnCard(cell); else void playCard(cell);
+                        }}
                         onDragOver={(event) => event.preventDefault()}
                         onDrop={(event) => { event.preventDefault(); const draggedId = event.dataTransfer.getData("text/plain"); if (!placed && draggedId && game?.phase === "building" && myRole === "PLAYER") { setSelectedCardId(draggedId); void placeTarotOnlineCard(roomId, cell, draggedId).then(() => { playGameSound("place"); setSelectedCardId(null); }).catch((dropError) => setGameError(dropError instanceof Error ? dropError.message : "Unable to place that card.")); } }}
                         role="button" tabIndex={0} aria-label={placed?.card.name ?? "Place selected card"}>
-                        {placed && <CardFace card={placed.card as TarotCardData} small />}{!placed && selectedCardId && <span className="cell-plus">+</span>}
+                        {placed && <CardFace card={placed.card as TarotCardData} small />}
+                        {!placed && (selectedCardId && game?.phase === "building" || allianceEditable) && <span className="cell-plus">+</span>}
                       </div>;
                     })}
                   </div>
-                  <small className="zone-help">{room.status === "WAITING" ? "Your board will begin when all player seats are filled." : game?.phase === "building" ? "Select a card below, then choose a space. Click a placed card to return it to your hand." : "The building phase has ended."}</small>
+                  <small className="zone-help">{room.status === "WAITING" ? "Your board will begin when all player seats are filled." : game?.phase === "building" ? "Select a card below, then choose a space. Click a placed card to return it to your hand." : isAllianceProposer ? "Select a card, then choose a + space on any alliance member’s grid. You have two minutes." : game?.phase === "asking" ? "Choose JOIN ALLIANCE on another player's board, or pass your turn." : game?.phase === "alliance" ? "The alliance proposer is rearranging the shared fields." : "The building phase has ended."}</small>
                 </div>}
-                {showAllOpponentBoards && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
+                {showAllOpponentBoards && game?.phase === "building" && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
               </div>
               {game?.phase === "building" && !showAllOpponentBoards && <div className="table-decks">
                 <button type="button" className="table-deck-button prize-deck" onClick={() => setDeckViewerOpen(true)}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{drawPileCards.length} cards</small></button>
@@ -487,7 +536,7 @@ export default function TarotOnlineRoomPage() {
                   {selectedInfoCard.name === "Judgement" || selectedInfoCard.name === "The Hanged Man" ? <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>WILD CARD</strong><p className="wild-card-information">{selectedInfoCard.name === "Judgement" ? "If rejected from joining an alliance, the holder can enact this card to force the alliance." : "After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile."}</p></> : <><strong className="card-connections-heading" style={{marginTop:12,marginBottom:12}}>CARD CONNECTIONS</strong><ul className="card-connections-list" style={{gap:4}}>{formatCardConnections(selectedInfoCard as TarotCardData).map((name) => <li key={name}>{name}</li>)}</ul></>}
                 </div>}<div className="card-information-footer-position"><div className="card-information-divider" /><p className={"card-placement-error" + (gameError ? " is-visible" : "")}>{gameError}</p></div>
               </section>}
-              {!showAllOpponentBoards && <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112,transform:"translate(28px, 0px)"}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.filter((uid) => uid !== userUid).slice(0,4).map((uid) => <span className="preview-mini-board" key={uid}><b>{(displayNames[uid] ?? "P").slice(0,8)}</b><i>{Array.from({length:12},(_,cell)=><em key={cell}>{(game?.boards[uid] ?? []).some((item)=>item.cell===cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>}
+              {!shouldShowOpponentBoards && <button type="button" className="preview-boards-bubble" style={{position:"absolute",right:227,bottom:38,width:112,transform:"translate(28px, 0px)"}} onClick={() => setShowAllOpponentBoards(true)}><span className="preview-boards-mini">{previewSeatOrder.filter((uid) => uid !== userUid).slice(0,4).map((uid) => <span className="preview-mini-board" key={uid}><b>{(displayNames[uid] ?? "P").slice(0,8)}</b><i>{Array.from({length:12},(_,cell)=><em key={cell}>{(game?.boards[uid] ?? []).some((item)=>item.cell===cell) ? "✦" : ""}</em>)}</i></span>)}</span><strong>PREVIEW BOARDS</strong></button>}
               {room.status === "WAITING" && <div className="tarot-online-waiting-overlay"><p>Waiting to join<span className="tarot-online-dots"><i>.</i><i>.</i><i>.</i></span></p></div>}
               {room.status === "ACTIVE" && !game && <div className="tarot-online-waiting-overlay"><p>Initializing game<span className="tarot-online-dots"><i>.</i><i>.</i><i>.</i></span></p></div>}
             </section>
