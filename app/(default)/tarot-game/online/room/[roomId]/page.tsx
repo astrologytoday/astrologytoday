@@ -171,32 +171,32 @@ export default function TarotOnlineRoomPage() {
         const deadline = game.buildStartedAt.toMillis() + game.timerSeconds * 1000;
         if (now >= deadline) void advanceTarotOnlinePhaseIfExpired(roomId).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to advance the game timer."));
       }
-      if (playersLoaded && game.phase === "alliance" && game.allianceProposerUid) {
-        const proposer = players.find((player) => player.uid === game.allianceProposerUid);
-        const lastSeen = proposer?.lastSeenAt?.toMillis() ?? proposer?.joinedAt?.toMillis() ?? 0;
-        const proposerConnected = !!proposer && proposer.connected && (!lastSeen || now - lastSeen < 45000);
-        const allianceExpired = !!game.allianceStartedAt && now >= game.allianceStartedAt.toMillis() + 120000;
-        if (!proposerConnected || allianceExpired) {
-          void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve the alliance turn."));
+      if (playersLoaded) {
+        const isFreshlyConnected = (uid: string) => {
+          const player = players.find((entry) => entry.uid === uid);
+          const lastSeen = player?.lastSeenAt?.toMillis() ?? player?.joinedAt?.toMillis() ?? 0;
+          return !!player && player.connected && (!lastSeen || now - lastSeen < 45000);
+        };
+        const resolverUid = game.playerOrder.find((uid) => isFreshlyConnected(uid));
+        if (resolverUid === userUid && game.phase === "alliance" && game.allianceProposerUid) {
+          const proposerConnected = isFreshlyConnected(game.allianceProposerUid);
+          const allianceExpired = !!game.allianceStartedAt && now >= game.allianceStartedAt.toMillis() + 120000;
+          if (!proposerConnected || allianceExpired) {
+            void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve the alliance turn."));
+          }
         }
-      }
-      if (playersLoaded && game.phase === "judgement" && game.pendingInvite?.fromUid) {
-        const proposer = players.find((player) => player.uid === game.pendingInvite?.fromUid);
-        const lastSeen = proposer?.lastSeenAt?.toMillis() ?? proposer?.joinedAt?.toMillis() ?? 0;
-        const proposerConnected = !!proposer && proposer.connected && (!lastSeen || now - lastSeen < 45000);
-        if (!proposerConnected) void resolveTarotOnlineJudgement(roomId, false).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Last Judgement."));
-      }
-      if (playersLoaded && game.phase === "hanged" && game.hangedHolderUid) {
-        const holder = players.find((player) => player.uid === game.hangedHolderUid);
-        const lastSeen = holder?.lastSeenAt?.toMillis() ?? holder?.joinedAt?.toMillis() ?? 0;
-        const holderConnected = !!holder && holder.connected && (!lastSeen || now - lastSeen < 45000);
-        if (!holderConnected) void resolveTarotOnlineHangedMan(roomId, null).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Hanged Man."));
+        if (resolverUid === userUid && game.phase === "judgement" && game.pendingInvite?.fromUid && !isFreshlyConnected(game.pendingInvite.fromUid)) {
+          void resolveTarotOnlineJudgement(roomId, false).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Last Judgement."));
+        }
+        if (resolverUid === userUid && game.phase === "hanged" && game.hangedHolderUid && !isFreshlyConnected(game.hangedHolderUid)) {
+          void resolveTarotOnlineHangedMan(roomId, null).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Hanged Man."));
+        }
       }
     };
     updateClock();
     const interval = window.setInterval(updateClock, 1000);
     return () => window.clearInterval(interval);
-  }, [game?.phase, game?.buildStartedAt, game?.timerSeconds, game?.allianceStartedAt, game?.allianceProposerUid, game?.hangedHolderUid, game?.pendingInvite?.fromUid, players, playersLoaded, roomId]);
+  }, [game?.phase, game?.buildStartedAt, game?.timerSeconds, game?.allianceStartedAt, game?.allianceProposerUid, game?.hangedHolderUid, game?.pendingInvite?.fromUid, players, playersLoaded, roomId, userUid]);
 
   useEffect(() => {
     if (!room || room.status !== "ACTIVE" || !userUid || room.creatorUid !== userUid) return;
