@@ -809,3 +809,52 @@
 /* Keep online board cards constrained to their own cells, including the first cell. */
 .tarot-online-table-surface .placement-cell { min-width:0; overflow:hidden; box-sizing:border-box; }
 .tarot-online-table-surface .placement-cell > .tarot-card { display:block; width:100%; max-width:100%; min-width:0; height:100%; min-height:0; box-sizing:border-box; }
+
+
+/* Online alliance phase: proposer-only editing, votes, and round-resolution dialogs. */
+.tarot-online-table-surface .zone-head { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.tarot-online-join-alliance,.tarot-online-end-alliance,.tarot-online-pass-turn {
+  flex:none; min-height:26px; padding:0 9px; border-radius:5px;
+  font:700 .52rem/1 Avenir,"Avenir Next",Arial,sans-serif; letter-spacing:.07em;
+}
+.tarot-online-join-alliance { margin-left:auto; background:linear-gradient(180deg,#438bc2,#28699d); border-color:#3d82b8; }
+.tarot-online-end-alliance { margin-left:auto; background:linear-gradient(180deg,#bd514b,#963a36); border-color:#b94f49; }
+.tarot-online-pass-turn { margin-left:auto; }
+.tarot-online-table-surface .placement-cell.is-alliance-editable { cursor:pointer; border-color:rgba(91,139,91,.7); }
+.tarot-online-table-surface .placement-cell.is-alliance-editable:hover { background:#e3edda; }
+.tarot-online-table-surface .placement-cell.is-alliance-selected { outline:2px solid #438bc2; outline-offset:-2px; background:#dcecf5; }
+.tarot-online-table-surface .placement-cell .cell-plus {
+  display:grid; place-items:center; width:100%; height:100%;
+  color:#4c8750; font-size:clamp(1rem,2vw,1.7rem); font-weight:600;
+}
+.tarot-online-alliance-modal {
+  width:min(560px,94vw);
+  max-height:88vh;
+  overflow-y:auto;
+}
+.tarot-online-alliance-modal .alliance-vote-list {
+  display:grid; gap:7px; margin:16px 0;
+}
+.tarot-online-alliance-modal .alliance-vote-card {
+  display:flex; justify-content:space-between; align-items:center; gap:12px;
+  padding:9px 11px; border:1px solid #d5c6a8; border-radius:6px; background:#fffaf0;
+  color:#6b5638; font-size:.75rem;
+}
+.tarot-online-alliance-modal .alliance-vote-card strong { color:#8a6b3e; font-size:.62rem; letter-spacing:.07em; }
+.tarot-online-alliance-modal .modal-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:16px; }
+.tarot-online-alliance-modal .exclude-options { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.tarot-online-alliance-modal .exclude-options .ask-button {
+  min-height:36px; padding:0 14px; border:1px solid #b38b4f; border-radius:5px;
+  background:#f1e5ce; color:#71542e; font-weight:700; cursor:pointer;
+}
+.tarot-online-alliance-modal .round-results-modal-list { display:grid; gap:6px; margin:18px 0; }
+.tarot-online-alliance-modal .round-results-modal-list > div {
+  display:flex; justify-content:space-between; gap:12px; padding:9px 10px;
+  border-bottom:1px solid #ded1ba; color:#675338; font-size:.75rem;
+}
+.tarot-online-alliance-modal .round-results-modal-list strong { color:#8a6b3e; font-size:.68rem; }
+.tarot-online-game-layout .tarot-online-chat-header strong { font-variant-numeric:tabular-nums; }
+@media(max-width:760px) {
+  .tarot-online-table-surface .zone-head { align-items:flex-start; }
+  .tarot-online-join-alliance,.tarot-online-end-alliance,.tarot-online-pass-turn { min-height:24px; }
+}
