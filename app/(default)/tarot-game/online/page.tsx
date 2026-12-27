@@ -89,7 +89,10 @@ export default function TarotOnlineLobbyPage() {
       <section className="tarot-online-lobby-shell" aria-label="Available Tarocchi games">
         <div className="tarot-online-room-grid-scroll">
           {loading ? <p className="tarot-online-empty">Loading rooms…</p> : rooms.length === 0 ? (
-            <p className="tarot-online-empty">There are no rooms available right now. Create one to get started.</p>
+            <div className="tarot-online-empty-state">
+              <p className="tarot-online-empty">There are no rooms available right now. Create one to get started.</p>
+              <button type="button" className="tarot-online-create" onClick={() => router.push("/tarot-game?online=create")}>CREATE ROOM</button>
+            </div>
           ) : (
             <div className="tarot-online-room-grid">
               {rooms.map((room) => {
