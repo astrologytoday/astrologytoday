@@ -59,6 +59,8 @@ export default function TarotOnlineRoomPage() {
   const [sfxVolume, setSfxVolume] = useState(2);
   const [soundMuted, setSoundMuted] = useState(false);
   const [firstNoticeOpen, setFirstNoticeOpen] = useState(false);
+  const leavingRef = useRef(false);
+  const myRole = players.find((player) => player.uid === userUid)?.role ?? null;
 
   useEffect(() => {
     let cancelled = false;
@@ -92,6 +94,18 @@ export default function TarotOnlineRoomPage() {
     if (!joined || !username) return;
     return startTarotPresenceHeartbeat(roomId, username);
   }, [joined, roomId, username]);
+
+  useEffect(() => {
+    if (!joined || myRole !== "PLAYER") return;
+    window.history.pushState({ tarocchiRoomGuard: true }, "", window.location.href);
+    const handleBrowserBack = () => {
+      if (leavingRef.current) return;
+      leavingRef.current = true;
+      void leaveTarotRoom(roomId).finally(() => router.push("/tarot-game/online"));
+    };
+    window.addEventListener("popstate", handleBrowserBack);
+    return () => window.removeEventListener("popstate", handleBrowserBack);
+  }, [joined, myRole, roomId, router]);
 
   async function enter(role: "PLAYER" | "SPECTATOR") {
     setBusy(true);
@@ -203,7 +217,6 @@ export default function TarotOnlineRoomPage() {
 
   const activePlayers = players.filter((player) => player.role === "PLAYER");
   const spectators = players.filter((player) => player.role === "SPECTATOR");
-  const myRole = players.find((player) => player.uid === userUid)?.role ?? null;
   const canReturnToLobby = joined && myRole === "SPECTATOR";
   const playerOrder = game?.playerOrder ?? activePlayers.map((player) => player.uid);
   const displayNames = game?.playerNames ?? Object.fromEntries(activePlayers.map((player) => [player.uid, player.username]));
