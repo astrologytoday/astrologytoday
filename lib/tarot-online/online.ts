@@ -387,9 +387,15 @@ export async function getTarotRoom(roomId: string) {
 }
 
 /** Best-effort page-exit cleanup; the lease expiry is the fallback if the browser is terminated. */
-export function attachTarotUsernameExitCleanup(username: string) {
+export function attachTarotUsernameExitCleanup(username: string, roomId?: string) {
   const handler = () => {
-    void releaseTarotUsername(username).catch(() => undefined);
+    // Best effort: pagehide is not guaranteed to wait for network work.
+    // The username lease remains the fallback if the browser is terminated.
+    if (roomId) {
+      void leaveTarotRoom(roomId).catch(() => undefined);
+    } else {
+      void releaseTarotUsername(username).catch(() => undefined);
+    }
   };
   window.addEventListener("pagehide", handler);
   return () => window.removeEventListener("pagehide", handler);
