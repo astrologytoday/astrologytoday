@@ -310,7 +310,8 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
         }
       }
       const queue = (state.askingQueue ?? []) as string[]; const next = Number(state.askingCursor ?? 0) + 1;
-      tx.update(ref, { phase: next >= queue.length ? "results" : "asking", askingCursor: next, currentAskerUid: queue[next] ?? null, pendingInvite: null, updatedAt: serverTimestamp() });
+      if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
+      else tx.update(ref, { phase: "asking", askingCursor: next, currentAskerUid: queue[next], pendingInvite: null, updatedAt: serverTimestamp() });
       return;
     }
     const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
@@ -457,25 +458,7 @@ export async function resolveTarotOnlineHangedMan(roomId: string, excludedUid: s
     const hand = handRef(roomId, holder); const handSnap = await tx.get(hand);
     const cards = (handSnap.data()?.cards ?? []) as OnlineTarotCard[];
     tx.update(hand, { cards: cards.filter((card) => card.name !== "The Hanged Man"), updatedAt: serverTimestamp() });
-    const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
-    const engine = engineRef(roomId); const engineSnap = await tx.get(engine); const data = engineSnap.data() ?? {};
-    const prizePiles = (data.prizePiles ?? {}) as Record<string, OnlineTarotCard[]>;
-    const trashPile = (data.trashPile ?? []) as OnlineTarotCard[];
-    const order = state.playerOrder as string[];
-    const winners = state.winningTeam as string[];
-    const fieldCards = Object.values(boards).flat().map((item) => item.card);
-    const prizes = fieldCards.filter((card) => card.kind !== "WC"); const discarded = [...trashPile, ...fieldCards.filter((card) => card.kind === "WC")];
-    const clockwise = [...order.slice(state.dealerIndex ?? 0), ...order.slice(0, state.dealerIndex ?? 0)].filter((uid) => winners.includes(uid));
-    const awards: Record<string, number> = {}; const counts: Record<string, number> = {};
-    const roundPiles: Record<string, OnlineTarotCard[]> = {};
-    shuffle(prizes).forEach((card, index) => { const recipient = clockwise[index % clockwise.length]; if (recipient === excludedUid) discarded.push(card); else (roundPiles[recipient] ??= []).push(card); });
-    Object.entries(roundPiles).forEach(([uid, cards]) => { (prizePiles[uid] ??= []).push(...cards); awards[uid] = cards.reduce((sum, card) => sum + card.points, 0); counts[uid] = cards.length; });
-    const nextTrash = discarded;
-    tx.update(engine, { prizePiles, trashPile: nextTrash });
-    const hands = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
-    const playable = hands.filter((snap) => ((snap.data()?.cards ?? []) as OnlineTarotCard[]).some((card) => card.kind !== "WC" && card.name !== "The Hanged Man" && card.name !== "Judgement")).length;
-    const finalRound = playable <= 1 || (Number(data.drawPile?.length ?? 0) === 0 && playable === 0);
-    tx.update(ref, { phase: "results", roundAwards: awards, roundPrizeCounts: counts, trashPileCount: nextTrash.length, hangedHolderUid: null, hangedTargets: [], finalRound, updatedAt: serverTimestamp() });
+    await completeAskingInTransaction(tx, roomId, state, excludedUid);
   });
 }
 
