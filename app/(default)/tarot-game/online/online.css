@@ -654,3 +654,25 @@
     width:100%;
   }
 }
+
+.tarot-online-table-surface .table-deck-button {
+  padding:0;
+  border:0;
+  background:transparent;
+  cursor:pointer;
+  font-family:inherit;
+}
+.tarot-online-pile-modal {
+  width:min(900px,94vw);
+  max-height:88vh;
+  overflow-y:auto;
+}
+.tarot-online-pile-modal .prize-pile-gallery {
+  max-height:58vh;
+  overflow-y:auto;
+}
+.tarot-online-empty-pile {
+  padding:32px 12px;
+  color:#897653;
+  text-align:center;
+}
