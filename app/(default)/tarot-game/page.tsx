@@ -699,7 +699,9 @@ export default function TarotGamePage() {
     const params = new URLSearchParams(window.location.search);
     const savedUsername = window.localStorage.getItem("tarot-online-username-v1") ?? "";
     if (savedUsername) setOnlineUsername(savedUsername);
-    if (params.get("online") === "create") {
+    if (params.get("rules") === "1") {
+      setShowRules(true);
+    } else if (params.get("online") === "create") {
       setOnlineMode(true);
       setOnlineEntryOpen(true);
       setOnlineCreateOpen(true);
