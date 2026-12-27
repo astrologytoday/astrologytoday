@@ -453,19 +453,18 @@ export async function finishTarotOnlineAlliance(roomId: string, forceAuto = fals
     const expired = Date.now() >= started + ALLIANCE_SECONDS * 1000;
     if (!forceAuto && user.uid !== proposer) throw new Error("Only the alliance proposer can end this turn.");
     if (forceAuto && !expired) return;
-    if (forceAuto) {
+    if (expired || forceAuto) {
       const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
       const members = state.allianceMembers as string[];
       const cards = members.flatMap((uid) => (boards[uid] ?? []).map((item) => item.card));
       const best = bestAllianceLine(cards);
-      const nextBoards = autoArrangeAllianceBoards(boards, members, proposer, best);
-      state.boards = nextBoards;
+      state.boards = autoArrangeAllianceBoards(boards, members, proposer, best);
     }
     const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
     if (next >= queue.length) {
-      await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next });
+      await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null });
     } else {
-      tx.update(ref, { phase: "asking", askingCursor: next, currentAskerUid: queue[next], allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
+      tx.update(ref, { boards: state.boards, phase: "asking", askingCursor: next, currentAskerUid: queue[next], allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
     }
   });
 }
