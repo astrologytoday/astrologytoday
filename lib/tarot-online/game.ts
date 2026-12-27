@@ -19,6 +19,8 @@ export type OnlineGameState = {
   playerNames: Record<string, string>;
   boards: Record<string, OnlineBoardCard[]>;
   handCounts: Record<string, number>;
+  drawPileCount: number;
+  trashPileCount: number;
   firstAskingUid: string;
   dealerIndex: number;
   secondsRemaining: number;
@@ -89,6 +91,7 @@ export async function initializeTarotOnlineGame(input: {
     playerOrder:players.map(p=>p.uid),playerNames:names,
     boards:Object.fromEntries(players.map(p=>[p.uid,[]])),
     handCounts:Object.fromEntries(players.map(p=>[p.uid,hands[p.uid].length])),
+    drawPileCount:deck.length,trashPileCount:0,
     firstAskingUid:players[firstIndex].uid,dealerIndex,
     secondsRemaining:input.settings.timerMinutes*60,timerSeconds:input.settings.timerMinutes*60,buildStartedAt:null,updatedAt:null,
   };
@@ -153,6 +156,32 @@ export async function placeTarotOnlineCard(roomId:string,cell:number,cardId:stri
     tx.update(gameRef,{
       [`boards.${user.uid}`]:[...board,{card,cell,ownerUid:user.uid}],
       [`handCounts.${user.uid}`]:Math.max(0,hand.length-1),
+      updatedAt:serverTimestamp(),
+    });
+  });
+}
+
+
+/** Returns one of the current player's placed cards to their hand during the building phase. */
+export async function returnTarotOnlineCard(roomId:string,cell:number){
+  if(!Number.isInteger(cell)||cell<0||cell>=35) throw new Error("Choose a valid board space.");
+  const db=getDb();const user=await getTarotOnlineUser();
+  const gameRef=doc(db,GAME_COLLECTION,roomId);
+  const handRef=doc(db,GAME_COLLECTION,roomId,"hands",user.uid);
+  await runTransaction(db,async tx=>{
+    const [gameSnap,handSnap]=await Promise.all([tx.get(gameRef),tx.get(handRef)]);
+    if(!gameSnap.exists()||!handSnap.exists()) throw new Error("The game is not ready.");
+    const game=gameSnap.data();const hand=(handSnap.data().cards??[]) as OnlineTarotCard[];
+    if(game.phase!=="building") throw new Error("The building phase has ended.");
+    if(!(game.playerOrder as string[]).includes(user.uid)) throw new Error("Spectators cannot move cards.");
+    const boards=(game.boards??{}) as Record<string,OnlineBoardCard[]>;
+    const board=boards[user.uid]??[];
+    const placed=board.find(item=>item.cell===cell);
+    if(!placed) return;
+    tx.update(handRef,{cards:[...hand,placed.card],updatedAt:serverTimestamp()});
+    tx.update(gameRef,{
+      [`boards.${user.uid}`]:board.filter(item=>item.cell!==cell),
+      [`handCounts.${user.uid}`]:hand.length+1,
       updatedAt:serverTimestamp(),
     });
   });
