@@ -594,10 +594,13 @@
 
 /* Online room finishing details and unconstrained layout tuning controls. */
 .tarot-online-game-topbar {
+  position:relative;
+  z-index:1101;
   height:72px;
   min-height:72px;
   box-sizing:border-box;
 }
+.tarot-online-rules-backdrop { z-index:1102!important; }
 .tarot-online-top-link {
   display:inline-flex;
   align-items:center;
