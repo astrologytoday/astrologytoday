@@ -1052,15 +1052,15 @@ export async function runTarotOnlineAITakeover(roomId: string) {
             ...(requestVote.rejected ? [{ label: invite.requestTeam.map((uid) => state.playerNames?.[uid] ?? "Player").join(" + "), members: invite.requestTeam }] : []),
             ...(targetVote.rejected ? [{ label: invite.targetTeam.map((uid) => state.playerNames?.[uid] ?? "Player").join(" + "), members: invite.targetTeam }] : []),
           ];
-          const details = rejectedTeams.map(({ label, members }) => {
-            const yes = members.filter((uid) => votes[uid] === true).length;
-            const required = Math.floor(members.length / 2) + 1;
-            return label + " voted " + yes + "/" + members.length + " in favour; " + required + " required";
-          }).join("; ");
           const rejectionNotice = {
             id: "alliance-rejected-ai-" + now,
-            title: "Alliance proposal rejected",
-            message: "The alliance was rejected by majority vote. " + details + ". The asking turn has passed.",
+            rejectedBy: rejectedTeams.flatMap(({ members }) => members.filter((uid) => votes[uid] === false).map((uid) => String(state.playerNames?.[uid] ?? "Player"))).join(" + "),
+            votes: rejectedTeams.map(({ label, members }) => ({
+              label,
+              yes: members.filter((uid) => votes[uid] === true).length,
+              total: members.length,
+              required: Math.floor(members.length / 2) + 1,
+            })),
           };
           if (next >= queue.length) completion = { state: { ...state, askingCursor: next, pendingInvite: null, allianceResultNotice: rejectionNotice } };
           else gameUpdate = { ...(gameUpdate ?? {}), allianceResultNotice: rejectionNotice };
