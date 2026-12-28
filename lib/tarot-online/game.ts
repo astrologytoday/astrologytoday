@@ -600,7 +600,7 @@ export async function moveTarotOnlineAllianceCard(roomId: string, fromUid: strin
     const state = snap.data();
     if (state.phase !== "alliance" || state.allianceProposerUid !== user.uid) throw new Error("Only the alliance proposer can rearrange these cards.");
     const startedAt = state.allianceStartedAt instanceof Timestamp ? state.allianceStartedAt.toMillis() : 0;
-    if (!startedAt || Date.now() >= startedAt + ALLIANCE_SECONDS * 1000) throw new Error("The two-minute alliance timer has ended.");
+    if (!startedAt || Date.now() >= startedAt + ALLIANCE_SECONDS * 1000) throw new Error("The three-minute alliance timer has ended.");
     if (!Number.isInteger(fromCell) || fromCell < 0 || fromCell >= 35 || !Number.isInteger(toCell) || toCell < 0 || toCell >= 35) throw new Error("Choose a valid board space.");
     if (!(state.allianceMembers as string[]).includes(fromUid) || !(state.allianceMembers as string[]).includes(toUid)) throw new Error("Cards can only move between alliance members' boards.");
     const boards = state.boards ?? {}; const source = (boards[fromUid] ?? []) as OnlineBoardCard[]; const destination = (boards[toUid] ?? []) as OnlineBoardCard[];
