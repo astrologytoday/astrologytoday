@@ -646,7 +646,8 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
     if (uid !== skipHangedUid && cards.some((card) => card.name === "The Hanged Man")) hangedHolders.push(uid);
   });
   const hangedHolder = hangedHolders[0] ?? null;
-  if (hangedHolder && winningMembers.length > 1 && excludedUid === null) {
+  const hasHangedTarget = winningMembers.some((uid) => uid !== hangedHolder);
+  if (hangedHolder && hasHangedTarget && excludedUid === null) {
     tx.update(gameRef(roomId), { phase: "hanged", hangedHolderUid: hangedHolder, hangedTargets: winningMembers.filter((uid) => uid !== hangedHolder), winningTeam: winningMembers, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
     return;
   }
@@ -696,7 +697,7 @@ export async function finishTarotOnlineAlliance(roomId: string, forceAuto = fals
     if (next >= queue.length) {
       await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null });
     } else {
-      tx.update(ref, { boards: state.boards, phase: "asking", askingCursor: next, currentAskerUid: queue[next], allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
+      tx.update(ref, { boards: state.boards, phase: "asking", askingCursor: next, currentAskerUid: queue[next], phaseStartedAt: Timestamp.now(), allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
     }
   });
 }
