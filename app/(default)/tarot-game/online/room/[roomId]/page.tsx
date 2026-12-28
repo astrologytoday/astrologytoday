@@ -21,8 +21,8 @@ import {
   resolveTarotOnlineHangedMan, resolveTarotOnlineJudgement, startNextTarotOnlineRound, runTarotOnlineAITakeover,
   type OnlineGameState, type OnlineTarotCard, type OnlineGamePiles,
 } from "../../../../../../lib/tarot-online/game";
-import { CardFace, cardInfoSymbols, displayCardTitle, formatCardConnections, normalizeCardName, riderWaiteDescription, type TarotCardData } from "../../../../../../lib/tarot-game/shared";
-import "../../../tarot-game.css";
+import { CardFace, cardInfoSymbols, displayCardTitle, formatCardConnections, normalizeCardName, riderWaiteDescription, type TarotCardData } from "../../../../../../lib/tarocchi/shared";
+import "../../../tarocchi.css";
 import "../../online.css";
 
 
@@ -116,7 +116,7 @@ export default function TarotOnlineRoomPage() {
   useEffect(() => watchTarotRoom(roomId, (nextRoom) => { setRoom(nextRoom); setRoomLoaded(true); }, (watchError) => setError(watchError.message)), [roomId]);
 
   useEffect(() => {
-    if (roomLoaded && room === null && joined) router.replace("/tarot-game/online");
+    if (roomLoaded && room === null && joined) router.replace("/tarocchi/online");
   }, [roomLoaded, room, joined, router]);
   useEffect(() => watchTarotRoomPlayers(roomId, (nextPlayers) => { setPlayers(nextPlayers); setPlayersLoaded(true); }, (watchError) => setError(watchError.message)), [roomId]);
 
@@ -142,7 +142,7 @@ export default function TarotOnlineRoomPage() {
     const handleBrowserBack = () => {
       if (leavingRef.current) return;
       leavingRef.current = true;
-      void leaveTarotRoom(roomId).catch(() => undefined).finally(() => router.push("/tarot-game/online"));
+      void leaveTarotRoom(roomId).catch(() => undefined).finally(() => router.push("/tarocchi/online"));
     };
     window.addEventListener("popstate", handleBrowserBack);
     return () => window.removeEventListener("popstate", handleBrowserBack);
@@ -218,7 +218,7 @@ export default function TarotOnlineRoomPage() {
             void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(safeOnlineError(timerError, "Unable to resolve the alliance turn.")));
           }
         }
-        if (resolverUid === userUid && ["asking", "voting", "judgement"].includes(game.phase) && game.phaseStartedAt && now >= game.phaseStartedAt.toMillis() + ONLINE_ALLIANCE_TIMER_MS) {
+        if (resolverUid === userUid && ["asking", "voting", "judgement", "hanged"].includes(game.phase) && game.phaseStartedAt && now >= game.phaseStartedAt.toMillis() + ONLINE_ALLIANCE_TIMER_MS) {
           void resolveTarotOnlineAllianceTimer(roomId, true).catch((timerError) => setGameError(safeOnlineError(timerError, "Unable to advance the alliance turn.")));
         }
       }
@@ -255,7 +255,7 @@ export default function TarotOnlineRoomPage() {
   }, [roomId, userUid, chatSoundsMuted, mutedChatUsers]);
 
   useEffect(() => {
-    if (!game || !room || !game.playerOrder.length) return;
+    if (!game || !room || !game.playerOrder.length || !playersLoaded || !myRole) return;
     const db = getTarotOnlineFirestore();
     const turnOrder = game.playerOrder.map((uid) => game.playerNames[uid] ?? "Player").join(" → ");
     void setDoc(doc(db, "tarotRooms", roomId, "messages", "system-turn-order"), {
@@ -263,9 +263,9 @@ export default function TarotOnlineRoomPage() {
     }, { merge: true }).catch((chatError) => setError(chatError.message));
     if (!firstNoticeShownRef.current) {
       firstNoticeShownRef.current = true;
-      setFirstNoticeOpen(true);
+      if (myRole !== "SPECTATOR") setFirstNoticeOpen(true);
     }
-  }, [game?.roomId, game?.firstAskingUid]);
+  }, [game?.roomId, game?.firstAskingUid, myRole, playersLoaded]);
 
   useEffect(() => { const panel = chatMessagesRef.current; if (panel) panel.scrollTo({ top: panel.scrollHeight, behavior: "smooth" }); }, [chatMessages]);
 
@@ -326,7 +326,7 @@ export default function TarotOnlineRoomPage() {
       try { await leaveTarotRoom(roomId); }
       catch (leaveError) { setError(leaveError instanceof Error ? leaveError.message : "Unable to leave the room cleanly."); }
     }
-    router.push("/tarot-game/online");
+    router.push("/tarocchi/online");
   }
 
   async function exitToLeaderboards() {
@@ -334,7 +334,7 @@ export default function TarotOnlineRoomPage() {
       try { await leaveTarotRoom(roomId); }
       catch (leaveError) { setError(leaveError instanceof Error ? leaveError.message : "Unable to leave the room cleanly."); }
     }
-    router.push("/tarot-game/online/leaderboards");
+    router.push("/tarocchi/online/leaderboards");
   }
 
   async function sendChat(event: FormEvent<HTMLFormElement>) {
@@ -541,7 +541,7 @@ export default function TarotOnlineRoomPage() {
   const sortedHand = myHand;
   const secondsLeft = game?.phase === "building" && game.buildStartedAt
     ? Math.max(0, Math.ceil((game.buildStartedAt.toMillis() + game.timerSeconds * 1000 - clockNow) / 1000))
-    : ["asking", "voting", "judgement", "alliance"].includes(game?.phase ?? "") && game?.phaseStartedAt
+    : ["asking", "voting", "judgement", "alliance", "hanged"].includes(game?.phase ?? "") && game?.phaseStartedAt
       ? Math.max(0, Math.ceil((game.phaseStartedAt.toMillis() + ONLINE_ALLIANCE_TIMER_MS - clockNow) / 1000))
       : null;
   const timerLabel = secondsLeft === null
@@ -560,7 +560,7 @@ export default function TarotOnlineRoomPage() {
   ]);
   const isAllianceMember = allianceMemberUids.has(userUid);
   const isCurrentAsker = game?.phase === "asking" && game.currentAskerUid === userUid;
-  const shouldShowOpponentBoards = showAllOpponentBoards || game?.phase === "asking" || game?.phase === "voting" || game?.phase === "judgement" || game?.phase === "alliance";
+  const shouldShowOpponentBoards = myRole === "SPECTATOR" || showAllOpponentBoards || game?.phase === "asking" || game?.phase === "voting" || game?.phase === "judgement" || game?.phase === "alliance";
   const activeInvite = game?.pendingInvite ?? null;
   const canVoteOnInvite = !!activeInvite && [...activeInvite.requestTeam, ...activeInvite.targetTeam].includes(userUid);
   const hasVotedOnInvite = !!activeInvite && typeof activeInvite.votes[userUid] === "boolean";
@@ -595,9 +595,7 @@ export default function TarotOnlineRoomPage() {
           </section>}
         </div>
         <h1 className="tarot-header-title">TAROCCHI</h1>
-        {canReturnToLobby
-          ? <button type="button" className="tarot-online-room-username tarot-online-top-link" onClick={() => void exitRoom()}>LOBBY</button>
-          : <button type="button" className="tarot-online-room-username tarot-online-top-link" onClick={() => setShowRules(true)}>RULES</button>}
+        <button type="button" className="tarot-online-room-username tarot-online-top-link" onClick={() => setShowRules(true)}>RULES</button>
       </header>
 
       {!room ? <p className="tarot-online-board-loading">{error || "Loading room…"}</p> : (
@@ -630,7 +628,7 @@ export default function TarotOnlineRoomPage() {
                     const canProposeTo = isCurrentAsker && !sameAlliance && myRole === "PLAYER";
                     const allianceEditable = !!isAllianceProposer && allianceMemberUids.has(uid);
                     return <div className="player-zone opponent-zone" key={uid} style={shouldShowOpponentBoards ? {gridColumn: `${(seatIndex % previewColumns) + 1} / span 1`, gridRow: `${Math.floor(seatIndex / previewColumns) + 1} / span 1`} : undefined}>
-                      <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>{sameAlliance ? "ALLIANCE MEMBER" : "PLAYER TABLE"}</small></div>
+                      <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>{player.aiControlled ? "AI CONTROLLED" : sameAlliance ? "ALLIANCE MEMBER" : "PLAYER TABLE"}</small></div>
                         {canProposeTo && <button type="button" className="gold-button tarot-online-join-alliance" onClick={() => void invitePlayer(uid)}>JOIN ALLIANCE</button>}
                         {allianceEditable && <button type="button" className="gold-button tarot-online-end-alliance" onClick={() => void endAllianceTurn()}>END TURN</button>}
                       </div>
@@ -691,11 +689,11 @@ export default function TarotOnlineRoomPage() {
                 </div>}
                 {showAllOpponentBoards && game?.phase === "building" && <button type="button" className="see-all-opponents" onClick={() => setShowAllOpponentBoards(false)}>Back to Building Phase</button>}
               </div>
-              {game?.phase === "building" && !showAllOpponentBoards && <div className="table-decks">
+              {game?.phase === "building" && !showAllOpponentBoards && myRole !== "SPECTATOR" && <div className="table-decks">
                 <button type="button" className="table-deck-button prize-deck" onClick={() => setDeckViewerOpen(true)}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>DECK</span><small>{drawPileCards.length} cards</small></button>
                 <button type="button" className="table-deck-button trash-deck" onClick={() => setTrashViewerOpen(true)}><img src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/tarot%20deck.png" alt="" /><span>TRASH PILE</span><small>{game.trashPileCount ?? 0} cards</small></button>
               </div>}
-              {game?.phase === "building" && !showAllOpponentBoards && <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",translate:"24px 0px"}} aria-live="polite" aria-label="Card information">
+              {game?.phase === "building" && !showAllOpponentBoards && myRole !== "SPECTATOR" && <section className="game-activity building-activity card-information-panel" style={{position:"absolute",top:87,right:47,width:282,height:407,maxHeight:"none",translate:"24px 0px"}} aria-live="polite" aria-label="Card information">
                 {selectedInfoCard && <div className={"card-information-details" + (cardInfoVisible ? " is-visible" : "")}>
                   <strong className="card-information-title">{displayCardTitle(selectedInfoCard.name)}</strong>
                   <div className="card-information-overview"><div className="card-info-card-wrap"><CardFace card={selectedInfoCard as TarotCardData} small />{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)] && <span className="card-info-symbol" style={{right:-166,bottom:-176,fontSize:13,transform:"translate(1px, -6px)"}} aria-hidden="true">{cardInfoSymbols[normalizeCardName(selectedInfoCard.name)]}</span>}</div><p>{riderWaiteDescription(selectedInfoCard as TarotCardData)}</p></div>
@@ -753,7 +751,7 @@ export default function TarotOnlineRoomPage() {
       </section>}
       {canReturnToLobby && <button type="button" className="tarot-online-spectator-back" onClick={() => void exitRoom()}>BACK TO LOBBY</button>}
       {showRules && <div className="game-modal-backdrop tarot-online-rules-backdrop"><section className="game-modal rules-modal tarot-online-rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-online-rules-title">
-        <div className="rules-text"><h2 id="tarot-rules-title">GAMEPLAY</h2><ol><li>Seven cards are dealt to each player at the start of each round, except for the first round when nine cards are dealt.</li><li>Each player places cards on their grid to form connections. Connections are formed either vertically or horizontally.</li><li>Once everyone has placed their desired cards on their grids or the timer runs out, players can now connect their cards with one another to form teams. Players must follow a turn order when asking another player or team to form an alliance. Each player can choose to form a team or remain alone.</li><li>The person or team who has the string of cards with the highest points wins the round.</li><li>Grids are cleared, and all cards from the grids are shuffled and distributed to the winners as prize cards.</li><li>Rounds continue until only one person has cards left in their hand, at which point the game is over.</li><li>At the end of the game, each player counts the number of points in their prize pile. The person with the highest number of points is declared the winner.</li></ol><h2>CARD CONNECTIONS</h2><ol><li>Numerically, cards are grouped by II, III, IV, versus V, VI, VII, versus VIII, IX, X.</li><li>Suits are grouped by Swords &amp; Wands versus Cups &amp; Pentacles, e.g., the Knight of Swords can connect with the Knight of Wands.</li><li>Any card that is a II, III, or IV of Swords or Wands can be matched with any other card that is a II, III, or IV of Swords or Wands.</li><li>The Major Arcana cards are grouped by sign and planet. Any card that represents a planet will connect with a sign that belongs to the same planet and vice versa.</li><li>Any card that represents a sign will connect to a card that represents its own sign or its sister sign, e.g., Libra cards will match with Aries cards.</li></ol><h2>WILD CARDS</h2><ul><li><strong>The Fool:</strong> The Fool cannot connect to more than two cards, but can connect any two cards.</li><li><strong>The Hanged Man:</strong> After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile.</li><li><strong>The Last Judgement:</strong> If rejected from joining an alliance, the holder can enact this card to force the alliance.</li></ul><h2>RULES</h2><ol><li>Aces and Pages can connect to any card of the same suit.</li><li>You cannot put the Hanged Man or The Last Judgement cards on your grid unless they are the only cards in your hand.</li><li>Cards can connect with up to four other cards, one for each side of the card; except for The Fool, which can only connect two cards.</li><li>Aces, Pages, and Major Arcana cards cannot connect with themselves.</li><li>Cards can be arranged in any way on a grid, but only the string of cards with the highest points counts towards the player or team’s final score for each round. Unconnected cards and strings with lower points value are not counted towards the player or team’s final score.</li><li>If a player has already formed an alliance by the time their turn comes around, any decision to form further alliances must be approved by a majority vote of the team members.</li><li>If two or more players have the same amount of points at the end of a round, the round ends in a tie and all prize cards go to the trash pile.</li><li>Prize cards are dealt to winners in turn order until they run out.</li></ol><h2>CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div></div>
+        <div className="rules-text"><h2 id="tarot-rules-title">GAMEPLAY</h2><ol><li>Seven cards are dealt to each player at the start of each round, except for the first round when nine cards are dealt.</li><li>Each player places cards on their grid to form connections. Connections are formed either vertically or horizontally.</li><li>Once everyone has placed their desired cards on their grids or the timer runs out, players can now connect their cards with one another to form teams. Players must follow a turn order when asking another player or team to form an alliance. Each player can choose to form a team or remain alone.</li><li>The person or team who has the string of cards with the highest points wins the round.</li><li>Grids are cleared, and all cards from the grids are shuffled and distributed to the winners as prize cards.</li><li>Rounds continue until the deck is empty and no more than one player has cards left in their hand.</li><li>At the end of the game, each player counts the number of points in their prize pile. The person with the highest number of points is declared the winner.</li></ol><h2>CARD CONNECTIONS</h2><ol><li>Numerically, cards are grouped by II, III, IV, versus V, VI, VII, versus VIII, IX, X.</li><li>Suits are grouped by Swords &amp; Wands versus Cups &amp; Pentacles, e.g., the Knight of Swords can connect with the Knight of Wands.</li><li>Any card that is a II, III, or IV of Swords or Wands can be matched with any other card that is a II, III, or IV of Swords or Wands.</li><li>The Major Arcana cards are grouped by sign and planet. Any card that represents a planet will connect with a sign that belongs to the same planet and vice versa.</li><li>Any card that represents a sign will connect to a card that represents its own sign or its sister sign, e.g., Libra cards will match with Aries cards.</li></ol><h2>WILD CARDS</h2><ul><li><strong>The Fool:</strong> The Fool cannot connect to more than two cards, but can connect any two cards.</li><li><strong>The Hanged Man:</strong> After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile.</li><li><strong>The Last Judgement:</strong> If rejected from joining an alliance, the holder can enact this card to force the alliance.</li></ul><h2>RULES</h2><ol><li>Aces and Pages can connect to any card of the same suit.</li><li>You cannot put the Hanged Man or The Last Judgement cards on your grid unless they are the only cards in your hand.</li><li>Cards can connect with up to four other cards, one for each side of the card; except for The Fool, which can only connect two cards.</li><li>Aces, Pages, and Major Arcana cards cannot connect with themselves.</li><li>Cards can be arranged in any way on a grid, but only the string of cards with the highest points counts towards the player or team’s final score for each round. Unconnected cards and strings with lower points value are not counted towards the player or team’s final score.</li><li>If a player has already formed an alliance by the time their turn comes around, any decision to form further alliances must be approved by a majority vote of the team members.</li><li>If two or more players have the same amount of points at the end of a round, the round ends in a tie and all prize cards go to the trash pile.</li><li>Prize cards are dealt to winners in turn order until they run out.</li></ol><h2>CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div></div>
         <button className="gold-button" onClick={() => setShowRules(false)}>Close</button>
       </section></div>}
       {deckViewerOpen && <div className="game-modal-backdrop"><section className="game-modal tarot-online-pile-modal" role="dialog" aria-modal="true">
@@ -822,7 +820,9 @@ export default function TarotOnlineRoomPage() {
         <p><strong>{game.specialCardNotice.actorUid === userUid ? "You" : displayNames[game.specialCardNotice.actorUid] ?? "A player"}</strong> used {game.specialCardNotice.card} against <strong>{game.specialCardNotice.targetUid === userUid ? "you" : displayNames[game.specialCardNotice.targetUid] ?? "a player"}</strong>.</p>
         <p>{game.specialCardNotice.card === "The Hanged Man"
           ? (game.specialCardNotice.targetUid === userUid ? "You have" : (displayNames[game.specialCardNotice.targetUid] ?? "The player") + " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile."
-          : (game.specialCardNotice.actorUid === userUid ? "You" : displayNames[game.specialCardNotice.actorUid] ?? "The proposer") + " was rejected and used The Last Judgement to force the alliance."}</p>
+          : game.specialCardNotice.actorUid === userUid
+            ? "You were rejected from forming an alliance and used The Last Judgement card."
+            : (displayNames[game.specialCardNotice.actorUid] ?? "The proposer") + " was rejected from forming an alliance and used The Last Judgement card."}</p>
         <button className="gold-button" onClick={() => setDismissedSpecialNoticeId(game.specialCardNotice?.id ?? null)}>Continue</button>
       </div></div>}
       {game?.phase === "gameover" && !trashViewerOpen && <div className="game-modal-backdrop"><section className="game-modal" role="dialog" aria-modal="true">
