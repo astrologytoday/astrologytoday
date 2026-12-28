@@ -553,13 +553,14 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
     const targetVote = countTeamVotes(invite.targetTeam);
     const queue = (state.askingQueue ?? []) as string[];
     const next = Number(state.askingCursor ?? 0) + 1;
-    const declineInvite = async () => {
+    const declineInvite = async (notice?: { id: string; title: string; message: string }) => {
       if (next >= queue.length) {
-        await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
+        await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null, ...(notice ? { allianceResultNotice: notice } : {}) });
       } else {
         tx.update(ref, {
           phase: "asking", askingCursor: next, currentAskerUid: queue[next],
-          phaseStartedAt: Timestamp.now(), pendingInvite: null, updatedAt: serverTimestamp(),
+          phaseStartedAt: Timestamp.now(), pendingInvite: null,
+          ...(notice ? { allianceResultNotice: notice } : {}), updatedAt: serverTimestamp(),
         });
       }
     };
@@ -585,12 +586,11 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
           return label + " voted " + yes + "/" + members.length + " in favour; " + required + " required";
         }).join("; ");
         const noticeId = "alliance-rejected-" + Date.now() + "-" + user.uid;
-        tx.update(ref, { allianceResultNotice: {
+        await declineInvite({
           id: noticeId,
           title: "Alliance proposal rejected",
           message: "The alliance was rejected by majority vote. " + details + ". The asking turn has passed.",
-        }, updatedAt: serverTimestamp() });
-        await declineInvite();
+        });
       }
       return;
     }
@@ -1058,14 +1058,13 @@ export async function runTarotOnlineAITakeover(roomId: string) {
             const required = Math.floor(members.length / 2) + 1;
             return label + " voted " + yes + "/" + members.length + " in favour; " + required + " required";
           }).join("; ");
-          gameUpdate = {
-            ...(gameUpdate ?? {}),
-            allianceResultNotice: {
-              id: "alliance-rejected-ai-" + now,
-              title: "Alliance proposal rejected",
-              message: "The alliance was rejected by majority vote. " + details + ". The asking turn has passed.",
-            },
+          const rejectionNotice = {
+            id: "alliance-rejected-ai-" + now,
+            title: "Alliance proposal rejected",
+            message: "The alliance was rejected by majority vote. " + details + ". The asking turn has passed.",
           };
+          if (completion) completion = { ...completion, state: { ...completion.state, allianceResultNotice: rejectionNotice } };
+          else gameUpdate = { ...(gameUpdate ?? {}), allianceResultNotice: rejectionNotice };
           tx.set(systemMessageRef, {
             uid: "system", username: "TAROCCHI",
             text: "The alliance invitation was declined by majority vote. The next player's turn has begun.",
