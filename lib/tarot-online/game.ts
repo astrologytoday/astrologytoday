@@ -62,7 +62,7 @@ export type OnlineGamePiles = {
 };
 
 const GAME_COLLECTION = "tarotGames";
-const ALLIANCE_SECONDS = 180;
+const ALLIANCE_SECONDS = 120;
 
 function getDb() { return getTarotOnlineFirestore(); }
 function gameRef(roomId: string) { return doc(getDb(), GAME_COLLECTION, roomId); }
@@ -510,7 +510,7 @@ export async function submitTarotOnlineAllianceInvite(roomId: string, targetUid:
     const requestTeam = groupFor(alliances, user.uid); const targetTeam = groupFor(alliances, targetUid);
     if (requestTeam.some((uid) => targetTeam.includes(uid))) throw new Error("That player is already in your alliance.");
     const votes: Record<string, boolean> = { [user.uid]: true };
-    tx.update(ref, { phase: "voting", pendingInvite: { fromUid: user.uid, targetUid, requestTeam, targetTeam, votes }, updatedAt: serverTimestamp() });
+    tx.update(ref, { phase: "voting", phaseStartedAt: Timestamp.now(), pendingInvite: { fromUid: user.uid, targetUid, requestTeam, targetTeam, votes }, updatedAt: serverTimestamp() });
   });
 }
 
@@ -524,12 +524,38 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
     const existingVotes = invite.votes ?? {};
     if (typeof existingVotes[user.uid] === "boolean") throw new Error("You have already voted on this invitation.");
     const votes = { ...existingVotes, [user.uid]: accept };
+    const countTeamVotes = (members: string[]) => {
+      const yes = members.filter((uid) => votes[uid] === true).length;
+      const no = members.filter((uid) => votes[uid] === false).length;
+      const required = Math.floor(members.length / 2) + 1;
+      return { approved: yes >= required, rejected: no > members.length - required };
+    };
+    const requestVote = countTeamVotes(invite.requestTeam);
+    const targetVote = countTeamVotes(invite.targetTeam);
+    const queue = (state.askingQueue ?? []) as string[];
+    const next = Number(state.askingCursor ?? 0) + 1;
+    const declineInvite = async () => {
+      if (next >= queue.length) {
+        await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
+      } else {
+        tx.update(ref, {
+          phase: "asking", askingCursor: next, currentAskerUid: queue[next],
+          phaseStartedAt: Timestamp.now(), pendingInvite: null, updatedAt: serverTimestamp(),
+        });
+      }
+    };
 
-    // A clear ACCEPT forms the alliance immediately. The proposer has already
-    // committed to the alliance by sending the invitation.
-    if (accept) {
+    // The requesting team must approve its own proposal. The Last Judgement
+    // cannot override a rejection from the requesting alliance.
+    if (requestVote.rejected) {
+      await declineInvite();
+      return;
+    }
+
+    // Both alliances must independently reach a majority before they merge.
+    if (requestVote.approved && targetVote.approved) {
       const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
-      const startedAt = state.phaseStartedAt instanceof Timestamp ? state.phaseStartedAt : Timestamp.now();
+      const startedAt = Timestamp.now();
       tx.update(ref, {
         phase: "alliance", alliances: mergeGroups(state.alliances ?? [], members),
         allianceProposerUid: invite.fromUid, allianceMembers: members,
@@ -539,27 +565,24 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
       return;
     }
 
-    // A rejection by the invited side gives the proposer the Practice-mode
-    // opportunity to override it with The Last Judgement.
-    if (invite.targetTeam.includes(user.uid)) {
+    // The Last Judgement may override a rejected invited team, but only after
+    // the requesting team has itself approved the proposal by majority.
+    if (requestVote.approved && targetVote.rejected) {
       const proposerHandSnap = await tx.get(handRef(roomId, invite.fromUid));
       const proposerCards = (proposerHandSnap.data()?.cards ?? []) as OnlineTarotCard[];
       if (proposerCards.some((card) => card.name === "Judgement")) {
-        tx.update(ref, { phase: "judgement", pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() });
-        return;
+        tx.update(ref, {
+          phase: "judgement", phaseStartedAt: Timestamp.now(),
+          pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp(),
+        });
+      } else {
+        await declineInvite();
       }
+      return;
     }
 
-    const queue = (state.askingQueue ?? []) as string[];
-    const next = Number(state.askingCursor ?? 0) + 1;
-    if (next >= queue.length) {
-      await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
-    } else {
-      tx.update(ref, {
-        phase: "asking", askingCursor: next, currentAskerUid: queue[next],
-        phaseStartedAt: Timestamp.now(), pendingInvite: null, updatedAt: serverTimestamp(),
-      });
-    }
+    // Keep collecting votes while either team's majority is still undecided.
+    tx.update(ref, { pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() });
   });
 }
 export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean, forceSkip = false) {
@@ -583,8 +606,8 @@ export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean
     tx.update(ref, {
       phase: "alliance", alliances: mergeGroups(state.alliances ?? [], members),
       allianceProposerUid: invite.fromUid, allianceMembers: members,
-      allianceStartedAt: state.phaseStartedAt instanceof Timestamp ? state.phaseStartedAt : Timestamp.now(),
-      phaseStartedAt: state.phaseStartedAt instanceof Timestamp ? state.phaseStartedAt : Timestamp.now(),
+      allianceStartedAt: Timestamp.now(),
+      phaseStartedAt: Timestamp.now(),
       pendingInvite: { ...invite, forced: true },
       specialCardNotice: { id: "judgement-" + Date.now(), card: "The Last Judgement", actorUid: invite.fromUid, targetUid: invite.targetUid },
       [`handCounts.${user.uid}`]: remainingCards.length,
@@ -600,7 +623,7 @@ export async function moveTarotOnlineAllianceCard(roomId: string, fromUid: strin
     const state = snap.data();
     if (state.phase !== "alliance" || state.allianceProposerUid !== user.uid) throw new Error("Only the alliance proposer can rearrange these cards.");
     const startedAt = state.allianceStartedAt instanceof Timestamp ? state.allianceStartedAt.toMillis() : 0;
-    if (!startedAt || Date.now() >= startedAt + ALLIANCE_SECONDS * 1000) throw new Error("The three-minute alliance timer has ended.");
+    if (!startedAt || Date.now() >= startedAt + ALLIANCE_SECONDS * 1000) throw new Error("The two-minute alliance timer has ended.");
     if (!Number.isInteger(fromCell) || fromCell < 0 || fromCell >= 35 || !Number.isInteger(toCell) || toCell < 0 || toCell >= 35) throw new Error("Choose a valid board space.");
     if (!(state.allianceMembers as string[]).includes(fromUid) || !(state.allianceMembers as string[]).includes(toUid)) throw new Error("Cards can only move between alliance members' boards.");
     const boards = state.boards ?? {}; const source = (boards[fromUid] ?? []) as OnlineBoardCard[]; const destination = (boards[toUid] ?? []) as OnlineBoardCard[];
