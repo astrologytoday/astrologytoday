@@ -74,6 +74,21 @@ function mergeGroups(alliances: string[][], members: string[]) {
   const matching = alliances.filter((group) => group.some((uid) => members.includes(uid)));
   return [...alliances.filter((group) => !matching.includes(group)), Array.from(new Set([...members, ...matching.flat()]))];
 }
+// Firestore rejects nested arrays. Persist each alliance as an object containing
+// its member list, while keeping the game engine's string[][] representation.
+function serializeAllianceGroups(alliances: string[][]) {
+  return alliances.map((members) => ({ members: Array.from(new Set(members)) }));
+}
+function deserializeAllianceGroups(value: unknown): string[][] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: any) => {
+    if (Array.isArray(entry)) return [entry.filter((uid): uid is string => typeof uid === "string")];
+    if (entry && Array.isArray(entry.members)) {
+      return [entry.members.filter((uid: unknown): uid is string => typeof uid === "string")];
+    }
+    return [];
+  });
+}
 function neighbours(cell: number) {
   const col = cell % 7;
   return [cell - 7, cell + 7, ...(col > 0 ? [cell - 1] : []), ...(col < 6 ? [cell + 1] : [])].filter((n) => n >= 0 && n < 35);
@@ -383,7 +398,7 @@ export function watchTarotOnlineGame(roomId: string, callback: (state: OnlineGam
       allianceStartedAt: d.allianceStartedAt instanceof Timestamp ? d.allianceStartedAt : null,
       askingQueue: Array.isArray(d.askingQueue) ? d.askingQueue : [], askingCursor: Number(d.askingCursor ?? 0),
       currentAskerUid: typeof d.currentAskerUid === "string" ? d.currentAskerUid : null,
-      alliances: Array.isArray(d.alliances) ? d.alliances : [], pendingInvite: d.pendingInvite ?? null,
+      alliances: deserializeAllianceGroups(d.alliances), pendingInvite: d.pendingInvite ?? null,
       hangedHolderUid: typeof d.hangedHolderUid === "string" ? d.hangedHolderUid : null,
       hangedTargets: Array.isArray(d.hangedTargets) ? d.hangedTargets : [],
       winningTeam: Array.isArray(d.winningTeam) ? d.winningTeam : [],
@@ -545,29 +560,9 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
       }
     };
 
-    // The requesting team must approve its own proposal. The Last Judgement
-    // cannot override a rejection from the requesting alliance.
-    if (requestVote.rejected) {
-      await declineInvite();
-      return;
-    }
-
-    // Both alliances must independently reach a majority before they merge.
-    if (requestVote.approved && targetVote.approved) {
-      const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
-      const startedAt = Timestamp.now();
-      tx.update(ref, {
-        phase: "alliance", alliances: mergeGroups(state.alliances ?? [], members),
-        allianceProposerUid: invite.fromUid, allianceMembers: members,
-        allianceStartedAt: startedAt, phaseStartedAt: startedAt,
-        pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp(),
-      });
-      return;
-    }
-
-    // The Last Judgement may override a rejected invited team, but only after
-    // the requesting team has itself approved the proposal by majority.
-    if (requestVote.approved && targetVote.rejected) {
+    // The proposer may invoke The Last Judgement when either team's majority
+    // rejects the proposal, including rejection by their own requesting team.
+    if (requestVote.rejected || targetVote.rejected) {
       const proposerHandSnap = await tx.get(handRef(roomId, invite.fromUid));
       const proposerCards = (proposerHandSnap.data()?.cards ?? []) as OnlineTarotCard[];
       if (proposerCards.some((card) => card.name === "Judgement")) {
@@ -581,7 +576,20 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
       return;
     }
 
-    // Keep collecting votes while either team's majority is still undecided.
+    // Both alliances must independently reach a majority before they merge.
+    if (requestVote.approved && targetVote.approved) {
+      const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
+      const startedAt = Timestamp.now();
+      tx.update(ref, {
+        phase: "alliance", alliances: serializeAllianceGroups(mergeGroups(deserializeAllianceGroups(state.alliances), members)),
+        allianceProposerUid: invite.fromUid, allianceMembers: members,
+        allianceStartedAt: startedAt, phaseStartedAt: startedAt,
+        pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp(),
+      });
+      return;
+    }
+
+remove duplicate old branch    // Keep collecting votes while either team's majority is still undecided.
     tx.update(ref, { pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() });
   });
 }
@@ -605,7 +613,7 @@ export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean
     const startedAt = Timestamp.now();
     tx.update(hand, { cards: remainingCards, updatedAt: serverTimestamp() });
     tx.update(ref, {
-      phase: "alliance", alliances: mergeGroups(state.alliances ?? [], members),
+      phase: "alliance", alliances: serializeAllianceGroups(mergeGroups(deserializeAllianceGroups(state.alliances), members)),
       allianceProposerUid: invite.fromUid, allianceMembers: members,
       allianceStartedAt: startedAt,
       phaseStartedAt: startedAt,
