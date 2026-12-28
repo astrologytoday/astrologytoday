@@ -803,3 +803,17 @@
   .tarot-online-table-surface .zone-head { align-items:flex-start; }
   .tarot-online-join-alliance,.tarot-online-end-alliance,.tarot-online-pass-turn { min-height:24px; min-width:82px; }
 }
+
+/* Online alliance boards are editable by the proposer. The shared Practice
+   preview rule disables expanded-board cells, so explicitly restore pointer
+   input and placement hints inside the online table only. */
+.tarot-online-table-surface .building-phase-layout.has-expanded-opponent .placement-cell,
+.tarot-online-table-surface .building-phase-layout.has-expanded-opponent .placement-cell * {
+  pointer-events:auto!important;
+}
+.tarot-online-table-surface .building-phase-layout.has-expanded-opponent .placement-cell {
+  cursor:pointer!important;
+}
+.tarot-online-table-surface .building-phase-layout.has-expanded-opponent .cell-plus {
+  display:inline!important;
+}
