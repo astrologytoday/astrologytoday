@@ -863,3 +863,19 @@
     min-height:24px!important;
   }
 }
+
+
+/* Game pieces and board surfaces are not selectable while playing. */
+.tarot-online-table-surface,
+.tarot-online-table-surface *,
+.tarot-online-player-board,
+.tarot-online-player-board *,
+.tarot-online-hand,
+.tarot-online-hand *,
+.tarot-online-card,
+.tarot-online-card *,
+.tarot-online-game-topbar,
+.tarot-online-game-topbar * {
+  -webkit-user-select:none!important;
+  user-select:none!important;
+}
