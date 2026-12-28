@@ -553,7 +553,7 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
     const targetVote = countTeamVotes(invite.targetTeam);
     const queue = (state.askingQueue ?? []) as string[];
     const next = Number(state.askingCursor ?? 0) + 1;
-    const declineInvite = async (notice?: { id: string; title: string; message: string }) => {
+    const declineInvite = async (notice?: { id: string; rejectedBy: string; votes: { label: string; yes: number; total: number; required: number }[] }) => {
       if (next >= queue.length) {
         await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null, ...(notice ? { allianceResultNotice: notice } : {}) });
       } else {
