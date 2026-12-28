@@ -887,7 +887,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
 
     const playerRefs = order.map(playerRef);
     const playerSnaps = await Promise.all(playerRefs.map((item) => tx.get(item)));
-    const playerData = new Map(order.map((uid, index) => [uid, playerSnaps[index].data() ?? {}]));
+    const playerData = new Map<string, Record<string, any>>(order.map((uid, index) => [uid, (playerSnaps[index].data() ?? {}) as Record<string, any>]));
     const now = Date.now();
     const isLive = (uid: string) => {
       const data = playerData.get(uid);
