@@ -602,12 +602,13 @@ export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean
     if (!cards.some((card) => card.name === "Judgement")) throw new Error("The Last Judgement is no longer in your hand.");
     const remainingCards = cards.filter((card) => card.name !== "Judgement");
     const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
+    const startedAt = Timestamp.now();
     tx.update(hand, { cards: remainingCards, updatedAt: serverTimestamp() });
     tx.update(ref, {
       phase: "alliance", alliances: mergeGroups(state.alliances ?? [], members),
       allianceProposerUid: invite.fromUid, allianceMembers: members,
-      allianceStartedAt: Timestamp.now(),
-      phaseStartedAt: Timestamp.now(),
+      allianceStartedAt: startedAt,
+      phaseStartedAt: startedAt,
       pendingInvite: { ...invite, forced: true },
       specialCardNotice: { id: "judgement-" + Date.now(), card: "The Last Judgement", actorUid: invite.fromUid, targetUid: invite.targetUid },
       [`handCounts.${user.uid}`]: remainingCards.length,
