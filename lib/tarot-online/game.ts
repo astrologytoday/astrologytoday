@@ -521,7 +521,7 @@ export async function submitTarotOnlineAllianceInvite(roomId: string, targetUid:
     const snap = await tx.get(ref); if (!snap.exists()) throw new Error("The game is not ready.");
     const state = snap.data(); if (state.phase !== "asking" || state.currentAskerUid !== user.uid) throw new Error("It is not your alliance turn.");
     const order = state.playerOrder as string[]; if (!order.includes(targetUid) || targetUid === user.uid) throw new Error("Choose another player.");
-    const alliances = (state.alliances ?? []) as string[][];
+    const alliances = deserializeAllianceGroups(state.alliances);
     const requestTeam = groupFor(alliances, user.uid); const targetTeam = groupFor(alliances, targetUid);
     if (requestTeam.some((uid) => targetTeam.includes(uid))) throw new Error("That player is already in your alliance.");
     const votes: Record<string, boolean> = { [user.uid]: true };
@@ -655,7 +655,8 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   const trashPile = (privateData.trashPile ?? []) as OnlineTarotCard[];
   const prizePiles = (privateData.prizePiles ?? {}) as Record<string, OnlineTarotCard[]>;
   const order = state.playerOrder as string[];
-  const groups = order.map((uid) => groupFor(state.alliances ?? [], uid)).filter((group, index, all) => all.findIndex((other) => other.slice().sort().join("|") === group.slice().sort().join("|")) === index);
+  const alliances = deserializeAllianceGroups(state.alliances);
+  const groups = order.map((uid) => groupFor(alliances, uid)).filter((group, index, all) => all.findIndex((other) => other.slice().sort().join("|") === group.slice().sort().join("|")) === index);
   const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
   const teamScores = groups.map((members) => ({ members, score: Math.max(0, ...members.map((uid) => bestString(boards[uid] ?? []).reduce((sum, item) => sum + item.card.points, 0))) }));
   const high = Math.max(0, ...teamScores.map((team) => team.score));
