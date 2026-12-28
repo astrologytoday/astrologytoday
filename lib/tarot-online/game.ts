@@ -867,7 +867,7 @@ export async function startNextTarotOnlineRound(roomId: string) {
       });
       tx.update(engine, { trashPile: [...trashPile, ...heldCards] });
       for (const uid of order) tx.set(handRef(roomId, uid), { cards: [], updatedAt: serverTimestamp() });
-      tx.update(ref, { phase: "gameover", status: "COMPLETED", gameWinner: winnerUid ?? "TIE", handCounts: Object.fromEntries(order.map((uid) => [uid, 0])), trashPileCount: trashPile.length + heldCards.length, leaderboardRecorded: true, updatedAt: serverTimestamp() });
+      tx.update(ref, { phase: "gameover", status: "COMPLETED", allianceResultNotice: null, gameWinner: winnerUid ?? "TIE", handCounts: Object.fromEntries(order.map((uid) => [uid, 0])), trashPileCount: trashPile.length + heldCards.length, leaderboardRecorded: true, updatedAt: serverTimestamp() });
       return;
     }
     const nextRound = Number(state.round ?? 1) + 1; const dealerIndex = (Number(state.dealerIndex ?? 0) + 1) % order.length;
@@ -889,7 +889,7 @@ export async function startNextTarotOnlineRound(roomId: string) {
       allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null,
       askingQueue: [], askingCursor: 0, currentAskerUid: null, alliances: [], pendingInvite: null,
       hangedHolderUid: null, hangedTargets: [], winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: false,
-      specialCardNotice: null, finalRound: false, updatedAt: serverTimestamp(),
+      specialCardNotice: null, allianceResultNotice: null, finalRound: false, updatedAt: serverTimestamp(),
     });
   });
 }
