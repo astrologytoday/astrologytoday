@@ -445,7 +445,7 @@ export async function joinTarotRoom(roomId: string, username: string, role: "PLA
     const settings = room.settings as TarotRoomSettings;
 
     if (playerSnapshot.exists()) {
-      transaction.update(playerRef, { connected: true, aiControlled: false, aiControllerUid: null, lastSeenAt: serverTimestamp() });
+      transaction.update(playerRef, { connected: true, aiControlled: false, aiControllerUid: null, aiBuildRound: null, leftAt: null, lastSeenAt: serverTimestamp() });
       return;
     }
 
@@ -549,10 +549,12 @@ export function startTarotPresenceHeartbeat(roomId: string, username: string) {
       await runTransaction(db, async (transaction) => {
         const player = await transaction.get(playerRef);
         if (player.exists()) {
+          const wasAiControlled = player.data().aiControlled === true;
           transaction.update(playerRef, {
             connected: true,
             aiControlled: false,
             aiControllerUid: null,
+            ...(wasAiControlled ? { aiBuildRound: null } : {}),
             lastSeenAt: serverTimestamp(),
           });
         }
