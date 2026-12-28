@@ -18,7 +18,7 @@ import {
   watchTarotOnlineGame, watchTarotOnlineHand, watchTarotOnlinePiles,
   submitTarotOnlineAllianceInvite, voteTarotOnlineAllianceInvite, passTarotOnlineAskingTurn,
   moveTarotOnlineAllianceCard, finishTarotOnlineAlliance, resolveTarotOnlineAllianceTimer, reorderTarotOnlineHand,
-  resolveTarotOnlineHangedMan, resolveTarotOnlineJudgement, startNextTarotOnlineRound,
+  resolveTarotOnlineHangedMan, resolveTarotOnlineJudgement, startNextTarotOnlineRound, runTarotOnlineAITakeover,
   type OnlineGameState, type OnlineTarotCard, type OnlineGamePiles,
 } from "../../../../../../lib/tarot-online/game";
 import { CardFace, cardInfoSymbols, displayCardTitle, formatCardConnections, normalizeCardName, riderWaiteDescription, type TarotCardData } from "../../../../../../lib/tarot-game/shared";
@@ -191,9 +191,12 @@ export default function TarotOnlineRoomPage() {
         const isFreshlyConnected = (uid: string) => {
           const player = players.find((entry) => entry.uid === uid);
           const lastSeen = player?.lastSeenAt?.toMillis() ?? player?.joinedAt?.toMillis() ?? 0;
-          return !!player && player.connected && (!lastSeen || now - lastSeen < 45000);
+          return !!player && player.connected && !player.aiControlled && (!lastSeen || now - lastSeen < 25000);
         };
         const resolverUid = game.playerOrder.find((uid) => isFreshlyConnected(uid));
+        if (resolverUid === userUid) {
+          void runTarotOnlineAITakeover(roomId).catch((aiError) => setGameError(aiError instanceof Error ? aiError.message : "Unable to run the disconnected-player AI."));
+        }
         if (resolverUid === userUid && game.phase === "alliance" && game.allianceProposerUid) {
           const proposerConnected = isFreshlyConnected(game.allianceProposerUid);
           const allianceExpired = !!game.allianceStartedAt && now >= game.allianceStartedAt.toMillis() + ONLINE_ALLIANCE_TIMER_MS;
