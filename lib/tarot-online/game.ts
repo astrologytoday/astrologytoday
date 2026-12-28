@@ -776,19 +776,19 @@ export async function resolveTarotOnlineAllianceTimer(roomId: string, proposerCo
 
     if (state.phase === "asking" || state.phase === "voting" || state.phase === "judgement") {
       if (!expired) return;
-      if (state.phase === "voting") {
-        tx.set(timeoutMessageRef, {
-          uid: "system", username: "TAROCCHI",
-          text: "The alliance invitation expired before both teams reached a majority. The asking turn has passed.",
-          system: true, createdAt: serverTimestamp(),
-        });
-      }
       if (next >= queue.length) {
         await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
       } else {
         tx.update(ref, {
           phase: "asking", askingCursor: next, currentAskerUid: queue[next],
           phaseStartedAt: Timestamp.now(), pendingInvite: null, updatedAt: serverTimestamp(),
+        });
+      }
+      if (state.phase === "voting") {
+        tx.set(timeoutMessageRef, {
+          uid: "system", username: "TAROCCHI",
+          text: "The alliance invitation expired before both teams reached a majority. The asking turn has passed.",
+          system: true, createdAt: serverTimestamp(),
         });
       }
       return;
