@@ -688,9 +688,8 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
     const handSnaps = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
     handSnaps.forEach((snap, index) => { hands[order[index]] = (snap.data()?.cards ?? []) as OnlineTarotCard[]; });
   }
-  const playableCounts = order.map((uid) => hands[uid].filter((card) => card.name !== "The Hanged Man" && card.name !== "Judgement").length);
-  const playersWithPlayable = playableCounts.filter((count) => count > 0).length;
-  const finalRound = playersWithPlayable <= 1 || (drawPile.length === 0 && playersWithPlayable === 0);
+  const playersHoldingCards = order.filter((uid) => hands[uid].length > 0).length;
+  const finalRound = drawPile.length === 0 && playersHoldingCards <= 1;
   if (winners.length !== 1) {
     const cards = Object.values(boards).flat().map((item) => item.card);
     tx.update(engine, { trashPile: [...trashPile, ...cards], prizePiles, drawPile });
@@ -705,7 +704,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   const hangedHolder = hangedHolders[0] ?? null;
   const hasHangedTarget = winningMembers.some((uid) => uid !== hangedHolder);
   if (hangedHolder && hasHangedTarget && excludedUid === null) {
-    tx.update(gameRef(roomId), { phase: "hanged", hangedHolderUid: hangedHolder, hangedTargets: winningMembers.filter((uid) => uid !== hangedHolder), winningTeam: winningMembers, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, ...(state.allianceResultNotice ? { allianceResultNotice: state.allianceResultNotice } : {}), updatedAt: serverTimestamp() });
+    tx.update(gameRef(roomId), { phase: "hanged", phaseStartedAt: Timestamp.now(), hangedHolderUid: hangedHolder, hangedTargets: winningMembers.filter((uid) => uid !== hangedHolder), winningTeam: winningMembers, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, ...(state.allianceResultNotice ? { allianceResultNotice: state.allianceResultNotice } : {}), updatedAt: serverTimestamp() });
     return;
   }
   const fieldCards = Object.values(boards).flat().map((item) => item.card);
@@ -771,6 +770,12 @@ export async function resolveTarotOnlineAllianceTimer(roomId: string, proposerCo
     const expired = !!startedAt && now >= startedAt + ALLIANCE_SECONDS * 1000;
     const queue = (state.askingQueue ?? []) as string[];
     const next = Number(state.askingCursor ?? 0) + 1;
+
+    if (state.phase === "hanged") {
+      if (!expired) return;
+      await completeAskingInTransaction(tx, roomId, state, null, String(state.hangedHolderUid ?? ""));
+      return;
+    }
 
     if (state.phase === "asking" || state.phase === "voting" || state.phase === "judgement") {
       if (!expired) return;
@@ -842,8 +847,8 @@ export async function startNextTarotOnlineRound(roomId: string) {
     const privateData = engineSnap.data() ?? {}; const deck = (privateData.drawPile ?? []) as OnlineTarotCard[];
     const order = state.playerOrder as string[]; const handSnaps = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
     const hands: Record<string, OnlineTarotCard[]> = {}; handSnaps.forEach((item, index) => { hands[order[index]] = (item.data()?.cards ?? []) as OnlineTarotCard[]; });
-    const playableCount = order.filter((uid) => hands[uid].some((card) => card.name !== "The Hanged Man" && card.name !== "Judgement")).length;
-    if (state.finalRound || playableCount <= 1 || (deck.length === 0 && playableCount === 0)) {
+    const playersHoldingCards = order.filter((uid) => hands[uid].length > 0).length;
+    if (deck.length === 0 && playersHoldingCards <= 1) {
       const prizePiles = (privateData.prizePiles ?? {}) as Record<string, OnlineTarotCard[]>;
       const scores = order.map((uid) => ({ uid, score: (prizePiles[uid] ?? []).reduce((sum, card) => sum + card.points, 0) }));
       const high = Math.max(0, ...scores.map((item) => item.score)); const winners = scores.filter((item) => item.score === high);
@@ -935,6 +940,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
       );
     });
     if (!staleUids.length) return;
+    const newlyTakenOverUids = staleUids.filter((uid) => playerData.get(uid)?.aiControlled !== true);
 
     // Read every hand and the private engine before making any transaction writes.
     const handRefs = order.map((uid) => handRef(roomId, uid));
@@ -1163,6 +1169,13 @@ export async function runTarotOnlineAITakeover(roomId: string) {
     handUpdates.forEach(({ uid, cards }) => tx.update(handRef(roomId, uid), { cards, updatedAt: serverTimestamp() }));
     if (handUpdates.length) tx.update(ref, { handCounts, updatedAt: serverTimestamp() });
     playerUpdates.forEach(({ ref: memberRef, data }) => tx.update(memberRef, data));
+    newlyTakenOverUids.forEach((uid) => {
+      tx.set(doc(collection(db, "tarotRooms", roomId, "messages")), {
+        uid: "system", username: "TAROCCHI",
+        text: String(state.playerNames?.[uid] ?? "A player") + " is inactive. AI is now controlling their seat until they reconnect.",
+        system: true, createdAt: serverTimestamp(),
+      });
+    });
   });
 }
 
