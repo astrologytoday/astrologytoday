@@ -817,3 +817,55 @@
 .tarot-online-table-surface .building-phase-layout.has-expanded-opponent .cell-plus {
   display:inline!important;
 }
+
+
+/* Keep alliance action buttons consistent across every player zone and viewport. */
+.tarot-online-table-surface .zone-head > button.tarot-online-join-alliance,
+.tarot-online-table-surface .zone-head > button.tarot-online-end-alliance,
+.tarot-online-table-surface .zone-head > button.tarot-online-pass-turn {
+  display:inline-flex!important;
+  flex:0 0 auto!important;
+  width:auto!important;
+  min-width:88px!important;
+  max-width:max-content;
+  min-height:26px!important;
+  margin:0!important;
+  padding:0 10px!important;
+  align-self:center;
+  white-space:nowrap;
+  box-sizing:border-box;
+}
+.tarot-online-table-surface .zone-head > button.tarot-online-join-alliance {
+  border:1px solid #3d82b8!important;
+  background:linear-gradient(180deg,#438bc2,#28699d)!important;
+  color:#fff8e9!important;
+}
+.tarot-online-table-surface .zone-head > button.tarot-online-end-alliance {
+  border:1px solid #b94f49!important;
+  background:linear-gradient(180deg,#bd514b,#963a36)!important;
+  color:#fff8e9!important;
+}
+.tarot-online-table-surface .zone-head > button.tarot-online-pass-turn {
+  min-width:88px!important;
+}
+.tarot-online-table-surface .placement-cell.is-alliance-editable > .tarot-card,
+.tarot-online-table-surface .placement-cell.is-alliance-editable > .tarot-card * {
+  cursor:pointer!important;
+}
+.tarot-online-player-score {
+  display:block;
+  margin-top:3px;
+  color:#e0c89f!important;
+  font-size:.56rem!important;
+  font-weight:700;
+  letter-spacing:.08em;
+  font-variant-numeric:tabular-nums;
+}
+@media(max-width:760px) {
+  .tarot-online-table-surface .zone-head > button.tarot-online-join-alliance,
+  .tarot-online-table-surface .zone-head > button.tarot-online-end-alliance,
+  .tarot-online-table-surface .zone-head > button.tarot-online-pass-turn {
+    min-width:82px!important;
+    min-height:24px!important;
+  }
+}
