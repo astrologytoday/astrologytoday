@@ -408,7 +408,7 @@ export function watchTarotOnlineGame(roomId: string, callback: (state: OnlineGam
       roundAwards: d.roundAwards ?? {}, roundPrizeCounts: d.roundPrizeCounts ?? {},
       roundTie: Boolean(d.roundTie), finalRound: Boolean(d.finalRound), gameWinner: typeof d.gameWinner === "string" ? d.gameWinner : null,
       specialCardNotice: d.specialCardNotice && typeof d.specialCardNotice.id === "string" ? d.specialCardNotice : null,
-      allianceResultNotice: d.allianceResultNotice && typeof d.allianceResultNotice.id === "string" ? d.allianceResultNotice : null,
+      allianceResultNotice: d.allianceResultNotice && typeof d.allianceResultNotice.id === "string" ? { id: d.allianceResultNotice.id, rejectedBy: typeof d.allianceResultNotice.rejectedBy === "string" ? d.allianceResultNotice.rejectedBy : "A player", votes: Array.isArray(d.allianceResultNotice.votes) ? d.allianceResultNotice.votes : [] } : null,
       updatedAt: d.updatedAt instanceof Timestamp ? d.updatedAt : null,
     });
   }, (error) => onError?.(error));
