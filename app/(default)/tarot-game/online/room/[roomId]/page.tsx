@@ -85,6 +85,7 @@ export default function TarotOnlineRoomPage() {
   const [firstNoticeOpen, setFirstNoticeOpen] = useState(false);
   const [hangedTargetsOpen, setHangedTargetsOpen] = useState(false);
   const [dismissedSpecialNoticeId, setDismissedSpecialNoticeId] = useState<string | null>(null);
+  const [dismissedAllianceResultId, setDismissedAllianceResultId] = useState<string | null>(null);
   const [showRules, setShowRules] = useState(false);
   const leavingRef = useRef(false);
   const lastAiCoordinatorCheckRef = useRef(0);
@@ -199,7 +200,10 @@ export default function TarotOnlineRoomPage() {
         const resolverUid = game.playerOrder.find((uid) => isFreshlyConnected(uid));
         if (resolverUid === userUid && now - lastAiCoordinatorCheckRef.current >= 5000) {
           lastAiCoordinatorCheckRef.current = now;
-          void runTarotOnlineAITakeover(roomId).catch((aiError) => setGameError(aiError instanceof Error ? aiError.message : "Unable to run the disconnected-player AI."));
+          void runTarotOnlineAITakeover(roomId).catch((aiError) => {
+            const message = aiError instanceof Error ? aiError.message : "Unable to run the disconnected-player AI.";
+            setGameError(/firestore transactions require all reads to be executed before all writes/i.test(message) ? "The game is syncing. Please wait." : message);
+          });
         }
         if (resolverUid === userUid && game.phase === "alliance" && game.allianceProposerUid) {
           const proposerConnected = isFreshlyConnected(game.allianceProposerUid);
@@ -278,7 +282,10 @@ export default function TarotOnlineRoomPage() {
 
   async function voteOnInvite(accept: boolean) {
     try { await voteTarotOnlineAllianceInvite(roomId, accept); setGameError(""); }
-    catch (actionError) { setGameError(actionError instanceof Error ? actionError.message : "Unable to submit your alliance vote."); }
+    catch (actionError) {
+      const message = actionError instanceof Error ? actionError.message : "Unable to submit your alliance vote.";
+      setGameError(/firestore transactions require all reads to be executed before all writes/i.test(message) ? "The game is syncing. Please try again." : message);
+    }
   }
 
   async function passAllianceTurn() {
@@ -548,7 +555,6 @@ export default function TarotOnlineRoomPage() {
   ]);
   const isAllianceMember = allianceMemberUids.has(userUid);
   const isCurrentAsker = game?.phase === "asking" && game.currentAskerUid === userUid;
-  const playerPointTotal = (uid: string) => (prizePiles[uid] ?? []).reduce((sum, card) => sum + card.points, 0);
   const shouldShowOpponentBoards = showAllOpponentBoards || game?.phase === "asking" || game?.phase === "voting" || game?.phase === "judgement" || game?.phase === "alliance";
   const activeInvite = game?.pendingInvite ?? null;
   const canVoteOnInvite = !!activeInvite && [...activeInvite.requestTeam, ...activeInvite.targetTeam].includes(userUid);
@@ -619,7 +625,7 @@ export default function TarotOnlineRoomPage() {
                     const canProposeTo = isCurrentAsker && !sameAlliance && myRole === "PLAYER";
                     const allianceEditable = !!isAllianceProposer && allianceMemberUids.has(uid);
                     return <div className="player-zone opponent-zone" key={uid} style={shouldShowOpponentBoards ? {gridColumn: `${(seatIndex % previewColumns) + 1} / span 1`, gridRow: `${Math.floor(seatIndex / previewColumns) + 1} / span 1`} : undefined}>
-                      <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>{sameAlliance ? "ALLIANCE MEMBER" : "PLAYER TABLE"}</small><small className="tarot-online-player-score">{playerPointTotal(uid)} POINTS</small></div>
+                      <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>{sameAlliance ? "ALLIANCE MEMBER" : "PLAYER TABLE"}</small></div>
                         {canProposeTo && <button type="button" className="gold-button tarot-online-join-alliance" onClick={() => void invitePlayer(uid)}>JOIN ALLIANCE</button>}
                         {allianceEditable && <button type="button" className="gold-button tarot-online-end-alliance" onClick={() => void endAllianceTurn()}>END TURN</button>}
                       </div>
@@ -646,7 +652,7 @@ export default function TarotOnlineRoomPage() {
                   })}
                 </div>}
                 {myRole !== "SPECTATOR" && !(room.status === "ACTIVE" && userUid && !playerOrder.includes(userUid)) && <div className="player-zone your-zone" style={{transform:shouldShowOpponentBoards ? "none" : "translate(-96px, 0px)", ...(shouldShowOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
-                  <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>{isAllianceMember ? "ALLIANCE MEMBER" : "YOUR TABLE"}</small><small className="tarot-online-player-score">{playerPointTotal(userUid)} POINTS</small></div>
+                  <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>{isAllianceMember ? "ALLIANCE MEMBER" : "YOUR TABLE"}</small></div>
                     {isCurrentAsker && <button type="button" className="quiet-button tarot-online-pass-turn" onClick={() => void passAllianceTurn()}>END TURN</button>}
                     {isAllianceProposer && <button type="button" className="gold-button tarot-online-end-alliance" onClick={() => void endAllianceTurn()}>END TURN</button>}
                   </div>
@@ -765,7 +771,13 @@ export default function TarotOnlineRoomPage() {
         {gameError && gameError !== "That placement would create an invalid connection." && <p role="alert" style={{ color: "#b65b5b", marginTop: 12 }}>{gameError}</p>}
         {canVoteOnInvite && !hasVotedOnInvite && myRole === "PLAYER"
           ? <div className="modal-actions"><button className="quiet-button" onClick={() => void voteOnInvite(false)}>REJECT</button><button className="gold-button" onClick={() => void voteOnInvite(true)}>ACCEPT</button></div>
-          : <p>Waiting for the remaining votes.</p>}
+          : <p>{hasVotedOnInvite ? "Waiting for them to respond…" : "Waiting for the remaining votes…"}</p>}
+      </section></div>}
+      {game?.allianceResultNotice && dismissedAllianceResultId !== game.allianceResultNotice.id && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="alertdialog" aria-modal="true" aria-labelledby="alliance-result-title">
+        <p className="panel-kicker">REQUEST DECLINED</p>
+        <h2 id="alliance-result-title">{game.allianceResultNotice.title}</h2>
+        <p>{game.allianceResultNotice.message}</p>
+        <button className="gold-button" onClick={() => setDismissedAllianceResultId(game.allianceResultNotice!.id)}>Continue</button>
       </section></div>}
       {game?.phase === "judgement" && activeInvite && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         {activeInvite.fromUid === userUid
