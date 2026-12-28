@@ -949,7 +949,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
         const existingIds = new Set(existing.map((item) => item.card.id));
         const playable = (hands[uid] ?? []).filter((card) => card.name !== "The Hanged Man" && card.name !== "Judgement");
         if (!playable.length) continue;
-        const best = bestAlliancePotential(playable, existing.length ? [existing] : []);
+        const best = bestAlliancePotential([...existing.map((item) => item.card), ...playable], existing.length ? [existing] : []);
         if (!best.field.length) continue;
         boards[uid] = best.field.map((item) => ({ ...item, ownerUid: uid }));
         const placedIds = new Set(best.field.filter((item) => !existingIds.has(item.card.id)).map((item) => item.card.id));
