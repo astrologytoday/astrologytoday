@@ -317,6 +317,14 @@ export default function TarotOnlineRoomPage() {
     router.push("/tarot-game/online");
   }
 
+  async function exitToLeaderboards() {
+    if (joined) {
+      try { await leaveTarotRoom(roomId); }
+      catch (leaveError) { setError(leaveError instanceof Error ? leaveError.message : "Unable to leave the room cleanly."); }
+    }
+    router.push("/tarot-game/online/leaderboards");
+  }
+
   async function sendChat(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = chatText.trim();
@@ -540,6 +548,7 @@ export default function TarotOnlineRoomPage() {
   ]);
   const isAllianceMember = allianceMemberUids.has(userUid);
   const isCurrentAsker = game?.phase === "asking" && game.currentAskerUid === userUid;
+  const playerPointTotal = (uid: string) => (prizePiles[uid] ?? []).reduce((sum, card) => sum + card.points, 0);
   const shouldShowOpponentBoards = showAllOpponentBoards || game?.phase === "asking" || game?.phase === "voting" || game?.phase === "judgement" || game?.phase === "alliance";
   const activeInvite = game?.pendingInvite ?? null;
   const canVoteOnInvite = !!activeInvite && [...activeInvite.requestTeam, ...activeInvite.targetTeam].includes(userUid);
@@ -610,7 +619,7 @@ export default function TarotOnlineRoomPage() {
                     const canProposeTo = isCurrentAsker && !sameAlliance && myRole === "PLAYER";
                     const allianceEditable = !!isAllianceProposer && allianceMemberUids.has(uid);
                     return <div className="player-zone opponent-zone" key={uid} style={shouldShowOpponentBoards ? {gridColumn: `${(seatIndex % previewColumns) + 1} / span 1`, gridRow: `${Math.floor(seatIndex / previewColumns) + 1} / span 1`} : undefined}>
-                      <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>{sameAlliance ? "ALLIANCE MEMBER" : "PLAYER TABLE"}</small></div>
+                      <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>{sameAlliance ? "ALLIANCE MEMBER" : "PLAYER TABLE"}</small><small className="tarot-online-player-score">{playerPointTotal(uid)} POINTS</small></div>
                         {canProposeTo && <button type="button" className="gold-button tarot-online-join-alliance" onClick={() => void invitePlayer(uid)}>JOIN ALLIANCE</button>}
                         {allianceEditable && <button type="button" className="gold-button tarot-online-end-alliance" onClick={() => void endAllianceTurn()}>END TURN</button>}
                       </div>
@@ -637,7 +646,7 @@ export default function TarotOnlineRoomPage() {
                   })}
                 </div>}
                 {myRole !== "SPECTATOR" && !(room.status === "ACTIVE" && userUid && !playerOrder.includes(userUid)) && <div className="player-zone your-zone" style={{transform:shouldShowOpponentBoards ? "none" : "translate(-96px, 0px)", ...(shouldShowOpponentBoards ? {gridColumn:`${(Math.max(0, previewSeatOrder.indexOf(userUid)) % previewColumns) + 1} / span 1`,gridRow:`${Math.floor(Math.max(0, previewSeatOrder.indexOf(userUid)) / previewColumns) + 1} / span 1`} : {})}}>
-                  <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>{isAllianceMember ? "ALLIANCE MEMBER" : "YOUR TABLE"}</small></div>
+                  <div className="zone-head"><span className="player-avatar">{(username || "P").charAt(0)}</span><div><strong>{username || "You"}</strong><small>{isAllianceMember ? "ALLIANCE MEMBER" : "YOUR TABLE"}</small><small className="tarot-online-player-score">{playerPointTotal(userUid)} POINTS</small></div>
                     {isCurrentAsker && <button type="button" className="quiet-button tarot-online-pass-turn" onClick={() => void passAllianceTurn()}>END TURN</button>}
                     {isAllianceProposer && <button type="button" className="gold-button tarot-online-end-alliance" onClick={() => void endAllianceTurn()}>END TURN</button>}
                   </div>
@@ -801,7 +810,7 @@ export default function TarotOnlineRoomPage() {
         })).sort((a, b) => b.points - a.points || b.cards - a.cards).map((entry, index) =>
           <div key={entry.uid}><span>{index + 1}. {displayNames[entry.uid] ?? "Player"}</span><strong>{entry.cards} cards · {entry.points} points</strong></div>
         )}</div>
-        <button className="gold-button" onClick={() => void exitRoom()}>RETURN TO LOBBY</button>
+        <button className="gold-button" onClick={() => void exitToLeaderboards()}>LEADERBOARDS</button>
       </section></div>}
       {room && firstNoticeOpen && game && <div className="game-modal-backdrop first-asking-backdrop"><section className="game-modal first-asking-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">THE FIRST MOVE</p><h2>{firstAskingName} is the first to start an alliance.</h2>
