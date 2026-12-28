@@ -1143,15 +1143,6 @@ export async function runTarotOnlineAITakeover(roomId: string) {
           state: { ...state }, excludedUid: target, skipHangedUid: holder,
           notice: { id: "hanged-ai-" + now, card: "The Hanged Man", actorUid: holder, targetUid: target },
         };
-        tx.set(systemMessageRef, {
-          uid: "system", username: "TAROCCHI",
-          text: (state.playerNames?.[holder] ?? "The AI") + " used The Hanged Man against " +
-            (state.playerNames?.[target] ?? "a winning player") + (endgamePriority
-              ? " because the deck is nearly exhausted."
-              : " because the expected prize share of " + Math.round(expectedShare) +
-                " points met its " + triggerThreshold + "-point threshold."),
-          system: true, createdAt: serverTimestamp(),
-        });
       } else {
         completion = { state: { ...state }, excludedUid: null, skipHangedUid: holder };
         tx.set(systemMessageRef, {
