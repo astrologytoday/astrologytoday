@@ -192,7 +192,7 @@ export default function TarotOnlineRoomPage() {
         const isFreshlyConnected = (uid: string) => {
           const player = players.find((entry) => entry.uid === uid);
           const lastSeen = player?.lastSeenAt?.toMillis() ?? player?.joinedAt?.toMillis() ?? 0;
-          return !!player && player.connected && !player.aiControlled && (!lastSeen || now - lastSeen < 25000);
+          return !!player && player.connected && !player.aiControlled && (!lastSeen || now - lastSeen < 45000);
         };
         const resolverUid = game.playerOrder.find((uid) => isFreshlyConnected(uid));
         if (resolverUid === userUid && now - lastAiCoordinatorCheckRef.current >= 5000) {
