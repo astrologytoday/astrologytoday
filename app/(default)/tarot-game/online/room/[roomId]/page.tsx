@@ -207,12 +207,6 @@ export default function TarotOnlineRoomPage() {
         if (resolverUid === userUid && ["asking", "voting", "judgement"].includes(game.phase) && game.phaseStartedAt && now >= game.phaseStartedAt.toMillis() + ONLINE_ALLIANCE_TIMER_MS) {
           void resolveTarotOnlineAllianceTimer(roomId, true).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to advance the alliance turn."));
         }
-        if (resolverUid === userUid && game.phase === "judgement" && game.pendingInvite?.fromUid && !isFreshlyConnected(game.pendingInvite.fromUid)) {
-          void resolveTarotOnlineJudgement(roomId, false, true).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Last Judgement."));
-        }
-        if (resolverUid === userUid && game.phase === "hanged" && game.hangedHolderUid && !isFreshlyConnected(game.hangedHolderUid)) {
-          void resolveTarotOnlineHangedMan(roomId, null, true).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve The Hanged Man."));
-        }
       }
     };
     updateClock();
