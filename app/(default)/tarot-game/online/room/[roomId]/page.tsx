@@ -623,6 +623,7 @@ export default function TarotOnlineRoomPage() {
                   {playerOrder.filter((uid) => uid !== userUid).map((uid) => {
                     const playerBoard = game?.boards[uid] ?? [];
                     const name = displayNames[uid] ?? "Player";
+                    const player = players.find((entry) => entry.uid === uid);
                     const seatIndex = previewSeatOrder.indexOf(uid);
                     const sameAlliance = myAlliance.includes(uid);
                     const canProposeTo = isCurrentAsker && !sameAlliance && myRole === "PLAYER";
