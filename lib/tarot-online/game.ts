@@ -745,6 +745,7 @@ export async function finishTarotOnlineAlliance(roomId: string, forceAuto = fals
 
 export async function resolveTarotOnlineAllianceTimer(roomId: string, proposerConnected: boolean) {
   const db = getDb(); const ref = gameRef(roomId);
+  const timeoutMessageRef = doc(collection(db, "tarotRooms", roomId, "messages"));
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref); if (!snap.exists()) return;
     const state = snap.data();
@@ -756,6 +757,13 @@ export async function resolveTarotOnlineAllianceTimer(roomId: string, proposerCo
 
     if (state.phase === "asking" || state.phase === "voting" || state.phase === "judgement") {
       if (!expired) return;
+      if (state.phase === "voting") {
+        tx.set(timeoutMessageRef, {
+          uid: "system", username: "TAROCCHI",
+          text: "The alliance invitation expired before both teams reached a majority. The asking turn has passed.",
+          system: true, createdAt: serverTimestamp(),
+        });
+      }
       if (next >= queue.length) {
         await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
       } else {
@@ -1119,7 +1127,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
     } else if (gameUpdate) tx.update(ref, gameUpdate);
 
     handUpdates.forEach(({ uid, cards }) => tx.update(handRef(roomId, uid), { cards, updatedAt: serverTimestamp() }));
-    if (handUpdates.length && !completion) tx.update(ref, { handCounts, updatedAt: serverTimestamp() });
+    if (handUpdates.length) tx.update(ref, { handCounts, updatedAt: serverTimestamp() });
     playerUpdates.forEach(({ ref: memberRef, data }) => tx.update(memberRef, data));
   });
 }
