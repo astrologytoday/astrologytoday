@@ -42,6 +42,7 @@ export type TarotOnlinePlayer = {
   joinedAt: Timestamp | null;
   lastSeenAt: Timestamp | null;
   connected: boolean;
+  aiControlled: boolean;
 };
 export type TarotOnlineRoom = {
   id: string;
@@ -61,6 +62,7 @@ const ROOM_COLLECTION = "tarotRooms";
 const USERNAME_COLLECTION = "tarotActiveUsernames";
 
 const ROOM_PRESENCE_GRACE_MS = 90_000;
+const ACTIVE_GAME_STALE_MS = 25_000;
 let abandonedRoomCleanupInFlight: Promise<number> | null = null;
 
 async function deleteCollectionDocuments(db: ReturnType<typeof getFirestore>, path: string[]) {
@@ -118,7 +120,10 @@ async function runAbandonedRoomCleanup(): Promise<number> {
       });
       const activePlayers = activeMembers.filter((member) => member.data().role === "PLAYER");
       const activeSpectators = activeMembers.filter((member) => member.data().role === "SPECTATOR");
+      const roomDataForPresence = currentRoom.data();
       const staleMembers = presentMembers.filter((member) => !activeMembers.some((active) => active.id === member.id));
+      const staleGamePlayers = roomDataForPresence.status === "ACTIVE" ? staleMembers.filter((member) => member.data().role === "PLAYER") : [];
+      const cleanupMembers = staleMembers.filter((member) => !staleGamePlayers.some((player) => player.id === member.id));
       const claimEntries = presentMembers.flatMap((member) => {
         const usernameLower = String(member.data().usernameLower ?? "");
         return usernameLower ? [{ member, ref: doc(db, USERNAME_COLLECTION, usernameLower) }] : [];
@@ -138,8 +143,9 @@ async function runAbandonedRoomCleanup(): Promise<number> {
         roomDeleted = true;
         return;
       }
-      releaseClaimsFor(staleMembers);
-      staleMembers.forEach((member) => transaction.delete(member.ref));
+      releaseClaimsFor(cleanupMembers);
+      cleanupMembers.forEach((member) => transaction.delete(member.ref));
+      staleGamePlayers.forEach((member) => transaction.update(member.ref, { connected: false, aiControlled: true, aiControlledAt: serverTimestamp() }));
       const roomData = currentRoom.data();
       const activeCreator = activePlayers.some((member) => member.id === roomData.creatorUid);
       const nextCreator = activeCreator ? null : [...activePlayers].sort((a, b) => {
@@ -147,9 +153,9 @@ async function runAbandonedRoomCleanup(): Promise<number> {
         const bTime = b.data().joinedAt instanceof Timestamp ? b.data().joinedAt.toMillis() : 0;
         return aTime - bTime;
       })[0];
-      if (staleMembers.length > 0 || Number(roomData.playerCount ?? 0) !== activePlayers.length || Number(roomData.spectatorCount ?? 0) !== activeSpectators.length || nextCreator) {
+      if (cleanupMembers.length > 0 || staleGamePlayers.length > 0 || Number(roomData.playerCount ?? 0) !== (roomData.status === "ACTIVE" ? presentMembers.filter((member) => member.data().role === "PLAYER").length : activePlayers.length) || Number(roomData.spectatorCount ?? 0) !== activeSpectators.length || nextCreator) {
         const update: Record<string, unknown> = {
-          playerCount: activePlayers.length,
+          playerCount: roomData.status === "ACTIVE" ? presentMembers.filter((member) => member.data().role === "PLAYER").length : activePlayers.length,
           spectatorCount: activeSpectators.length,
           updatedAt: serverTimestamp(),
         };
@@ -439,7 +445,7 @@ export async function joinTarotRoom(roomId: string, username: string, role: "PLA
     const settings = room.settings as TarotRoomSettings;
 
     if (playerSnapshot.exists()) {
-      transaction.update(playerRef, { connected: true, lastSeenAt: serverTimestamp() });
+      transaction.update(playerRef, { connected: true, aiControlled: false, aiControllerUid: null, lastSeenAt: serverTimestamp() });
       return;
     }
 
@@ -452,6 +458,7 @@ export async function joinTarotRoom(roomId: string, username: string, role: "PLA
         usernameLower: normalized.usernameLower,
         role,
         connected: true,
+        aiControlled: false,
         joinedAt: serverTimestamp(),
       });
       const nextPlayerCount = Number(room.playerCount ?? 0) + 1;
@@ -499,6 +506,7 @@ export function watchTarotRoomPlayers(
         joinedAt: data.joinedAt instanceof Timestamp ? data.joinedAt : null,
         lastSeenAt: data.lastSeenAt instanceof Timestamp ? data.lastSeenAt : null,
         connected: Boolean(data.connected),
+        aiControlled: Boolean(data.aiControlled),
       };
     })),
     (error) => onError?.(error),
@@ -553,7 +561,7 @@ export function startTarotPresenceHeartbeat(roomId: string, username: string) {
   };
 
   void beat();
-  const interval = window.setInterval(() => void beat(), 30_000);
+  const interval = window.setInterval(() => void beat(), 10_000);
   return () => {
     stopped = true;
     window.clearInterval(interval);
@@ -594,6 +602,14 @@ export async function leaveTarotRoom(roomId: string) {
     const member = memberSnap.data();
     releasedUsername = String(member.username ?? "");
     const isPlayer = member.role === "PLAYER";
+    if (isPlayer && room.status === "ACTIVE") {
+      transaction.update(memberRef, {
+        connected: false, aiControlled: true, leftAt: serverTimestamp(),
+        aiControlledAt: serverTimestamp(), lastSeenAt: serverTimestamp(),
+      });
+      releasedUsername = String(member.username ?? "");
+      return;
+    }
     const nextCreator = existingMembers.docs
       .filter((item) => item.id !== user.uid && item.data().role === "PLAYER")
       .sort((a, b) => {
