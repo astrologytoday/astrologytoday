@@ -797,7 +797,7 @@ export async function resolveTarotOnlineHangedMan(roomId: string, excludedUid: s
     const cards = (handSnap.data()?.cards ?? []) as OnlineTarotCard[];
     if (excludedUid && !(state.hangedTargets as string[]).includes(excludedUid)) throw new Error("Choose a member of the winning alliance.");
     const notice = excludedUid ? { id: "hanged-" + Date.now(), card: "The Hanged Man", actorUid: holder, targetUid: excludedUid } : null;
-    await completeAskingInTransaction(tx, roomId, state, excludedUid, "*", notice);
+    await completeAskingInTransaction(tx, roomId, state, excludedUid, holder, notice);
     if (excludedUid) {
       const remainingCards = cards.filter((card) => card.name !== "The Hanged Man");
       tx.update(hand, { cards: remainingCards, updatedAt: serverTimestamp() });
@@ -1060,7 +1060,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
       };
     } else if (state.phase === "hanged" && staleUids.includes(String(state.hangedHolderUid ?? ""))) {
       // The AI declines to use The Hanged Man rather than arbitrarily targeting a teammate.
-      completion = { state: { ...state }, excludedUid: null, skipHangedUid: "*" };
+      completion = { state: { ...state }, excludedUid: null, skipHangedUid: String(state.hangedHolderUid) };
     }
 
     if (completion) {
