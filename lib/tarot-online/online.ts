@@ -557,6 +557,15 @@ export function startTarotPresenceHeartbeat(roomId: string, username: string) {
             ...(wasAiControlled ? { aiBuildRound: null } : {}),
             lastSeenAt: serverTimestamp(),
           });
+          if (wasAiControlled) {
+            transaction.set(doc(collection(db, ROOM_COLLECTION, roomId, "messages")), {
+              uid: "system",
+              username: "TAROCCHI",
+              text: String(player.data().username ?? "A player") + " has reconnected.",
+              system: true,
+              createdAt: serverTimestamp(),
+            });
+          }
         }
       });
     } catch {
