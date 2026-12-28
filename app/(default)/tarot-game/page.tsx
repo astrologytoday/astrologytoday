@@ -2391,8 +2391,8 @@ export default function TarotGamePage() {
         </section>
       </div>}
       {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor === "You"
-        ? "You were rejected from forming an alliance and used The Last Judgement card."
-        : hangedAlert.actor + " was rejected from forming an alliance and used The Last Judgement card."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
+        ? "You can now form an alliance with " + hangedAlert.target + "."
+        : hangedAlert.actor + " can now form an alliance with " + (hangedAlert.target === "You" ? "you" : hangedAlert.target) + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
       <audio ref={musicRef} src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/Tarocchi%20Music.mp3" loop preload="auto" />
       <header className="tarot-topbar">
         <a className="tarot-moon-logo tarot-dharma-link" href="/tarocchi-wheel" aria-label="Open the Tarocchi card connections page" title="Card connections" style={{ width: 53, height: 53, fontSize: 41.34, transform: "translate(-5px, 4px)" }} onClick={(event) => event.stopPropagation()}>☽</a>
