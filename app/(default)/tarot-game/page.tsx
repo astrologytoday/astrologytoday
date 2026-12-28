@@ -1,11 +1,11 @@
 "use client";
 
 import { type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
-import "./tarot-game.css";
+import "./tarocchi.css";
 import { useRouter } from "next/navigation";
 import { attachTarotUsernameExitCleanup, claimTarotUsername, createTarotRoom } from "../../../lib/tarot-online/online";
 
-import { type TarotCardData, sortHand, sortNewlyDealtCards, buildDeck, hasPlayableCards, shuffle, canConnect, formatCardConnections, displayCardTitle, cardInfoSymbols, normalizeCardName, riderWaiteDescription, CardFace } from "../../../lib/tarot-game/shared";
+import { type TarotCardData, sortHand, sortNewlyDealtCards, buildDeck, hasPlayableCards, shuffle, canConnect, formatCardConnections, displayCardTitle, cardInfoSymbols, normalizeCardName, riderWaiteDescription, CardFace } from "../../../lib/tarocchi/shared";
 
 type PlacedCard = { card: TarotCardData; cell: number; originalCell?: number; originalOwner?: string };
 type AIPlayer = { id: string; name: string; hand: TarotCardData[]; cards: TarotCardData[]; points: number; field?: PlacedCard[] };
@@ -661,7 +661,7 @@ export default function TarotGamePage() {
       window.localStorage.setItem("tarot-online-username-v1", claimed.username);
       setOnlineUsername(claimed.username);
       setOnlineEntryOpen(false);
-      router.push("/tarot-game/online");
+      router.push("/tarocchi/online");
     } catch (error) {
       setOnlineUsernameError(error instanceof Error ? error.message : "Unable to reserve that username. Please try again.");
     } finally {
@@ -684,7 +684,7 @@ export default function TarotGamePage() {
         deckCount: onlineDeckCount,
       });
       window.localStorage.setItem("tarot-online-username-v1", room.username);
-      router.push("/tarot-game/online/room/" + room.roomId);
+      router.push("/tarocchi/online/room/" + room.roomId);
     } catch (error) {
       setOnlineUsernameError(error instanceof Error ? error.message : "Unable to create the room. Please try again.");
     } finally {
@@ -2305,11 +2305,10 @@ export default function TarotGamePage() {
       return next;
     });
     const allHeldCards = [...hand, ...aiPlayers.flatMap((player) => player.hand)];
-    const playableCardsRemain = hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand));
-    // Special-effect cards alone do not keep a player active. If only one
-    // player has playable cards left, the game ends after this resolution.
-    const playersStillHoldingPlayableCards = [hand, ...aiPlayers.map((player) => player.hand)].filter((cards) => hasPlayableCards(cards)).length;
-    const finalRound = playersStillHoldingPlayableCards <= 1 || (deck.length === 0 && !playableCardsRemain);
+    // The game cannot end while cards remain in the draw pile. Once it is
+    // empty, finish only when no more than one player still holds cards.
+    const playersStillHoldingCards = [hand, ...aiPlayers.map((player) => player.hand)].filter((cards) => cards.length > 0).length;
+    const finalRound = deck.length === 0 && playersStillHoldingCards <= 1;
     // End after this prize resolution if only one player still has cards in hand,
     // so the game never enters a round with just one active player. Also end when
     // the deck is empty and no playable cards remain.
@@ -2333,10 +2332,11 @@ export default function TarotGamePage() {
       : "The winning team received all eligible cards from every player's board, including unconnected cards and additional strings. Played wild cards went to the trash. Prize cards were dealt evenly and randomly among the winning team.");
   }
   function finishGame() {
-    const playableCardsRemain = hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand));
-    const playersStillHoldingPlayableCards = [hand, ...aiPlayers.map((player) => player.hand)].filter((cards) => hasPlayableCards(cards)).length;
-    if (!gameEnding && deck.length > 0 && playersStillHoldingPlayableCards > 1 && playableCardsRemain) {
-      announce("The game continues because more than one player still has cards to play.");
+    const playersStillHoldingCards = [hand, ...aiPlayers.map((player) => player.hand)].filter((cards) => cards.length > 0).length;
+    if (!gameEnding && (deck.length > 0 || playersStillHoldingCards > 1)) {
+      announce(deck.length > 0
+        ? "The game continues because there are still cards in the deck."
+        : "The game continues because more than one player still has cards in hand.");
       startRound(round + 1);
       return;
     }
@@ -2355,7 +2355,7 @@ export default function TarotGamePage() {
     setPhase("gameover");
     setStarted(false);
     playGameSound("win");
-    announce("The game has ended because only one player remained with cards, or no playable cards remained. Final scores are based on each player's own Prize Card Pile.");
+    announce("The game has ended because the deck is empty and no more than one player has cards remaining. Final scores are based on each player's own Prize Card Pile.");
   }
 
   function chooseHangedTarget(name: string) {
@@ -2378,6 +2378,8 @@ export default function TarotGamePage() {
   }
 
   const opponentNames = ["North Star", "Moon Garden", "The Seeker", "Sun Keeper", "Wild Rose", "The Oracle", "Stargazer"];
+  const playersHoldingCards = [hand, ...aiPlayers.map((player) => player.hand)].filter((cards) => cards.length > 0).length;
+  const shouldContinueGame = !gameEnding && (deck.length > 0 || playersHoldingCards > 1);
 
   return (
     <main className="tarot-game-shell" onClick={(event) => { const target = event.target; if (!(target instanceof HTMLElement)) return; if (target.closest(".card-information-overview")) return; if (target.closest(".prize-pile-gallery")) return; if (target.closest(".tarot-card") && !target.closest(".hand-cards")) playGameSound("card"); else if (target.closest("button") && !target.closest(".tarot-card")) playGameSound(target.closest(".game-modal") ? "click" : "button"); }}>
@@ -2388,7 +2390,9 @@ export default function TarotGamePage() {
           <button className="gold-button" onClick={closeFirstAskingNotice}>Continue</button>
         </section>
       </div>}
-      {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor + " was rejected and used The Last Judgement to force the legal connection with " + hangedAlert.target + "."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
+      {hangedAlert && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="hanged-alert-title"><div className="hanged-alert-card"><p className="panel-kicker">SPECIAL CARD PLAYED</p><h2 id="hanged-alert-title">{hangedAlert.card}</h2><p><strong>{hangedAlert.actor}</strong> used {hangedAlert.card} against <strong>{hangedAlert.target === "You" ? "you" : hangedAlert.target}</strong>.</p><p>{hangedAlert.card === "The Hanged Man" ? hangedAlert.target + (hangedAlert.target === "You" ? " have" : " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile." : hangedAlert.actor === "You"
+        ? "You were rejected from forming an alliance and used The Last Judgement card."
+        : hangedAlert.actor + " was rejected from forming an alliance and used The Last Judgement card."}</p><button className="gold-button" onClick={() => setHangedAlert(null)}>Continue</button></div></div>}
       <audio ref={musicRef} src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/Tarocchi%20Music.mp3" loop preload="auto" />
       <header className="tarot-topbar">
         <a className="tarot-moon-logo tarot-dharma-link" href="/tarocchi-wheel" aria-label="Open the Tarocchi card connections page" title="Card connections" style={{ width: 53, height: 53, fontSize: 41.34, transform: "translate(-5px, 4px)" }} onClick={(event) => event.stopPropagation()}>☽</a>
@@ -2432,7 +2436,7 @@ export default function TarotGamePage() {
             {started && !locked && <button className="quiet-button" onClick={endBuilding}>End building phase</button>}
             {(phase === "asking" || phase === "joining") && <button className="quiet-button" onClick={phase === "joining" ? finishJoining : finishAsking}>End turn</button>}
             {phase === "ai-asking" && <p className="asking-turn-label">{askingCursor < askingQueue.length ? (aiPlayers.find((player) => player.id === askingQueue[askingCursor])?.name ?? "Next computer") + " is considering an alliance…" : "All computer turns are complete. Resolving the winning team."}</p>}
-            {phase === "results" && (!gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand)))
+            {phase === "results" && (shouldContinueGame
               ? <button className="quiet-button" onClick={() => startRound(round + 1)}>Continue playing / deal next round</button>
               : <button className="quiet-button" onClick={finishGame}>Finish game and reveal winner</button>)}
             
@@ -2537,7 +2541,7 @@ export default function TarotGamePage() {
         </div>
       </section>
 
-      {showRules && <div className="game-modal-backdrop rules-backdrop"><section className="game-modal rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-rules-title"><div className="rules-text"><h2 id="tarot-rules-title">GAMEPLAY</h2><ol><li>Seven cards are dealt to each player at the start of each round, except for the first round when nine cards are dealt.</li><li>Each player places cards on their grid to form connections. Connections are formed either vertically or horizontally.</li><li>Once everyone has placed their desired cards on their grids or the timer runs out, players can now connect their cards with one another to form teams. Players must follow a turn order when asking another player or team to form an alliance. Each player can choose to form a team or remain alone.</li><li>The person or team who has the string of cards with the highest points wins the round.</li><li>Grids are cleared, and all cards from the grids are shuffled and distributed to the winners as prize cards.</li><li>Rounds continue until only one person has cards left in their hand, at which point the game is over.</li><li>At the end of the game, each player counts the number of points in their prize pile. The person with the highest number of points is declared the winner.</li></ol><h2>CARD CONNECTIONS</h2><ol><li>Numerically, cards are grouped by II, III, IV, versus V, VI, VII, versus VIII, IX, X.</li><li>Suits are grouped by Swords &amp; Wands versus Cups &amp; Pentacles, e.g., the Knight of Swords can connect with the Knight of Wands.</li><li>Any card that is a II, III, or IV of Swords or Wands can be matched with any other card that is a II, III, or IV of Swords or Wands.</li><li>The Major Arcana cards are grouped by sign and planet. Any card that represents a planet will connect with a sign that belongs to the same planet and vice versa.</li><li>Any card that represents a sign will connect to a card that represents its own sign or its sister sign, e.g., Libra cards will match with Aries cards.</li></ol><h2>WILD CARDS</h2><ul><li><strong>The Fool:</strong> The Fool cannot connect to more than two cards, but can connect any two cards.</li><li><strong>The Hanged Man:</strong> After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile.</li><li><strong>The Last Judgement:</strong> If rejected from joining an alliance, the holder can enact this card to force the alliance.</li></ul><h2>RULES</h2><ol><li>Aces and Pages can connect to any card of the same suit.</li><li>You cannot put the Hanged Man or The Last Judgement cards on your grid unless they are the only cards in your hand.</li><li>Cards can connect with up to four other cards, one for each side of the card; except for The Fool, which can only connect two cards.</li><li>Aces, Pages, and Major Arcana cards cannot connect with themselves.</li><li>Cards can be arranged in any way on a grid, but only the string of cards with the highest points counts towards the player or team’s final score for each round. Unconnected cards and strings with lower points value are not counted towards the player or team’s final score.</li><li>If a player has already formed an alliance by the time their turn comes around, any decision to form further alliances must be approved by a majority vote of the team members.</li><li>If two or more players have the same amount of points at the end of a round, the round ends in a tie and all prize cards go to the trash pile.</li><li>Prize cards are dealt to winners in turn order until they run out.</li></ol><h2>CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div></div><button className="gold-button" onClick={() => setShowRules(false)}>Close</button></section></div>}
+      {showRules && <div className="game-modal-backdrop rules-backdrop"><section className="game-modal rules-modal" role="dialog" aria-modal="true" aria-labelledby="tarot-rules-title"><div className="rules-text"><h2 id="tarot-rules-title">GAMEPLAY</h2><ol><li>Seven cards are dealt to each player at the start of each round, except for the first round when nine cards are dealt.</li><li>Each player places cards on their grid to form connections. Connections are formed either vertically or horizontally.</li><li>Once everyone has placed their desired cards on their grids or the timer runs out, players can now connect their cards with one another to form teams. Players must follow a turn order when asking another player or team to form an alliance. Each player can choose to form a team or remain alone.</li><li>The person or team who has the string of cards with the highest points wins the round.</li><li>Grids are cleared, and all cards from the grids are shuffled and distributed to the winners as prize cards.</li><li>Rounds continue until the deck is empty and no more than one player has cards left in their hand.</li><li>At the end of the game, each player counts the number of points in their prize pile. The person with the highest number of points is declared the winner.</li></ol><h2>CARD CONNECTIONS</h2><ol><li>Numerically, cards are grouped by II, III, IV, versus V, VI, VII, versus VIII, IX, X.</li><li>Suits are grouped by Swords &amp; Wands versus Cups &amp; Pentacles, e.g., the Knight of Swords can connect with the Knight of Wands.</li><li>Any card that is a II, III, or IV of Swords or Wands can be matched with any other card that is a II, III, or IV of Swords or Wands.</li><li>The Major Arcana cards are grouped by sign and planet. Any card that represents a planet will connect with a sign that belongs to the same planet and vice versa.</li><li>Any card that represents a sign will connect to a card that represents its own sign or its sister sign, e.g., Libra cards will match with Aries cards.</li></ol><h2>WILD CARDS</h2><ul><li><strong>The Fool:</strong> The Fool cannot connect to more than two cards, but can connect any two cards.</li><li><strong>The Hanged Man:</strong> After a round has finished and prize cards are about to be distributed to the winners, the holder can enact this card to exclude one person from collecting prizes. Their prizes instead go to the trash pile.</li><li><strong>The Last Judgement:</strong> If rejected from joining an alliance, the holder can enact this card to force the alliance.</li></ul><h2>RULES</h2><ol><li>Aces and Pages can connect to any card of the same suit.</li><li>You cannot put the Hanged Man or The Last Judgement cards on your grid unless they are the only cards in your hand.</li><li>Cards can connect with up to four other cards, one for each side of the card; except for The Fool, which can only connect two cards.</li><li>Aces, Pages, and Major Arcana cards cannot connect with themselves.</li><li>Cards can be arranged in any way on a grid, but only the string of cards with the highest points counts towards the player or team’s final score for each round. Unconnected cards and strings with lower points value are not counted towards the player or team’s final score.</li><li>If a player has already formed an alliance by the time their turn comes around, any decision to form further alliances must be approved by a majority vote of the team members.</li><li>If two or more players have the same amount of points at the end of a round, the round ends in a tie and all prize cards go to the trash pile.</li><li>Prize cards are dealt to winners in turn order until they run out.</li></ol><h2>CARD POINTS</h2><div className="rules-points-list"><div><span>MAJOR ARCANA</span><strong>8 points</strong></div><div><span>ROYALS</span><strong>5 points</strong></div><div><span>ACES</span><strong>5 points</strong></div><div><span>PAGES</span><strong>2 points</strong></div><div><span>NUMERALS</span><strong>1 point</strong></div><div><span>WILD CARDS</span><strong>0 points</strong></div></div></div><button className="gold-button" onClick={() => setShowRules(false)}>Close</button></section></div>}
       {onlineEntryOpen && <div className="game-modal-backdrop online-entry-backdrop"><section className="game-modal online-entry-modal" role="dialog" aria-modal="true" aria-labelledby="online-entry-title"><h2 id="online-entry-title">PLAY ONLINE</h2>{!onlineCreateOpen && !onlineJoinOpen ? <div className="online-entry-actions"><button className="gold-button" onClick={() => setOnlineJoinOpen(true)}>JOIN ROOM</button><button className="gold-button" onClick={() => setOnlineCreateOpen(true)}>CREATE ROOM</button></div> : onlineJoinOpen ? <div className="online-create-form"><label className="setup-label" htmlFor="online-join-username">Create your username</label><input id="online-join-username" maxLength={12} value={onlineUsername} onChange={(event) => { setOnlineUsername(event.target.value); setOnlineUsernameError(""); }} placeholder="Enter your name" autoComplete="nickname" />{onlineUsernameError && <p className="online-form-error" role="alert">{onlineUsernameError}</p>}<button className="gold-button" onClick={handleJoinOnlineLobby} disabled={onlineJoinBusy}>{onlineJoinBusy ? "PLEASE WAIT…" : "ENTER LOBBY"}</button></div> : <div className="online-create-form"><label className="setup-label" htmlFor="online-username">Username</label><input id="online-username" maxLength={12} value={onlineUsername} onChange={(event) => { setOnlineUsername(event.target.value); setOnlineUsernameError(""); }} placeholder="Enter your name" autoComplete="nickname" />{onlineUsernameError && <p className="online-form-error" role="alert">{onlineUsernameError}</p>}<label className="setup-label" htmlFor="online-player-count">Number of players</label><select id="online-player-count" value={onlinePlayerCount} onChange={(event) => setOnlinePlayerCount(Number(event.target.value))}>{[3,4,5,6,7,8].map((count) => <option key={count} value={count}>{count} players</option>)}</select><label className="setup-label" htmlFor="online-timer">Timer</label><select id="online-timer" value={onlineTimerMinutes} onChange={(event) => setOnlineTimerMinutes(Number(event.target.value))}>{[1,2,3,4,5].map((minutes) => <option key={minutes} value={minutes}>{minutes} minute{minutes===1?"":"s"}</option>)}</select><label className="setup-label" htmlFor="online-decks">Number of decks</label><select id="online-decks" value={onlineDeckCount} onChange={(event) => setOnlineDeckCount(Number(event.target.value))}>{[1,2,3,4].map((count) => <option key={count} value={count}>{count} {count===1?"deck":"decks"}</option>)}</select><button className="gold-button" onClick={handleCreateOnlineRoom} disabled={onlineCreateBusy}>{onlineCreateBusy ? "CREATING ROOM…" : "CREATE ROOM"}</button></div>}<button className="quiet-button" onClick={() => { setOnlineEntryOpen(false); setOnlineCreateOpen(false); setOnlineJoinOpen(false); setOnlineUsernameError(""); }}>Cancel</button></section></div>}{showResetConfirm && <div className="game-modal-backdrop reset-confirm-backdrop"><section className="game-modal reset-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="reset-confirm-title"><h2 id="reset-confirm-title">Are you sure you want to reset the game?</h2><div className="reset-confirm-actions"><button className="gold-button" onClick={resetGame}>YES</button><button className="quiet-button" onClick={() => setShowResetConfirm(false)}>NO</button></div></section></div>}
 
       {(allianceNotice || phase === "ai-invite" || phase === "judgement" || phase === "hanged" || phase === "exclude" || phase === "ask-rejected" || phase === "ask-feedback" || (phase === "results" && !roundResultsMinimized) || phase === "gameover" || prizePileViewer || trashPileViewer || deckViewer) && <div className="game-modal-backdrop">
@@ -2586,8 +2590,8 @@ export default function TarotGamePage() {
             <p>{trashPile.length} cards in the trash pile. The playing fields remain visible so you can inspect every card before continuing.</p>
               {excludedPlayer && hangedBy && <p>{hangedBy} used The Hanged Man against {excludedPlayer === "You" ? "you" : excludedPlayer}. {excludedPlayer === "You" ? "You collected no prize points this round." : excludedPlayer + " collected no prize points this round."} Their share went to the trash.</p>}
             {excludedPlayer && !hangedBy && <p>{excludedPlayer} was excluded by The Hanged Man; their share went to the trash.</p>}
-            <button className="gold-button" onClick={() => !gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand))) ? startRound(round + 1) : finishGame()}>
-              {!gameEnding && (deck.length > 0 || hasPlayableCards(hand) || aiPlayers.some((player) => hasPlayableCards(player.hand))) ? "Continue playing" : "Finish game and reveal winner"}
+            <button className="gold-button" onClick={() => shouldContinueGame ? startRound(round + 1) : finishGame()}>
+              {shouldContinueGame ? "Continue playing" : "Finish game and reveal winner"}
             </button>
           </>}
           {deckViewer && <>
