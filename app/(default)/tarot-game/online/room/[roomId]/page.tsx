@@ -177,6 +177,8 @@ export default function TarotOnlineRoomPage() {
   useEffect(() => {
     if (game?.phase !== "alliance") setAllianceSelectedCard(null);
     if (game?.phase !== "hanged") setHangedTargetsOpen(false);
+    // Placement errors belong to the building phase, not later decision dialogs.
+    if (game?.phase === "voting" || game?.phase === "judgement" || game?.phase === "hanged") setGameError("");
   }, [game?.phase]);
 
   useEffect(() => {
@@ -757,18 +759,16 @@ export default function TarotOnlineRoomPage() {
           : <p>Waiting for the remaining votes.</p>}
       </section></div>}
       {game?.phase === "judgement" && activeInvite && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
-        <p className="panel-kicker">REQUEST DECLINED</p><h2>{activeInvite.targetTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ")} rejected your request to join</h2>
         {activeInvite.fromUid === userUid
-          ? <><p>You still hold The Last Judgement. Would you like to use it?</p><div className="modal-actions"><button className="quiet-button" onClick={() => void resolveTarotOnlineJudgement(roomId, false)}>No</button><button className="gold-button" onClick={() => void resolveTarotOnlineJudgement(roomId, true)}>Use The Last Judgement</button></div></>
-          : <p>{displayNames[activeInvite.fromUid] ?? "The proposer"} is deciding whether to use The Last Judgement.</p>}
+          ? <><p className="panel-kicker">REQUEST DECLINED</p><h2>{activeInvite.targetTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ")} rejected your request to join</h2><p>You still hold The Last Judgement. Would you like to use it?</p><div className="modal-actions"><button className="quiet-button" onClick={() => void resolveTarotOnlineJudgement(roomId, false)}>No</button><button className="gold-button" onClick={() => void resolveTarotOnlineJudgement(roomId, true)}>Use The Last Judgement</button></div></>
+          : <p>A player is deciding whether or not to use a Special Card.</p>}
       </section></div>}
-      {game?.phase === "hanged" && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true" aria-labelledby="online-hanged-title">
-        <p className="panel-kicker">SPECIAL CARD</p><h2 id="online-hanged-title">Use Hanged Man?</h2>
+      {game?.phase === "hanged" && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         {game.hangedHolderUid === userUid
-          ? <><p>Choose whether to prevent one member of the winning team from receiving prize cards this round.</p>{!hangedTargetsOpen
+          ? <><p className="panel-kicker">SPECIAL CARD</p><h2>Use Hanged Man?</h2><p>Choose whether to prevent one member of the winning team from receiving prize cards this round.</p>{!hangedTargetsOpen
             ? <div className="modal-actions"><button className="quiet-button" onClick={() => void resolveHanged(null)}>No</button><button className="gold-button" onClick={() => setHangedTargetsOpen(true)}>Yes</button></div>
             : <><p>Choose a player to exclude. Their share of the prize cards will go to the trash.</p><div className="exclude-options">{game.hangedTargets.map((uid) => <button key={uid} className="ask-button" onClick={() => void resolveHanged(uid)}>{displayNames[uid] ?? "Player"}</button>)}</div></>}</>
-          : <p>{displayNames[game.hangedHolderUid ?? ""] ?? "A player"} is deciding whether to use The Hanged Man.</p>}
+          : <p>A player is deciding whether or not to use a Special Card.</p>}
       </section></div>}
       {game?.phase === "results" && !trashViewerOpen && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">ROUND COMPLETE</p>
