@@ -1004,7 +1004,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
           votesChanged = true;
         }
       }
-      if (!votesChanged) return;
+      if (votesChanged) {
       const countVotes = (team: string[]) => {
         const yes = team.filter((uid) => votes[uid] === true).length;
         const no = team.filter((uid) => votes[uid] === false).length;
@@ -1027,6 +1027,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
           pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp(),
         };
       } else gameUpdate = { pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() };
+      }
     } else if (state.phase === "judgement" && state.pendingInvite && staleUids.includes(String(state.pendingInvite.fromUid))) {
       const invite = state.pendingInvite as OnlineInvite;
       const proposer = invite.fromUid;
