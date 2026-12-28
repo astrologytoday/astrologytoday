@@ -766,7 +766,7 @@ export default function TarotOnlineRoomPage() {
         {trashPileCards.length ? <div className="prize-pile-gallery">{trashPileCards.map((card, index) => <div key={card.id + "-trash-" + index}><CardFace card={card as TarotCardData} /><small>{card.name} · {card.points} pts</small></div>)}</div> : <p className="tarot-online-empty-pile">The trash pile is empty.</p>}
         <button className="quiet-button" onClick={() => setTrashViewerOpen(false)}>Close trash pile</button>
       </section></div>}
-      {game?.phase === "voting" && activeInvite && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
+      {game?.phase === "voting" && activeInvite && canVoteOnInvite && (!hasVotedOnInvite || activeInvite.fromUid === userUid) && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">ALLIANCE INVITATION</p>
         <h2>{displayNames[activeInvite.fromUid] ?? "A player"} proposes an alliance</h2>
         <p>{activeInvite.requestTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ")} invited {activeInvite.targetTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ")}.</p>
@@ -778,7 +778,7 @@ export default function TarotOnlineRoomPage() {
           ? <div className="modal-actions"><button className="quiet-button" onClick={() => void voteOnInvite(false)}>REJECT</button><button className="gold-button" onClick={() => void voteOnInvite(true)}>ACCEPT</button></div>
           : <p>{hasVotedOnInvite ? "Waiting for them to respond…" : "Waiting for the remaining votes…"}</p>}
       </section></div>}
-      {game?.phase === "judgement" && activeInvite && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
+      {game?.phase === "judgement" && activeInvite && activeInvite.fromUid === userUid && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         {activeInvite.fromUid === userUid
           ? <><p className="panel-kicker">REQUEST DECLINED</p>
             <h2>{[...(activeInvite.requestTeam.filter((uid) => activeInvite.votes[uid] === false).length > activeInvite.requestTeam.length - (Math.floor(activeInvite.requestTeam.length / 2) + 1) ? [activeInvite.requestTeam] : []), ...(activeInvite.targetTeam.filter((uid) => activeInvite.votes[uid] === false).length > activeInvite.targetTeam.length - (Math.floor(activeInvite.targetTeam.length / 2) + 1) ? [activeInvite.targetTeam] : [])].map((team) => team.map((uid) => displayNames[uid] ?? "Player").join(" + ")).join(" + ")} rejected your request to join</h2>
@@ -807,7 +807,7 @@ export default function TarotOnlineRoomPage() {
         <p>{trashPileCards.length} cards in the trash pile. The playing fields remain visible so you can inspect every card before continuing.</p>
         <div className="modal-actions"><button className="gold-button" onClick={() => void continueRound()}>{game.finalRound ? "Finish game and reveal winner" : "Continue playing"}</button></div>
       </section></div>}
-      {game?.allianceResultNotice && dismissedAllianceResultId !== game.allianceResultNotice.id && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="alertdialog" aria-modal="true" aria-labelledby="alliance-result-title">
+      {game?.allianceResultNotice && game.allianceResultNotice.requesterUid === userUid && dismissedAllianceResultId !== game.allianceResultNotice.id && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="alertdialog" aria-modal="true" aria-labelledby="alliance-result-title">
         <p className="panel-kicker">REQUEST DECLINED</p>
         <h2 id="alliance-result-title">{game.allianceResultNotice.rejectedBy} rejected your request to join</h2>
         <p>Your asking turn is complete.</p>
