@@ -615,7 +615,7 @@ export async function moveTarotOnlineAllianceCard(roomId: string, fromUid: strin
   });
 }
 
-async function completeAskingInTransaction(tx: any, roomId: string, state: Record<string, any>, excludedUid: string | null = null, skipHangedUid: string | null = null) {
+async function completeAskingInTransaction(tx: any, roomId: string, state: Record<string, any>, excludedUid: string | null = null, skipHangedUid: string | null = null, specialCardNotice: Record<string, string> | null = null) {
   const engine = engineRef(roomId);
   const engineSnap = await tx.get(engine);
   const privateData = engineSnap.data() ?? {};
@@ -637,7 +637,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   if (winners.length !== 1) {
     const cards = Object.values(boards).flat().map((item) => item.card);
     tx.update(engine, { trashPile: [...trashPile, ...cards], prizePiles, drawPile });
-    tx.update(gameRef(roomId), { phase: "results", winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: winners.length > 1, finalRound, trashPileCount: trashPile.length + cards.length, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
+    tx.update(gameRef(roomId), { phase: "results", winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: winners.length > 1, finalRound, trashPileCount: trashPile.length + cards.length, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, ...(specialCardNotice ? { specialCardNotice } : {}), updatedAt: serverTimestamp() });
     return;
   }
   const winningMembers = winners[0].members;
@@ -672,6 +672,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
     phase: "results", winningTeam: winningMembers, roundAwards: awards, roundPrizeCounts: counts, roundTie: false,
     hangedHolderUid: null, hangedTargets: [], trashPileCount: nextTrash.length,
     allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null,
+    ...(specialCardNotice ? { specialCardNotice } : {}),
     finalRound, updatedAt: serverTimestamp(),
   });
 }
@@ -704,19 +705,47 @@ export async function resolveTarotOnlineAllianceTimer(roomId: string, proposerCo
   const db = getDb(); const ref = gameRef(roomId);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref); if (!snap.exists()) return;
-    const state = snap.data(); if (state.phase !== "alliance") return;
-    const started = state.allianceStartedAt instanceof Timestamp ? state.allianceStartedAt.toMillis() : 0;
-    if (proposerConnected && Date.now() < started + ALLIANCE_SECONDS * 1000) return;
+    const state = snap.data();
+    const now = Date.now();
+    const startedAt = state.phaseStartedAt instanceof Timestamp ? state.phaseStartedAt.toMillis() : 0;
+    const expired = !!startedAt && now >= startedAt + ALLIANCE_SECONDS * 1000;
+    const queue = (state.askingQueue ?? []) as string[];
+    const next = Number(state.askingCursor ?? 0) + 1;
+
+    if (state.phase === "asking" || state.phase === "voting" || state.phase === "judgement") {
+      if (!expired) return;
+      if (next >= queue.length) {
+        await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
+      } else {
+        tx.update(ref, {
+          phase: "asking", askingCursor: next, currentAskerUid: queue[next],
+          phaseStartedAt: Timestamp.now(), pendingInvite: null, updatedAt: serverTimestamp(),
+        });
+      }
+      return;
+    }
+
+    if (state.phase !== "alliance") return;
+    const allianceStarted = state.allianceStartedAt instanceof Timestamp ? state.allianceStartedAt.toMillis() : startedAt;
+    const allianceExpired = !!allianceStarted && now >= allianceStarted + ALLIANCE_SECONDS * 1000;
+    if (proposerConnected && !allianceExpired) return;
     const proposer = String(state.allianceProposerUid ?? "");
     const boards = (state.boards ?? {}) as Record<string, OnlineBoardCard[]>;
-    const members = state.allianceMembers as string[];
+    const members = (state.allianceMembers ?? []) as string[];
+    // If the proposer disconnects, the AI assembles the strongest legal string.
+    // If their timer expires while connected, their current arrangement stands.
     const nextBoards = proposerConnected ? boards : autoArrangeAllianceBoards(boards, members, proposer);
-    const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
-    if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, boards: nextBoards, askingCursor: next });
-    else tx.update(ref, { boards: nextBoards, phase: "asking", askingCursor: next, currentAskerUid: queue[next], allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
+    if (next >= queue.length) {
+      await completeAskingInTransaction(tx, roomId, { ...state, boards: nextBoards, askingCursor: next, pendingInvite: null });
+    } else {
+      tx.update(ref, {
+        boards: nextBoards, phase: "asking", askingCursor: next, currentAskerUid: queue[next],
+        phaseStartedAt: Timestamp.now(), allianceProposerUid: null, allianceMembers: [],
+        allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp(),
+      });
+    }
   });
 }
-
 export async function resolveTarotOnlineHangedMan(roomId: string, excludedUid: string | null, forceSkip = false) {
   const user = await getTarotOnlineUser(); const db = getDb(); const ref = gameRef(roomId);
   await runTransaction(db, async (tx) => {
@@ -727,7 +756,8 @@ export async function resolveTarotOnlineHangedMan(roomId: string, excludedUid: s
     const hand = handRef(roomId, holder); const handSnap = await tx.get(hand);
     const cards = (handSnap.data()?.cards ?? []) as OnlineTarotCard[];
     if (excludedUid && !(state.hangedTargets as string[]).includes(excludedUid)) throw new Error("Choose a member of the winning alliance.");
-    await completeAskingInTransaction(tx, roomId, state, excludedUid, "*");
+    const notice = excludedUid ? { id: "hanged-" + Date.now(), card: "The Hanged Man", actorUid: holder, targetUid: excludedUid } : null;
+    await completeAskingInTransaction(tx, roomId, state, excludedUid, "*", notice);
     if (excludedUid) {
       const remainingCards = cards.filter((card) => card.name !== "The Hanged Man");
       tx.update(hand, { cards: remainingCards, updatedAt: serverTimestamp() });
