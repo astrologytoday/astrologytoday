@@ -572,7 +572,7 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
       const proposerCards = (proposerHandSnap.data()?.cards ?? []) as OnlineTarotCard[];
       if (proposerCards.some((card) => card.name === "Judgement")) {
         tx.update(ref, {
-          phase: "judgement", phaseStartedAt: Timestamp.now(),
+          phase: "judgement",
           pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp(),
         });
       } else {
@@ -704,7 +704,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   const hangedHolder = hangedHolders[0] ?? null;
   const hasHangedTarget = winningMembers.some((uid) => uid !== hangedHolder);
   if (hangedHolder && hasHangedTarget && excludedUid === null) {
-    tx.update(gameRef(roomId), { phase: "hanged", phaseStartedAt: Timestamp.now(), hangedHolderUid: hangedHolder, hangedTargets: winningMembers.filter((uid) => uid !== hangedHolder), winningTeam: winningMembers, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, ...(state.allianceResultNotice ? { allianceResultNotice: state.allianceResultNotice } : {}), updatedAt: serverTimestamp() });
+    tx.update(gameRef(roomId), { phase: "hanged", hangedHolderUid: hangedHolder, hangedTargets: winningMembers.filter((uid) => uid !== hangedHolder), winningTeam: winningMembers, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, ...(state.allianceResultNotice ? { allianceResultNotice: state.allianceResultNotice } : {}), updatedAt: serverTimestamp() });
     return;
   }
   const fieldCards = Object.values(boards).flat().map((item) => item.card);
@@ -907,7 +907,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
   const db = getDb();
   const ref = gameRef(roomId);
   const systemMessageRef = doc(collection(db, "tarotRooms", roomId, "messages"));
-  const staleAfterMs = 45_000;
+  const staleAfterMs = 4 * 60 * 1000;
   const playerRef = (uid: string) => doc(db, "tarotRooms", roomId, "players", uid);
 
   await runTransaction(db, async (tx) => {
@@ -1172,7 +1172,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
     newlyTakenOverUids.forEach((uid) => {
       tx.set(doc(collection(db, "tarotRooms", roomId, "messages")), {
         uid: "system", username: "TAROCCHI",
-        text: String(state.playerNames?.[uid] ?? "A player") + " is inactive. AI is now controlling their seat until they reconnect.",
+        text: String(state.playerNames?.[uid] ?? "A player") + " has disconnected. Their seat has been replaced by a computer player.",
         system: true, createdAt: serverTimestamp(),
       });
     });
