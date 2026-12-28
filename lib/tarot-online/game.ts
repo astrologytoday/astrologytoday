@@ -589,7 +589,7 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
       return;
     }
 
-remove duplicate old branch    // Keep collecting votes while either team's majority is still undecided.
+    // Keep collecting votes while either team's majority is still undecided.
     tx.update(ref, { pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() });
   });
 }
