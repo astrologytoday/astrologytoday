@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  doc, onSnapshot, runTransaction, serverTimestamp, Timestamp,
+  collection, doc, onSnapshot, runTransaction, serverTimestamp, Timestamp,
   type Unsubscribe,
 } from "firebase/firestore";
 import { getTarotOnlineUser, getTarotOnlineFirestore } from "./online";
@@ -876,6 +876,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
   const user = await getTarotOnlineUser();
   const db = getDb();
   const ref = gameRef(roomId);
+  const systemMessageRef = doc(collection(db, "tarotRooms", roomId, "messages"));
   const staleAfterMs = 45_000;
   const playerRef = (uid: string) => doc(db, "tarotRooms", roomId, "players", uid);
 
@@ -902,8 +903,10 @@ export async function runTarotOnlineAITakeover(roomId: string) {
     const staleUids = order.filter((uid) => {
       const data = playerData.get(uid);
       const lastSeen = data?.lastSeenAt instanceof Timestamp ? data.lastSeenAt.toMillis() : data?.joinedAt instanceof Timestamp ? data.joinedAt.toMillis() : 0;
+      // A transient connected=false flag is not enough to hand a live seat to
+      // the AI. Require an actually stale heartbeat unless AI already owns it.
       return !!data && data.role === "PLAYER" && (
-        data.aiControlled === true || data.connected !== true || !lastSeen || now - lastSeen >= staleAfterMs
+        data.aiControlled === true || !lastSeen || now - lastSeen >= staleAfterMs
       );
     });
     if (!staleUids.length) return;
@@ -1018,7 +1021,14 @@ export async function runTarotOnlineAITakeover(roomId: string) {
       if (requestVote.rejected || targetVote.rejected) {
         if (staleUids.includes(invite.fromUid) && (hands[invite.fromUid] ?? []).some((card) => card.name === "Judgement")) {
           gameUpdate = { phase: "judgement", phaseStartedAt: Timestamp.now(), pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() };
-        } else advanceAsking();
+        } else {
+          advanceAsking();
+          tx.set(systemMessageRef, {
+            uid: "system", username: "TAROCCHI",
+            text: "The alliance invitation was declined by majority vote. The next player's turn has begun.",
+            system: true, createdAt: serverTimestamp(),
+          });
+        }
       } else if (requestVote.approved && targetVote.approved) {
         const allianceMembers = [...new Set([...invite.requestTeam, ...invite.targetTeam, invite.fromUid])];
         const startedAt = Timestamp.now();
@@ -1028,6 +1038,11 @@ export async function runTarotOnlineAITakeover(roomId: string) {
           allianceStartedAt: startedAt, phaseStartedAt: startedAt,
           pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp(),
         };
+        tx.set(systemMessageRef, {
+          uid: "system", username: "TAROCCHI",
+          text: "The alliance invitation was accepted by both teams.",
+          system: true, createdAt: serverTimestamp(),
+        });
       } else gameUpdate = { pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() };
       }
     } else if (state.phase === "judgement" && state.pendingInvite && staleUids.includes(String(state.pendingInvite.fromUid))) {
@@ -1061,8 +1076,42 @@ export async function runTarotOnlineAITakeover(roomId: string) {
         pendingInvite: null, updatedAt: serverTimestamp(),
       };
     } else if (state.phase === "hanged" && staleUids.includes(String(state.hangedHolderUid ?? ""))) {
-      // The AI declines to use The Hanged Man rather than arbitrarily targeting a teammate.
-      completion = { state: { ...state }, excludedUid: null, skipHangedUid: String(state.hangedHolderUid) };
+      const holder = String(state.hangedHolderUid);
+      const prizePointPool = Object.values(boards).reduce((total, board) =>
+        total + bestString(board).reduce((sum, item) => sum + (item.card.kind === "WC" ? 0 : item.card.points), 0), 0);
+      const expectedShare = prizePointPool / Math.max(1, (state.winningTeam as string[] | undefined)?.length ?? 1);
+      const triggerThreshold = 15 + Math.floor(Math.random() * 5) * 5;
+      const endgamePriority = ((privateData.drawPile ?? []) as OnlineTarotCard[]).length <= order.length * 14;
+      const targets = ((state.hangedTargets ?? []) as string[]).slice().sort((a, b) =>
+        bestString(boards[b] ?? []).reduce((sum, item) => sum + item.card.points, 0) -
+        bestString(boards[a] ?? []).reduce((sum, item) => sum + item.card.points, 0));
+      const target = targets[0] ?? null;
+      const useHangedMan = !!target && (expectedShare >= triggerThreshold || endgamePriority);
+      if (useHangedMan) {
+        hands[holder] = (hands[holder] ?? []).filter((card) => card.name !== "The Hanged Man");
+        handUpdates.push({ uid: holder, cards: hands[holder] });
+        handCounts[holder] = hands[holder].length;
+        completion = {
+          state: { ...state }, excludedUid: target, skipHangedUid: holder,
+          notice: { id: "hanged-ai-" + now, card: "The Hanged Man", actorUid: holder, targetUid: target },
+        };
+        tx.set(systemMessageRef, {
+          uid: "system", username: "TAROCCHI",
+          text: (state.playerNames?.[holder] ?? "The AI") + " used The Hanged Man against " +
+            (state.playerNames?.[target] ?? "a winning player") + (endgamePriority
+              ? " because the deck is nearly exhausted."
+              : " because the expected prize share of " + Math.round(expectedShare) +
+                " points met its " + triggerThreshold + "-point threshold."),
+          system: true, createdAt: serverTimestamp(),
+        });
+      } else {
+        completion = { state: { ...state }, excludedUid: null, skipHangedUid: holder };
+        tx.set(systemMessageRef, {
+          uid: "system", username: "TAROCCHI",
+          text: (state.playerNames?.[holder] ?? "The AI") + " held The Hanged Man. The expected prize share did not meet its use threshold.",
+          system: true, createdAt: serverTimestamp(),
+        });
+      }
     }
 
     if (completion) {
