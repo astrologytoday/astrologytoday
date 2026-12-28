@@ -696,7 +696,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   if (winners.length !== 1) {
     const cards = Object.values(boards).flat().map((item) => item.card);
     tx.update(engine, { trashPile: [...trashPile, ...cards], prizePiles, drawPile });
-    tx.update(gameRef(roomId), { phase: "results", winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: winners.length > 1, finalRound, trashPileCount: trashPile.length + cards.length, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, ...(specialCardNotice ? { specialCardNotice } : {}), updatedAt: serverTimestamp() });
+    tx.update(gameRef(roomId), { phase: "results", winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: winners.length > 1, finalRound, trashPileCount: trashPile.length + cards.length, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, ...(specialCardNotice ? { specialCardNotice } : {}), ...(state.allianceResultNotice ? { allianceResultNotice: state.allianceResultNotice } : {}), updatedAt: serverTimestamp() });
     return;
   }
   const winningMembers = winners[0].members;
@@ -707,7 +707,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   const hangedHolder = hangedHolders[0] ?? null;
   const hasHangedTarget = winningMembers.some((uid) => uid !== hangedHolder);
   if (hangedHolder && hasHangedTarget && excludedUid === null) {
-    tx.update(gameRef(roomId), { phase: "hanged", hangedHolderUid: hangedHolder, hangedTargets: winningMembers.filter((uid) => uid !== hangedHolder), winningTeam: winningMembers, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, updatedAt: serverTimestamp() });
+    tx.update(gameRef(roomId), { phase: "hanged", hangedHolderUid: hangedHolder, hangedTargets: winningMembers.filter((uid) => uid !== hangedHolder), winningTeam: winningMembers, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null, ...(state.allianceResultNotice ? { allianceResultNotice: state.allianceResultNotice } : {}), updatedAt: serverTimestamp() });
     return;
   }
   const fieldCards = Object.values(boards).flat().map((item) => item.card);
@@ -733,6 +733,7 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
     hangedHolderUid: null, hangedTargets: [], trashPileCount: nextTrash.length,
     allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null, pendingInvite: null,
     ...(specialCardNotice ? { specialCardNotice } : {}),
+    ...(state.allianceResultNotice ? { allianceResultNotice: state.allianceResultNotice } : {}),
     finalRound, updatedAt: serverTimestamp(),
   });
 }
