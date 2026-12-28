@@ -51,6 +51,7 @@ export type OnlineGameState = {
   roundTie: boolean;
   finalRound?: boolean;
   gameWinner: string | null;
+  specialCardNotice?: { id: string; card: "The Hanged Man" | "The Last Judgement"; actorUid: string; targetUid: string } | null;
   updatedAt: Timestamp | null;
 };
 
@@ -61,7 +62,7 @@ export type OnlineGamePiles = {
 };
 
 const GAME_COLLECTION = "tarotGames";
-const ALLIANCE_SECONDS = 120;
+const ALLIANCE_SECONDS = 180;
 
 function getDb() { return getTarotOnlineFirestore(); }
 function gameRef(roomId: string) { return doc(getDb(), GAME_COLLECTION, roomId); }
@@ -388,6 +389,7 @@ export function watchTarotOnlineGame(roomId: string, callback: (state: OnlineGam
       winningTeam: Array.isArray(d.winningTeam) ? d.winningTeam : [],
       roundAwards: d.roundAwards ?? {}, roundPrizeCounts: d.roundPrizeCounts ?? {},
       roundTie: Boolean(d.roundTie), finalRound: Boolean(d.finalRound), gameWinner: typeof d.gameWinner === "string" ? d.gameWinner : null,
+      specialCardNotice: d.specialCardNotice && typeof d.specialCardNotice.id === "string" ? d.specialCardNotice : null,
       updatedAt: d.updatedAt instanceof Timestamp ? d.updatedAt : null,
     });
   }, (error) => onError?.(error));
@@ -494,7 +496,7 @@ export async function passTarotOnlineAskingTurn(roomId: string) {
     if (state.phase !== "asking" || state.currentAskerUid !== user.uid) throw new Error("It is not your alliance turn.");
     const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
     if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next });
-    else tx.update(ref, { askingCursor: next, currentAskerUid: queue[next], updatedAt: serverTimestamp() });
+    else tx.update(ref, { askingCursor: next, currentAskerUid: queue[next], phaseStartedAt: Timestamp.now(), updatedAt: serverTimestamp() });
   });
 }
 
@@ -518,44 +520,46 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
     const snap = await tx.get(ref); if (!snap.exists()) throw new Error("The game is not ready.");
     const state = snap.data(); const invite = state.pendingInvite as OnlineInvite | null;
     if (state.phase !== "voting" || !invite) throw new Error("There is no active alliance invitation.");
-    if (![...invite.requestTeam, ...invite.targetTeam].includes(user.uid)) throw new Error("You are not part of either voting team.");
-    if (typeof invite.votes[user.uid] === "boolean") throw new Error("You have already voted on this invitation.");
+    if (![...invite.requestTeam, ...invite.targetTeam].includes(user.uid)) throw new Error("You are not part of either alliance team.");
+    const existingVotes = invite.votes ?? {};
+    if (typeof existingVotes[user.uid] === "boolean") throw new Error("You have already voted on this invitation.");
+    const votes = { ...existingVotes, [user.uid]: accept };
 
-    const votes = { ...invite.votes, [user.uid]: accept };
-    const teams = [invite.requestTeam, invite.targetTeam];
-    const required = teams.map((team) => Math.floor(team.length / 2) + 1);
-    const yesCounts = teams.map((team) => team.filter((uid) => votes[uid] === true).length);
-    const pendingCounts = teams.map((team) => team.filter((uid) => typeof votes[uid] !== "boolean").length);
-    const approved = teams.map((_, index) => yesCounts[index] >= required[index]);
-    const stillPossible = teams.map((_, index) => yesCounts[index] + pendingCounts[index] >= required[index]);
-
-    // A majority is decisive. Do not wait for every member to vote once both
-    // teams have approved, or once a team can no longer reach its majority.
-    if (!approved.every(Boolean) && stillPossible.every(Boolean)) {
-      tx.update(ref, { pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() });
+    // A clear ACCEPT forms the alliance immediately. The proposer has already
+    // committed to the alliance by sending the invitation.
+    if (accept) {
+      const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
+      const startedAt = state.phaseStartedAt instanceof Timestamp ? state.phaseStartedAt : Timestamp.now();
+      tx.update(ref, {
+        phase: "alliance", alliances: mergeGroups(state.alliances ?? [], members),
+        allianceProposerUid: invite.fromUid, allianceMembers: members,
+        allianceStartedAt: startedAt, phaseStartedAt: startedAt,
+        pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp(),
+      });
       return;
     }
 
-    if (!approved.every(Boolean)) {
-      const requesterApproved = approved[0];
-      const targetApproved = approved[1];
-      if (requesterApproved && !targetApproved) {
-        const proposerHandRef = handRef(roomId, invite.fromUid);
-        const proposerHand = await tx.get(proposerHandRef);
-        const cards = (proposerHand.data()?.cards ?? []) as OnlineTarotCard[];
-        if (cards.some((card) => card.name === "Judgement")) {
-          tx.update(ref, { phase: "judgement", pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() });
-          return;
-        }
+    // A rejection by the invited side gives the proposer the Practice-mode
+    // opportunity to override it with The Last Judgement.
+    if (invite.targetTeam.includes(user.uid)) {
+      const proposerHandSnap = await tx.get(handRef(roomId, invite.fromUid));
+      const proposerCards = (proposerHandSnap.data()?.cards ?? []) as OnlineTarotCard[];
+      if (proposerCards.some((card) => card.name === "Judgement")) {
+        tx.update(ref, { phase: "judgement", pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() });
+        return;
       }
-      const queue = (state.askingQueue ?? []) as string[]; const next = Number(state.askingCursor ?? 0) + 1;
-      if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
-      else tx.update(ref, { phase: "asking", askingCursor: next, currentAskerUid: queue[next], pendingInvite: null, updatedAt: serverTimestamp() });
-      return;
     }
 
-    const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
-    tx.update(ref, { phase: "alliance", alliances: mergeGroups(state.alliances ?? [], members), allianceProposerUid: invite.fromUid, allianceMembers: members, allianceStartedAt: Timestamp.now(), phaseStartedAt: Timestamp.now(), pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() });
+    const queue = (state.askingQueue ?? []) as string[];
+    const next = Number(state.askingCursor ?? 0) + 1;
+    if (next >= queue.length) {
+      await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
+    } else {
+      tx.update(ref, {
+        phase: "asking", askingCursor: next, currentAskerUid: queue[next],
+        phaseStartedAt: Timestamp.now(), pendingInvite: null, updatedAt: serverTimestamp(),
+      });
+    }
   });
 }
 export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean, forceSkip = false) {
@@ -567,7 +571,7 @@ export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean
     const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
     if (!useIt) {
       if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next, pendingInvite: null });
-      else tx.update(ref, { phase: "asking", askingCursor: next, currentAskerUid: queue[next], pendingInvite: null, updatedAt: serverTimestamp() });
+      else tx.update(ref, { phase: "asking", askingCursor: next, currentAskerUid: queue[next], phaseStartedAt: Timestamp.now(), pendingInvite: null, updatedAt: serverTimestamp() });
       return;
     }
     const hand = handRef(roomId, user.uid); const handSnap = await tx.get(hand);
@@ -579,8 +583,10 @@ export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean
     tx.update(ref, {
       phase: "alliance", alliances: mergeGroups(state.alliances ?? [], members),
       allianceProposerUid: invite.fromUid, allianceMembers: members,
-      allianceStartedAt: Timestamp.now(), phaseStartedAt: Timestamp.now(),
+      allianceStartedAt: state.phaseStartedAt instanceof Timestamp ? state.phaseStartedAt : Timestamp.now(),
+      phaseStartedAt: state.phaseStartedAt instanceof Timestamp ? state.phaseStartedAt : Timestamp.now(),
       pendingInvite: { ...invite, forced: true },
+      specialCardNotice: { id: "judgement-" + Date.now(), card: "The Last Judgement", actorUid: invite.fromUid, targetUid: invite.targetUid },
       [`handCounts.${user.uid}`]: remainingCards.length,
       updatedAt: serverTimestamp(),
     });
