@@ -87,6 +87,7 @@ export default function TarotOnlineRoomPage() {
   const [dismissedSpecialNoticeId, setDismissedSpecialNoticeId] = useState<string | null>(null);
   const [showRules, setShowRules] = useState(false);
   const leavingRef = useRef(false);
+  const lastAiCoordinatorCheckRef = useRef(0);
   const firstNoticeShownRef = useRef(false);
   const myRole = players.find((player) => player.uid === userUid)?.role ?? null;
 
@@ -194,7 +195,8 @@ export default function TarotOnlineRoomPage() {
           return !!player && player.connected && !player.aiControlled && (!lastSeen || now - lastSeen < 25000);
         };
         const resolverUid = game.playerOrder.find((uid) => isFreshlyConnected(uid));
-        if (resolverUid === userUid) {
+        if (resolverUid === userUid && now - lastAiCoordinatorCheckRef.current >= 5000) {
+          lastAiCoordinatorCheckRef.current = now;
           void runTarotOnlineAITakeover(roomId).catch((aiError) => setGameError(aiError instanceof Error ? aiError.message : "Unable to run the disconnected-player AI."));
         }
         if (resolverUid === userUid && game.phase === "alliance" && game.allianceProposerUid) {
