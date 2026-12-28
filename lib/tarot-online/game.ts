@@ -1062,7 +1062,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
             title: "Alliance proposal rejected",
             message: "The alliance was rejected by majority vote. " + details + ". The asking turn has passed.",
           };
-          if (completion) completion = { ...completion, state: { ...completion.state, allianceResultNotice: rejectionNotice } };
+          if (next >= queue.length) completion = { state: { ...state, askingCursor: next, pendingInvite: null, allianceResultNotice: rejectionNotice } };
           else gameUpdate = { ...(gameUpdate ?? {}), allianceResultNotice: rejectionNotice };
           tx.set(systemMessageRef, {
             uid: "system", username: "TAROCCHI",
