@@ -30,7 +30,7 @@ export default function TarotOnlineLobbyPage() {
   useEffect(() => {
     const saved = window.localStorage.getItem("tarot-online-username-v1") ?? "";
     if (saved) setUsername(saved);
-    else router.replace("/tarot-game?online=join");
+    else router.replace("/tarocchi?online=join");
   }, [router]);
 
   useEffect(() => {
@@ -75,7 +75,7 @@ export default function TarotOnlineLobbyPage() {
     try {
       const room = await createTarotRoom({ username: normalized.username, playerCount, timerMinutes, deckCount });
       window.localStorage.setItem("tarot-online-username-v1", room.username);
-      router.push("/tarot-game/online/room/" + room.roomId);
+      router.push("/tarocchi/online/room/" + room.roomId);
     } catch (createFailure) {
       setCreateError(createFailure instanceof Error ? createFailure.message : "Unable to create the room. Please try again.");
       setCreateBusy(false);
@@ -94,7 +94,7 @@ export default function TarotOnlineLobbyPage() {
     try {
       const joined = await joinTarotRoom(room.id, normalized.username, role);
       window.localStorage.setItem("tarot-online-username-v1", joined.username);
-      router.push("/tarot-game/online/room/" + room.id);
+      router.push("/tarocchi/online/room/" + room.id);
     } catch (joinError) {
       setError(joinError instanceof Error ? joinError.message : "Unable to enter this room.");
     } finally {
@@ -105,7 +105,7 @@ export default function TarotOnlineLobbyPage() {
   return (
     <main className="tarot-online-page">
       <header className="tarot-online-header tarot-online-lobby-header">
-        <button type="button" className="tarot-online-back" onClick={() => router.push("/tarot-game")}>← Back to Main Page</button>
+        <button type="button" className="tarot-online-back" onClick={() => router.push("/tarocchi")}>← Back to Main Page</button>
         <h1>LOBBY</h1>
         <span className="tarot-online-username">{username || "PLAYER"}</span>
       </header>
@@ -164,7 +164,7 @@ export default function TarotOnlineLobbyPage() {
         <button className="gold-button" onClick={() => void createRoomFromLobby()} disabled={createBusy}>{createBusy ? "CREATING ROOM…" : "CREATE ROOM"}</button>
         <button className="quiet-button" onClick={() => setCreateOpen(false)} disabled={createBusy}>Cancel</button>
       </section></div>}
-        <button className="tarot-online-leaderboards" onClick={() => router.push("/tarot-game/online/leaderboards")}>LEADERBOARDS</button>
+        <button className="tarot-online-leaderboards" onClick={() => router.push("/tarocchi/online/leaderboards")}>LEADERBOARDS</button>
       </section>
     </main>
   );
