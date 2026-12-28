@@ -629,7 +629,7 @@ export default function TarotOnlineRoomPage() {
                     const canProposeTo = isCurrentAsker && !sameAlliance && myRole === "PLAYER";
                     const allianceEditable = !!isAllianceProposer && allianceMemberUids.has(uid);
                     return <div className="player-zone opponent-zone" key={uid} style={shouldShowOpponentBoards ? {gridColumn: `${(seatIndex % previewColumns) + 1} / span 1`, gridRow: `${Math.floor(seatIndex / previewColumns) + 1} / span 1`} : undefined}>
-                      <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>{player.aiControlled ? "AI CONTROLLED" : sameAlliance ? "ALLIANCE MEMBER" : "PLAYER TABLE"}</small></div>
+                      <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>{player?.aiControlled ? "AI CONTROLLED" : sameAlliance ? "ALLIANCE MEMBER" : "PLAYER TABLE"}</small></div>
                         {canProposeTo && <button type="button" className="gold-button tarot-online-join-alliance" onClick={() => void invitePlayer(uid)}>JOIN ALLIANCE</button>}
                         {allianceEditable && <button type="button" className="gold-button tarot-online-end-alliance" onClick={() => void endAllianceTurn()}>END TURN</button>}
                       </div>
