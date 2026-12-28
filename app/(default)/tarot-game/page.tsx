@@ -2092,8 +2092,19 @@ export default function TarotGamePage() {
       const targetApproved = targetEvaluation.accepts && targetYes >= targetRequired;
 
       if (!requestApproved) {
-        playGameSound("reject");
-        announce("The invitation was rejected by the requesting team (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required).");
+        const hasJudgement = actor.hand.some((card) => card.name === "Judgement");
+        const forcedMembers = Array.from(new Set([...requestTeam, ...targetTeam]));
+        const forced = hasJudgement && automaticallyArrangeHumanAlliance(forcedMembers);
+        if (forced) {
+          setAiPlayers((players) => players.map((player) => player.id === actor.id
+            ? { ...player, hand: player.hand.filter((card) => card.name !== "Judgement") }
+            : player));
+          setHangedAlert({ actor: actor.name, target: "You", card: "The Last Judgement" });
+          announce("The requesting team rejected the proposal, so " + actor.name + " used The Last Judgement to override its own team's rejection and force the alliance. The AI rearranged the cards across all member fields.");
+        } else {
+          playGameSound("reject");
+          announce("The invitation was rejected by the requesting team (" + requestYes + "/" + requestTeam.length + " votes; " + requestRequired + " required)." + (hasJudgement ? " No complete legal rearrangement was possible, so Judgement could not complete the alliance." : ""));
+        }
       } else if (!targetApproved) {
         const hasJudgement = actor.hand.some((card) => card.name === "Judgement");
         const forcedMembers = Array.from(new Set([...requestTeam, ...targetTeam]));
@@ -2183,10 +2194,17 @@ export default function TarotGamePage() {
     const requestRequired = Math.floor(requestTeam.length / 2) + 1;
     const requestApproved = requestTeam.length === 1 || requestYes >= requestRequired;
     if (!requestApproved) {
-      showAskFeedback(
-        "Your teammates rejected the proposal",
-        "You proposed joining " + targetTeam.join(" + ") + ", but your own team did not approve it. The vote was " + requestYes + "/" + requestTeam.length + " in favour; " + requestRequired + " votes were required. The other team was not asked, and no cards were moved."
-      );
+      if (hand.some((card) => card.name === "Judgement")) {
+        setRejectedBy(requestTeam.join(" + "));
+        setJudgementTarget(targetPlayer.id);
+        setPhase("ask-rejected");
+        announce("Your proposing team rejected the alliance (" + requestYes + "/" + requestTeam.length + " votes to accept; " + requestRequired + " required). You may use The Last Judgement to override their rejection.");
+      } else {
+        showAskFeedback(
+          "Your teammates rejected the proposal",
+          "You proposed joining " + targetTeam.join(" + ") + ", but your own team did not approve it. The vote was " + requestYes + "/" + requestTeam.length + " in favour; " + requestRequired + " votes were required. The other team was not asked, and no cards were moved."
+        );
+      }
       return;
     }
 
