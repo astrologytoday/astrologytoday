@@ -527,7 +527,17 @@ export default function TarotOnlineRoomPage() {
     ? room?.status === "WAITING" ? `${String(room.settings.timerMinutes).padStart(2, "0")}:00` : "--:--"
     : `${String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:${String(secondsLeft % 60).padStart(2, "0")}`;
   const isAllianceProposer = game?.phase === "alliance" && game.allianceProposerUid === userUid;
-  const isAllianceMember = !!game?.allianceMembers.includes(userUid);
+  // Always include the recorded proposer as a member of the active alliance.
+  // This keeps proposer controls available even if an older room snapshot has
+  // an incomplete allianceMembers array.
+  const allianceMemberUids = new Set([
+    ...(game?.allianceMembers ?? []),
+    ...(game?.allianceProposerUid ? [game.allianceProposerUid] : []),
+    ...(game?.allianceProposerUid
+      ? game?.alliances.find((group) => group.includes(game.allianceProposerUid!)) ?? []
+      : []),
+  ]);
+  const isAllianceMember = allianceMemberUids.has(userUid);
   const isCurrentAsker = game?.phase === "asking" && game.currentAskerUid === userUid;
   const shouldShowOpponentBoards = showAllOpponentBoards || game?.phase === "asking" || game?.phase === "voting" || game?.phase === "judgement" || game?.phase === "alliance";
   const activeInvite = game?.pendingInvite ?? null;
@@ -597,7 +607,7 @@ export default function TarotOnlineRoomPage() {
                     const seatIndex = previewSeatOrder.indexOf(uid);
                     const sameAlliance = myAlliance.includes(uid);
                     const canProposeTo = isCurrentAsker && !sameAlliance && myRole === "PLAYER";
-                    const allianceEditable = !!isAllianceProposer && !!game?.allianceMembers.includes(uid);
+                    const allianceEditable = !!isAllianceProposer && allianceMemberUids.has(uid);
                     return <div className="player-zone opponent-zone" key={uid} style={shouldShowOpponentBoards ? {gridColumn: `${(seatIndex % previewColumns) + 1} / span 1`, gridRow: `${Math.floor(seatIndex / previewColumns) + 1} / span 1`} : undefined}>
                       <div className="zone-head"><span className="player-avatar opponent-avatar">{name.charAt(0)}</span><div><strong>{name}</strong><small>{sameAlliance ? "ALLIANCE MEMBER" : "PLAYER TABLE"}</small></div>
                         {canProposeTo && <button type="button" className="gold-button tarot-online-join-alliance" onClick={() => void invitePlayer(uid)}>JOIN ALLIANCE</button>}
@@ -633,7 +643,7 @@ export default function TarotOnlineRoomPage() {
                   <div className="placement-grid">
                     {Array.from({ length: 35 }, (_, cell) => {
                       const placed = (game?.boards[userUid] ?? []).find((item) => item.cell === cell);
-                      const allianceEditable = !!isAllianceProposer && isAllianceMember;
+                      const allianceEditable = !!isAllianceProposer && allianceMemberUids.has(userUid);
                       const selected = allianceSelectedCard?.uid === userUid && allianceSelectedCard.cell === cell;
                       return <div key={cell} className={"placement-cell" + (placed ? " occupied" : "") + (!placed && selectedCardId && game?.phase === "building" ? " can-place" : "") + (allianceEditable ? " is-alliance-editable" : "") + (selected ? " is-alliance-selected" : "")}
                         onClick={() => {
