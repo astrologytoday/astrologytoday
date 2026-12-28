@@ -21,8 +21,8 @@ import {
   resolveTarotOnlineHangedMan, resolveTarotOnlineJudgement, startNextTarotOnlineRound, runTarotOnlineAITakeover,
   type OnlineGameState, type OnlineTarotCard, type OnlineGamePiles,
 } from "../../../../../../lib/tarot-online/game";
-import { CardFace, cardInfoSymbols, displayCardTitle, formatCardConnections, normalizeCardName, riderWaiteDescription, type TarotCardData } from "../../../../../../lib/tarocchi/shared";
-import "../../../tarocchi.css";
+import { CardFace, cardInfoSymbols, displayCardTitle, formatCardConnections, normalizeCardName, riderWaiteDescription, type TarotCardData } from "../../../../../../lib/tarot-game/shared";
+import "../../../tarot-game.css";
 import "../../online.css";
 
 
