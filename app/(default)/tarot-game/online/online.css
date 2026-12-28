@@ -829,7 +829,7 @@
   min-width:88px!important;
   max-width:max-content;
   min-height:26px!important;
-  margin:0!important;
+  margin:0 auto!important;
   padding:0 10px!important;
   align-self:center;
   white-space:nowrap;
@@ -851,15 +851,6 @@
 .tarot-online-table-surface .placement-cell.is-alliance-editable > .tarot-card,
 .tarot-online-table-surface .placement-cell.is-alliance-editable > .tarot-card * {
   cursor:pointer!important;
-}
-.tarot-online-player-score {
-  display:block;
-  margin-top:3px;
-  color:#e0c89f!important;
-  font-size:.56rem!important;
-  font-weight:700;
-  letter-spacing:.08em;
-  font-variant-numeric:tabular-nums;
 }
 @media(max-width:760px) {
   .tarot-online-table-surface .zone-head > button.tarot-online-join-alliance,
