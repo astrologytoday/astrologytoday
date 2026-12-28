@@ -753,7 +753,7 @@ export default function TarotOnlineRoomPage() {
         <div className="alliance-vote-list">
           {[...activeInvite.requestTeam, ...activeInvite.targetTeam].map((uid) => <div className="alliance-vote-card" key={uid}><span>{displayNames[uid] ?? "Player"}{uid === userUid ? " (You)" : ""}</span><strong>{typeof activeInvite.votes[uid] === "boolean" ? activeInvite.votes[uid] ? "ACCEPTED" : "REJECTED" : "PENDING"}</strong></div>)}
         </div>
-        {gameError && <p role="alert" style={{ color: "#b65b5b", marginTop: 12 }}>{gameError}</p>}
+        {gameError && gameError !== "That placement would create an invalid connection." && <p role="alert" style={{ color: "#b65b5b", marginTop: 12 }}>{gameError}</p>}
         {canVoteOnInvite && !hasVotedOnInvite && myRole === "PLAYER"
           ? <div className="modal-actions"><button className="quiet-button" onClick={() => void voteOnInvite(false)}>REJECT</button><button className="gold-button" onClick={() => void voteOnInvite(true)}>ACCEPT</button></div>
           : <p>Waiting for the remaining votes.</p>}
