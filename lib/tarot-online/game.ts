@@ -322,7 +322,9 @@ function arrangeAllianceFields(memberUids: string[], originalFields: Record<stri
 }
 
 function autoArrangeAllianceBoards(boards: Record<string, OnlineBoardCard[]>, members: string[], proposer: string) {
-  return arrangeAllianceFields(members, boards, proposer) ?? boards;
+  const arrangedAlliance = arrangeAllianceFields(members, boards, proposer);
+  // Only alliance-member boards are rearranged. Preserve every non-member's board.
+  return arrangedAlliance ? { ...boards, ...arrangedAlliance } : boards;
 }
 
 function emptyGame(input: { roomId: string; players: { uid: string; username: string }[]; timerSeconds: number; firstUid: string; dealerIndex: number; drawPile: OnlineTarotCard[] }) {
@@ -874,7 +876,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
   const user = await getTarotOnlineUser();
   const db = getDb();
   const ref = gameRef(roomId);
-  const staleAfterMs = 25_000;
+  const staleAfterMs = 45_000;
   const playerRef = (uid: string) => doc(db, "tarotRooms", roomId, "players", uid);
 
   await runTransaction(db, async (tx) => {
