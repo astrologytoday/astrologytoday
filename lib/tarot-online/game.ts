@@ -52,6 +52,7 @@ export type OnlineGameState = {
   finalRound?: boolean;
   gameWinner: string | null;
   specialCardNotice?: { id: string; card: "The Hanged Man" | "The Last Judgement"; actorUid: string; targetUid: string } | null;
+  allianceResultNotice?: { id: string; title: string; message: string } | null;
   updatedAt: Timestamp | null;
 };
 
@@ -407,6 +408,7 @@ export function watchTarotOnlineGame(roomId: string, callback: (state: OnlineGam
       roundAwards: d.roundAwards ?? {}, roundPrizeCounts: d.roundPrizeCounts ?? {},
       roundTie: Boolean(d.roundTie), finalRound: Boolean(d.finalRound), gameWinner: typeof d.gameWinner === "string" ? d.gameWinner : null,
       specialCardNotice: d.specialCardNotice && typeof d.specialCardNotice.id === "string" ? d.specialCardNotice : null,
+      allianceResultNotice: d.allianceResultNotice && typeof d.allianceResultNotice.id === "string" ? d.allianceResultNotice : null,
       updatedAt: d.updatedAt instanceof Timestamp ? d.updatedAt : null,
     });
   }, (error) => onError?.(error));
@@ -573,6 +575,21 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
           pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp(),
         });
       } else {
+        const rejectedTeams = [
+          ...(requestVote.rejected ? [{ label: invite.requestTeam.map((uid) => state.playerNames?.[uid] ?? "Player").join(" + "), vote: requestVote, members: invite.requestTeam }] : []),
+          ...(targetVote.rejected ? [{ label: invite.targetTeam.map((uid) => state.playerNames?.[uid] ?? "Player").join(" + "), vote: targetVote, members: invite.targetTeam }] : []),
+        ];
+        const details = rejectedTeams.map(({ label, vote, members }) => {
+          const yes = members.filter((uid) => votes[uid] === true).length;
+          const required = Math.floor(members.length / 2) + 1;
+          return label + " voted " + yes + "/" + members.length + " in favour; " + required + " required";
+        }).join("; ");
+        const noticeId = "alliance-rejected-" + Date.now() + "-" + user.uid;
+        tx.update(ref, { allianceResultNotice: {
+          id: noticeId,
+          title: "Alliance proposal rejected",
+          message: "The alliance was rejected by majority vote. " + details + ". The asking turn has passed.",
+        }, updatedAt: serverTimestamp() });
         await declineInvite();
       }
       return;
@@ -655,10 +672,9 @@ export async function moveTarotOnlineAllianceCard(roomId: string, fromUid: strin
   });
 }
 
-async function completeAskingInTransaction(tx: any, roomId: string, state: Record<string, any>, excludedUid: string | null = null, skipHangedUid: string | null = null, specialCardNotice: Record<string, string> | null = null) {
+async function completeAskingInTransaction(tx: any, roomId: string, state: Record<string, any>, excludedUid: string | null = null, skipHangedUid: string | null = null, specialCardNotice: Record<string, string> | null = null, preloaded?: { privateData: Record<string, any>; hands: Record<string, OnlineTarotCard[]> }) {
   const engine = engineRef(roomId);
-  const engineSnap = await tx.get(engine);
-  const privateData = engineSnap.data() ?? {};
+  const privateData = preloaded?.privateData ?? (await tx.get(engine)).data() ?? {};
   const drawPile = (privateData.drawPile ?? []) as OnlineTarotCard[];
   const trashPile = (privateData.trashPile ?? []) as OnlineTarotCard[];
   const prizePiles = (privateData.prizePiles ?? {}) as Record<string, OnlineTarotCard[]>;
@@ -669,9 +685,11 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   const teamScores = groups.map((members) => ({ members, score: Math.max(0, ...members.map((uid) => bestString(boards[uid] ?? []).reduce((sum, item) => sum + item.card.points, 0))) }));
   const high = Math.max(0, ...teamScores.map((team) => team.score));
   const winners = high > 0 ? teamScores.filter((team) => team.score === high) : [];
-  const handSnaps = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
-  const hands: Record<string, OnlineTarotCard[]> = {};
-  handSnaps.forEach((snap, index) => { hands[order[index]] = (snap.data()?.cards ?? []) as OnlineTarotCard[]; });
+  const hands: Record<string, OnlineTarotCard[]> = preloaded?.hands ?? {};
+  if (!preloaded) {
+    const handSnaps = await Promise.all(order.map((uid) => tx.get(handRef(roomId, uid))));
+    handSnaps.forEach((snap, index) => { hands[order[index]] = (snap.data()?.cards ?? []) as OnlineTarotCard[]; });
+  }
   const playableCounts = order.map((uid) => hands[uid].filter((card) => card.name !== "The Hanged Man" && card.name !== "Judgement").length);
   const playersWithPlayable = playableCounts.filter((count) => count > 0).length;
   const finalRound = playersWithPlayable <= 1 || (drawPile.length === 0 && playersWithPlayable === 0);
@@ -1031,6 +1049,23 @@ export async function runTarotOnlineAITakeover(roomId: string) {
           gameUpdate = { phase: "judgement", phaseStartedAt: Timestamp.now(), pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() };
         } else {
           advanceAsking();
+          const rejectedTeams = [
+            ...(requestVote.rejected ? [{ label: invite.requestTeam.map((uid) => state.playerNames?.[uid] ?? "Player").join(" + "), members: invite.requestTeam }] : []),
+            ...(targetVote.rejected ? [{ label: invite.targetTeam.map((uid) => state.playerNames?.[uid] ?? "Player").join(" + "), members: invite.targetTeam }] : []),
+          ];
+          const details = rejectedTeams.map(({ label, members }) => {
+            const yes = members.filter((uid) => votes[uid] === true).length;
+            const required = Math.floor(members.length / 2) + 1;
+            return label + " voted " + yes + "/" + members.length + " in favour; " + required + " required";
+          }).join("; ");
+          gameUpdate = {
+            ...(gameUpdate ?? {}),
+            allianceResultNotice: {
+              id: "alliance-rejected-ai-" + now,
+              title: "Alliance proposal rejected",
+              message: "The alliance was rejected by majority vote. " + details + ". The asking turn has passed.",
+            },
+          };
           tx.set(systemMessageRef, {
             uid: "system", username: "TAROCCHI",
             text: "The alliance invitation was declined by majority vote. The next player's turn has begun.",
@@ -1123,7 +1158,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
     }
 
     if (completion) {
-      await completeAskingInTransaction(tx, roomId, completion.state, completion.excludedUid ?? null, completion.skipHangedUid ?? null, completion.notice ?? null);
+      await completeAskingInTransaction(tx, roomId, completion.state, completion.excludedUid ?? null, completion.skipHangedUid ?? null, completion.notice ?? null, { privateData, hands });
     } else if (gameUpdate) tx.update(ref, gameUpdate);
 
     handUpdates.forEach(({ uid, cards }) => tx.update(handRef(roomId, uid), { cards, updatedAt: serverTimestamp() }));
