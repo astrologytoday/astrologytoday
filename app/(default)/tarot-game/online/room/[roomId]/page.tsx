@@ -32,14 +32,14 @@ type RoomChatMessage = {
 
 const ONLINE_ALLIANCE_TIMER_MS = 2 * 60 * 1000;
 
-export default function safeOnlineError(error: unknown, fallback: string) {
+function safeOnlineError(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : fallback;
   return /firestore transactions require all reads to be executed before all writes/i.test(message)
     ? "The game is syncing. Please wait."
     : message || fallback;
 }
 
-function TarotOnlineRoomPage() {
+export default function TarotOnlineRoomPage() {
   const params = useParams<{ roomId: string }>();
   const roomId = params.roomId;
   const router = useRouter();
