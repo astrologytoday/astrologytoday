@@ -202,7 +202,7 @@ export default function TarotOnlineRoomPage() {
         const isFreshlyConnected = (uid: string) => {
           const player = players.find((entry) => entry.uid === uid);
           const lastSeen = player?.lastSeenAt?.toMillis() ?? player?.joinedAt?.toMillis() ?? 0;
-          return !!player && player.connected && !player.aiControlled && (!lastSeen || now - lastSeen < 45000);
+          return !!player && player.connected && !player.aiControlled && (!lastSeen || now - lastSeen < 4 * 60 * 1000);
         };
         const resolverUid = game.playerOrder.find((uid) => isFreshlyConnected(uid));
         if (resolverUid === userUid && now - lastAiCoordinatorCheckRef.current >= 5000) {
@@ -822,8 +822,8 @@ export default function TarotOnlineRoomPage() {
         <p>{game.specialCardNotice.card === "The Hanged Man"
           ? (game.specialCardNotice.targetUid === userUid ? "You have" : (displayNames[game.specialCardNotice.targetUid] ?? "The player") + " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile."
           : game.specialCardNotice.actorUid === userUid
-            ? "You were rejected from forming an alliance and used The Last Judgement card."
-            : (displayNames[game.specialCardNotice.actorUid] ?? "The proposer") + " was rejected from forming an alliance and used The Last Judgement card."}</p>
+            ? "You can now form an alliance with " + (displayNames[game.specialCardNotice.targetUid] ?? "the player") + "."
+            : (displayNames[game.specialCardNotice.actorUid] ?? "The proposer") + " can now form an alliance with " + (displayNames[game.specialCardNotice.targetUid] ?? "the player") + "."}</p>
         <button className="gold-button" onClick={() => setDismissedSpecialNoticeId(game.specialCardNotice?.id ?? null)}>Continue</button>
       </div></div>}
       {game?.phase === "gameover" && !trashViewerOpen && <div className="game-modal-backdrop"><section className="game-modal" role="dialog" aria-modal="true">
