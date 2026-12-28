@@ -865,6 +865,200 @@ export async function startNextTarotOnlineRound(roomId: string) {
   });
 }
 
+
+/**
+ * Coordinates AI decisions for disconnected seats. The first fresh player
+ * heartbeat is the sole coordinator; every state transition is transactional.
+ */
+export async function runTarotOnlineAITakeover(roomId: string) {
+  const user = await getTarotOnlineUser();
+  const db = getDb();
+  const ref = gameRef(roomId);
+  const staleAfterMs = 25_000;
+  const playerRef = (uid: string) => doc(db, "tarotRooms", roomId, "players", uid);
+
+  await runTransaction(db, async (tx) => {
+    const gameSnap = await tx.get(ref);
+    if (!gameSnap.exists()) return;
+    const state = gameSnap.data();
+    if (state.status !== "ACTIVE" || state.phase === "gameover") return;
+    const order = (state.playerOrder ?? []) as string[];
+    if (!order.length) return;
+
+    const playerRefs = order.map(playerRef);
+    const playerSnaps = await Promise.all(playerRefs.map((item) => tx.get(item)));
+    const playerData = new Map(order.map((uid, index) => [uid, playerSnaps[index].data() ?? {}]));
+    const now = Date.now();
+    const isLive = (uid: string) => {
+      const data = playerData.get(uid);
+      const lastSeen = data?.lastSeenAt instanceof Timestamp ? data.lastSeenAt.toMillis() : data?.joinedAt instanceof Timestamp ? data.joinedAt.toMillis() : 0;
+      return !!data && data.role === "PLAYER" && data.connected === true && data.aiControlled !== true && !!lastSeen && now - lastSeen < staleAfterMs;
+    };
+    const coordinator = order.find(isLive);
+    if (!coordinator || coordinator !== user.uid) return;
+
+    const staleUids = order.filter((uid) => {
+      const data = playerData.get(uid);
+      const lastSeen = data?.lastSeenAt instanceof Timestamp ? data.lastSeenAt.toMillis() : data?.joinedAt instanceof Timestamp ? data.joinedAt.toMillis() : 0;
+      return !!data && data.role === "PLAYER" && (
+        data.aiControlled === true || data.connected !== true || !lastSeen || now - lastSeen >= staleAfterMs
+      );
+    });
+    if (!staleUids.length) return;
+
+    // Read every hand and the private engine before making any transaction writes.
+    const handRefs = order.map((uid) => handRef(roomId, uid));
+    const handSnaps = await Promise.all(handRefs.map((item) => tx.get(item)));
+    const hands: Record<string, OnlineTarotCard[]> = {};
+    handSnaps.forEach((snap, index) => { hands[order[index]] = (snap.data()?.cards ?? []) as OnlineTarotCard[]; });
+    const engine = engineRef(roomId);
+    const engineSnap = await tx.get(engine);
+    const privateData = engineSnap.data() ?? {};
+    const boards = { ...((state.boards ?? {}) as Record<string, OnlineBoardCard[]>) };
+    const handCounts = { ...((state.handCounts ?? {}) as Record<string, number>) };
+    const playerUpdates = staleUids.filter((uid) => playerData.get(uid)?.aiControlled !== true).map((uid) => ({
+      ref: playerRef(uid),
+      data: { connected: false, aiControlled: true, aiControllerUid: coordinator, aiControlledAt: serverTimestamp() },
+    }));
+    const handUpdates: Array<{ uid: string; cards: OnlineTarotCard[] }> = [];
+    let gameUpdate: Record<string, unknown> | null = null;
+    let completion: { state: Record<string, any>; excludedUid?: string | null; skipHangedUid?: string | null; notice?: Record<string, string> | null } | null = null;
+
+    const teamScore = (members: string[]) => Math.max(0, ...members.map((uid) =>
+      bestString(boards[uid] ?? []).reduce((sum, item) => sum + item.card.points, 0)
+    ));
+    const potentialScore = (members: string[]) => {
+      const unique = Array.from(new Set(members));
+      const fields = unique.map((uid) => boards[uid] ?? []).filter((field) => field.length);
+      const cards = unique.flatMap((uid) => (boards[uid] ?? []).map((item) => item.card));
+      return bestAlliancePotential(cards, fields).score;
+    };
+    const queue = (state.askingQueue ?? []) as string[];
+    const next = Number(state.askingCursor ?? 0) + 1;
+    const advanceAsking = () => {
+      if (next >= queue.length) completion = { state: { ...state, askingCursor: next, pendingInvite: null } };
+      else gameUpdate = {
+        phase: "asking", askingCursor: next, currentAskerUid: queue[next],
+        phaseStartedAt: Timestamp.now(), pendingInvite: null, updatedAt: serverTimestamp(),
+      };
+    };
+
+    if (state.phase === "building") {
+      for (const uid of staleUids) {
+        const existing = boards[uid] ?? [];
+        const existingIds = new Set(existing.map((item) => item.card.id));
+        const playable = (hands[uid] ?? []).filter((card) => card.name !== "The Hanged Man" && card.name !== "Judgement");
+        if (!playable.length) continue;
+        const best = bestAlliancePotential(playable, existing.length ? [existing] : []);
+        if (!best.field.length) continue;
+        boards[uid] = best.field.map((item) => ({ ...item, ownerUid: uid }));
+        const placedIds = new Set(best.field.filter((item) => !existingIds.has(item.card.id)).map((item) => item.card.id));
+        if (placedIds.size) {
+          hands[uid] = hands[uid].filter((card) => !placedIds.has(card.id));
+          handUpdates.push({ uid, cards: hands[uid] });
+          handCounts[uid] = hands[uid].length;
+        }
+      }
+      gameUpdate = { boards, handCounts, updatedAt: serverTimestamp() };
+    } else if (state.phase === "asking" && staleUids.includes(String(state.currentAskerUid ?? ""))) {
+      const asker = String(state.currentAskerUid);
+      const alliances = deserializeAllianceGroups(state.alliances);
+      const ownTeam = groupFor(alliances, asker);
+      let target: string | null = null;
+      let gain = 0;
+      for (const candidate of order) {
+        if (candidate === asker) continue;
+        const targetTeam = groupFor(alliances, candidate);
+        if (ownTeam.some((uid) => targetTeam.includes(uid))) continue;
+        const combined = [...new Set([...ownTeam, ...targetTeam])];
+        const improvement = potentialScore(combined) - Math.max(teamScore(ownTeam), teamScore(targetTeam));
+        if (improvement > gain) { gain = improvement; target = candidate; }
+      }
+      if (target) {
+        const targetTeam = groupFor(alliances, target);
+        gameUpdate = {
+          phase: "voting", phaseStartedAt: Timestamp.now(),
+          pendingInvite: { fromUid: asker, targetUid: target, requestTeam: ownTeam, targetTeam, votes: { [asker]: true } },
+          updatedAt: serverTimestamp(),
+        };
+      } else advanceAsking();
+    } else if (state.phase === "voting" && state.pendingInvite) {
+      const invite = state.pendingInvite as OnlineInvite;
+      const votes = { ...(invite.votes ?? {}) };
+      const members = [...invite.requestTeam, ...invite.targetTeam];
+      for (const uid of staleUids) {
+        if (members.includes(uid) && typeof votes[uid] !== "boolean") {
+          const ownTeam = invite.requestTeam.includes(uid) ? invite.requestTeam : invite.targetTeam;
+          votes[uid] = potentialScore(members) > teamScore(ownTeam);
+        }
+      }
+      const countVotes = (team: string[]) => {
+        const yes = team.filter((uid) => votes[uid] === true).length;
+        const no = team.filter((uid) => votes[uid] === false).length;
+        const majority = Math.floor(team.length / 2) + 1;
+        return { approved: yes >= majority, rejected: no > team.length - majority };
+      };
+      const requestVote = countVotes(invite.requestTeam);
+      const targetVote = countVotes(invite.targetTeam);
+      if (requestVote.rejected || targetVote.rejected) {
+        if (staleUids.includes(invite.fromUid) && (hands[invite.fromUid] ?? []).some((card) => card.name === "Judgement")) {
+          gameUpdate = { phase: "judgement", phaseStartedAt: Timestamp.now(), pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() };
+        } else advanceAsking();
+      } else if (requestVote.approved && targetVote.approved) {
+        const allianceMembers = [...new Set([...invite.requestTeam, ...invite.targetTeam, invite.fromUid])];
+        const startedAt = Timestamp.now();
+        gameUpdate = {
+          phase: "alliance", alliances: serializeAllianceGroups(mergeGroups(deserializeAllianceGroups(state.alliances), allianceMembers)),
+          allianceProposerUid: invite.fromUid, allianceMembers,
+          allianceStartedAt: startedAt, phaseStartedAt: startedAt,
+          pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp(),
+        };
+      } else gameUpdate = { pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() };
+    } else if (state.phase === "judgement" && state.pendingInvite && staleUids.includes(String(state.pendingInvite.fromUid))) {
+      const invite = state.pendingInvite as OnlineInvite;
+      const proposer = invite.fromUid;
+      const judgement = (hands[proposer] ?? []).find((card) => card.name === "Judgement");
+      if (judgement) {
+        hands[proposer] = hands[proposer].filter((card) => card.id !== judgement.id);
+        handUpdates.push({ uid: proposer, cards: hands[proposer] });
+        handCounts[proposer] = hands[proposer].length;
+        const allianceMembers = [...new Set([...invite.requestTeam, ...invite.targetTeam, proposer])];
+        const startedAt = Timestamp.now();
+        gameUpdate = {
+          phase: "alliance", alliances: serializeAllianceGroups(mergeGroups(deserializeAllianceGroups(state.alliances), allianceMembers)),
+          allianceProposerUid: proposer, allianceMembers,
+          allianceStartedAt: startedAt, phaseStartedAt: startedAt,
+          pendingInvite: { ...invite, forced: true },
+          specialCardNotice: { id: "judgement-ai-" + now, card: "The Last Judgement", actorUid: proposer, targetUid: invite.targetUid },
+          handCounts, updatedAt: serverTimestamp(),
+        };
+      } else advanceAsking();
+    } else if (state.phase === "alliance" && staleUids.includes(String(state.allianceProposerUid ?? ""))) {
+      const proposer = String(state.allianceProposerUid);
+      const arranged = autoArrangeAllianceBoards(boards, (state.allianceMembers ?? []) as string[], proposer);
+      if (next >= queue.length) completion = {
+        state: { ...state, boards: arranged, askingCursor: next, pendingInvite: null, allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null },
+      };
+      else gameUpdate = {
+        boards: arranged, phase: "asking", askingCursor: next, currentAskerUid: queue[next],
+        phaseStartedAt: Timestamp.now(), allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null,
+        pendingInvite: null, updatedAt: serverTimestamp(),
+      };
+    } else if (state.phase === "hanged" && staleUids.includes(String(state.hangedHolderUid ?? ""))) {
+      // The AI declines to use The Hanged Man rather than arbitrarily targeting a teammate.
+      completion = { state: { ...state }, excludedUid: null, skipHangedUid: "*" };
+    }
+
+    if (completion) {
+      await completeAskingInTransaction(tx, roomId, completion.state, completion.excludedUid ?? null, completion.skipHangedUid ?? null, completion.notice ?? null);
+    } else if (gameUpdate) tx.update(ref, gameUpdate);
+
+    handUpdates.forEach(({ uid, cards }) => tx.update(handRef(roomId, uid), { cards, updatedAt: serverTimestamp() }));
+    if (handUpdates.length && !completion) tx.update(ref, { handCounts, updatedAt: serverTimestamp() });
+    playerUpdates.forEach(({ ref: memberRef, data }) => tx.update(memberRef, data));
+  });
+}
+
 export async function advanceTarotOnlineGameIfReady(roomId: string) {
   const db = getDb(); const ref = gameRef(roomId);
   await runTransaction(db, async (tx) => {
