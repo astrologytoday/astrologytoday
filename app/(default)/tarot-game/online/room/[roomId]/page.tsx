@@ -30,6 +30,8 @@ type RoomChatMessage = {
   id: string; uid: string; username: string; text: string; system?: boolean; createdAt: Timestamp | null;
 };
 
+const ONLINE_ALLIANCE_TIMER_MS = 2 * 60 * 1000;
+
 export default function TarotOnlineRoomPage() {
   const params = useParams<{ roomId: string }>();
   const roomId = params.roomId;
@@ -194,12 +196,12 @@ export default function TarotOnlineRoomPage() {
         const resolverUid = game.playerOrder.find((uid) => isFreshlyConnected(uid));
         if (resolverUid === userUid && game.phase === "alliance" && game.allianceProposerUid) {
           const proposerConnected = isFreshlyConnected(game.allianceProposerUid);
-          const allianceExpired = !!game.allianceStartedAt && now >= game.allianceStartedAt.toMillis() + 180000;
+          const allianceExpired = !!game.allianceStartedAt && now >= game.allianceStartedAt.toMillis() + ONLINE_ALLIANCE_TIMER_MS;
           if (!proposerConnected || allianceExpired) {
             void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve the alliance turn."));
           }
         }
-        if (resolverUid === userUid && ["asking", "voting", "judgement"].includes(game.phase) && game.phaseStartedAt && now >= game.phaseStartedAt.toMillis() + 180000) {
+        if (resolverUid === userUid && ["asking", "voting", "judgement"].includes(game.phase) && game.phaseStartedAt && now >= game.phaseStartedAt.toMillis() + ONLINE_ALLIANCE_TIMER_MS) {
           void resolveTarotOnlineAllianceTimer(roomId, true).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to advance the alliance turn."));
         }
         if (resolverUid === userUid && game.phase === "judgement" && game.pendingInvite?.fromUid && !isFreshlyConnected(game.pendingInvite.fromUid)) {
@@ -519,7 +521,7 @@ export default function TarotOnlineRoomPage() {
   const secondsLeft = game?.phase === "building" && game.buildStartedAt
     ? Math.max(0, Math.ceil((game.buildStartedAt.toMillis() + game.timerSeconds * 1000 - clockNow) / 1000))
     : ["asking", "voting", "judgement", "alliance"].includes(game?.phase ?? "") && game?.phaseStartedAt
-      ? Math.max(0, Math.ceil((game.phaseStartedAt.toMillis() + 180000 - clockNow) / 1000))
+      ? Math.max(0, Math.ceil((game.phaseStartedAt.toMillis() + ONLINE_ALLIANCE_TIMER_MS - clockNow) / 1000))
       : null;
   const timerLabel = secondsLeft === null
     ? room?.status === "WAITING" ? `${String(room.settings.timerMinutes).padStart(2, "0")}:00` : "--:--"
@@ -740,6 +742,7 @@ export default function TarotOnlineRoomPage() {
         <div className="alliance-vote-list">
           {[...activeInvite.requestTeam, ...activeInvite.targetTeam].map((uid) => <div className="alliance-vote-card" key={uid}><span>{displayNames[uid] ?? "Player"}{uid === userUid ? " (You)" : ""}</span><strong>{typeof activeInvite.votes[uid] === "boolean" ? activeInvite.votes[uid] ? "ACCEPTED" : "REJECTED" : "PENDING"}</strong></div>)}
         </div>
+        {gameError && <p role="alert" style={{ color: "#b65b5b", marginTop: 12 }}>{gameError}</p>}
         {canVoteOnInvite && !hasVotedOnInvite && myRole === "PLAYER"
           ? <div className="modal-actions"><button className="quiet-button" onClick={() => void voteOnInvite(false)}>REJECT</button><button className="gold-button" onClick={() => void voteOnInvite(true)}>ACCEPT</button></div>
           : <p>Waiting for the remaining votes.</p>}
