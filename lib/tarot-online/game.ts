@@ -916,9 +916,16 @@ export async function runTarotOnlineAITakeover(roomId: string) {
     const privateData = engineSnap.data() ?? {};
     const boards = { ...((state.boards ?? {}) as Record<string, OnlineBoardCard[]>) };
     const handCounts = { ...((state.handCounts ?? {}) as Record<string, number>) };
-    const playerUpdates = staleUids.filter((uid) => playerData.get(uid)?.aiControlled !== true).map((uid) => ({
+    const playerUpdates = staleUids.filter((uid) =>
+      playerData.get(uid)?.aiControlled !== true ||
+      (state.phase === "building" && playerData.get(uid)?.aiBuildRound !== state.round)
+    ).map((uid) => ({
       ref: playerRef(uid),
-      data: { connected: false, aiControlled: true, aiControllerUid: coordinator, aiControlledAt: serverTimestamp() },
+      data: {
+        connected: false, aiControlled: true, aiControllerUid: coordinator,
+        aiControlledAt: serverTimestamp(),
+        ...(state.phase === "building" ? { aiBuildRound: state.round } : {}),
+      },
     }));
     const handUpdates: Array<{ uid: string; cards: OnlineTarotCard[] }> = [];
     let gameUpdate: Record<string, unknown> | null = null;
@@ -944,22 +951,25 @@ export async function runTarotOnlineAITakeover(roomId: string) {
     };
 
     if (state.phase === "building") {
-      for (const uid of staleUids) {
+      const buildUids = staleUids.filter((uid) => playerData.get(uid)?.aiBuildRound !== state.round);
+      for (const uid of buildUids) {
         const existing = boards[uid] ?? [];
         const existingIds = new Set(existing.map((item) => item.card.id));
         const playable = (hands[uid] ?? []).filter((card) => card.name !== "The Hanged Man" && card.name !== "Judgement");
         if (!playable.length) continue;
         const best = bestAlliancePotential([...existing.map((item) => item.card), ...playable], existing.length ? [existing] : []);
         if (!best.field.length) continue;
-        boards[uid] = best.field.map((item) => ({ ...item, ownerUid: uid }));
         const placedIds = new Set(best.field.filter((item) => !existingIds.has(item.card.id)).map((item) => item.card.id));
         if (placedIds.size) {
+          const selectedIds = new Set(best.field.map((item) => item.card.id));
+          const untouched = existing.filter((item) => !selectedIds.has(item.card.id));
+          boards[uid] = [...untouched, ...best.field.map((item) => ({ ...item, ownerUid: uid }))];
           hands[uid] = hands[uid].filter((card) => !placedIds.has(card.id));
           handUpdates.push({ uid, cards: hands[uid] });
           handCounts[uid] = hands[uid].length;
         }
       }
-      gameUpdate = { boards, handCounts, updatedAt: serverTimestamp() };
+      if (handUpdates.length) gameUpdate = { boards, handCounts, updatedAt: serverTimestamp() };
     } else if (state.phase === "asking" && staleUids.includes(String(state.currentAskerUid ?? ""))) {
       const asker = String(state.currentAskerUid);
       const alliances = deserializeAllianceGroups(state.alliances);
@@ -986,12 +996,15 @@ export async function runTarotOnlineAITakeover(roomId: string) {
       const invite = state.pendingInvite as OnlineInvite;
       const votes = { ...(invite.votes ?? {}) };
       const members = [...invite.requestTeam, ...invite.targetTeam];
+      let votesChanged = false;
       for (const uid of staleUids) {
         if (members.includes(uid) && typeof votes[uid] !== "boolean") {
           const ownTeam = invite.requestTeam.includes(uid) ? invite.requestTeam : invite.targetTeam;
           votes[uid] = potentialScore(members) > teamScore(ownTeam);
+          votesChanged = true;
         }
       }
+      if (!votesChanged) return;
       const countVotes = (team: string[]) => {
         const yes = team.filter((uid) => votes[uid] === true).length;
         const no = team.filter((uid) => votes[uid] === false).length;
