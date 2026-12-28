@@ -578,7 +578,7 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
 
     // Both alliances must independently reach a majority before they merge.
     if (requestVote.approved && targetVote.approved) {
-      const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
+      const members = [...new Set([...invite.requestTeam, ...invite.targetTeam, invite.fromUid])];
       const startedAt = Timestamp.now();
       tx.update(ref, {
         phase: "alliance", alliances: serializeAllianceGroups(mergeGroups(deserializeAllianceGroups(state.alliances), members)),
@@ -609,7 +609,7 @@ export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean
     const cards = (handSnap.data()?.cards ?? []) as OnlineTarotCard[];
     if (!cards.some((card) => card.name === "Judgement")) throw new Error("The Last Judgement is no longer in your hand.");
     const remainingCards = cards.filter((card) => card.name !== "Judgement");
-    const members = [...new Set([...invite.requestTeam, ...invite.targetTeam])];
+    const members = [...new Set([...invite.requestTeam, ...invite.targetTeam, invite.fromUid])];
     const startedAt = Timestamp.now();
     tx.update(hand, { cards: remainingCards, updatedAt: serverTimestamp() });
     tx.update(ref, {
@@ -634,7 +634,13 @@ export async function moveTarotOnlineAllianceCard(roomId: string, fromUid: strin
     const startedAt = state.allianceStartedAt instanceof Timestamp ? state.allianceStartedAt.toMillis() : 0;
     if (!startedAt || Date.now() >= startedAt + ALLIANCE_SECONDS * 1000) throw new Error("The two-minute alliance timer has ended.");
     if (!Number.isInteger(fromCell) || fromCell < 0 || fromCell >= 35 || !Number.isInteger(toCell) || toCell < 0 || toCell >= 35) throw new Error("Choose a valid board space.");
-    if (!(state.allianceMembers as string[]).includes(fromUid) || !(state.allianceMembers as string[]).includes(toUid)) throw new Error("Cards can only move between alliance members' boards.");
+    const proposerUid = String(state.allianceProposerUid ?? "");
+    const editableMembers = new Set([
+      ...((state.allianceMembers ?? []) as string[]),
+      proposerUid,
+      ...groupFor(deserializeAllianceGroups(state.alliances), proposerUid),
+    ]);
+    if (!editableMembers.has(fromUid) || !editableMembers.has(toUid)) throw new Error("Cards can only move between alliance members' boards.");
     const boards = state.boards ?? {}; const source = (boards[fromUid] ?? []) as OnlineBoardCard[]; const destination = (boards[toUid] ?? []) as OnlineBoardCard[];
     const item = source.find((entry) => entry.cell === fromCell); if (!item) throw new Error("That card is no longer in that space.");
     const destWithout = destination.filter((entry) => !(fromUid === toUid && entry.cell === fromCell));
