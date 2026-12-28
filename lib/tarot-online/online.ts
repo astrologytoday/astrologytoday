@@ -62,7 +62,6 @@ const ROOM_COLLECTION = "tarotRooms";
 const USERNAME_COLLECTION = "tarotActiveUsernames";
 
 const ROOM_PRESENCE_GRACE_MS = 90_000;
-const ACTIVE_GAME_STALE_MS = 25_000;
 let abandonedRoomCleanupInFlight: Promise<number> | null = null;
 
 async function deleteCollectionDocuments(db: ReturnType<typeof getFirestore>, path: string[]) {
@@ -143,7 +142,7 @@ async function runAbandonedRoomCleanup(): Promise<number> {
         roomDeleted = true;
         return;
       }
-      releaseClaimsFor(cleanupMembers);
+      releaseClaimsFor([...cleanupMembers, ...staleGamePlayers]);
       cleanupMembers.forEach((member) => transaction.delete(member.ref));
       staleGamePlayers.forEach((member) => transaction.update(member.ref, { connected: false, aiControlled: true, aiControlledAt: serverTimestamp() }));
       const roomData = currentRoom.data();
@@ -401,6 +400,7 @@ async function createTarotRoomInternal(input: {
       usernameLower: normalized.usernameLower,
       role: "PLAYER",
       connected: true,
+      aiControlled: false,
       joinedAt: serverTimestamp(),
       lastSeenAt: serverTimestamp(),
     });
@@ -551,6 +551,8 @@ export function startTarotPresenceHeartbeat(roomId: string, username: string) {
         if (player.exists()) {
           transaction.update(playerRef, {
             connected: true,
+            aiControlled: false,
+            aiControllerUid: null,
             lastSeenAt: serverTimestamp(),
           });
         }
