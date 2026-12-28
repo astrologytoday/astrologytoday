@@ -2360,3 +2360,20 @@
 
 /* Keep audio settings and rules reachable while gameplay dialogs are open. */
 .tarot-audio-panel { position:relative; z-index:1101; }
+
+
+/* Prevent accidental text selection on cards and game-board elements. */
+.tarot-game-layout,
+.tarot-game-layout *,
+.tarot-topbar,
+.tarot-topbar *,
+.tarot-card,
+.tarot-card *,
+.tarot-card-small,
+.placement-grid,
+.placement-cell,
+.player-zones,
+.player-zones * {
+  -webkit-user-select:none!important;
+  user-select:none!important;
+}
