@@ -32,7 +32,14 @@ type RoomChatMessage = {
 
 const ONLINE_ALLIANCE_TIMER_MS = 2 * 60 * 1000;
 
-export default function TarotOnlineRoomPage() {
+export default function safeOnlineError(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : fallback;
+  return /firestore transactions require all reads to be executed before all writes/i.test(message)
+    ? "The game is syncing. Please wait."
+    : message || fallback;
+}
+
+function TarotOnlineRoomPage() {
   const params = useParams<{ roomId: string }>();
   const roomId = params.roomId;
   const router = useRouter();
@@ -189,7 +196,7 @@ export default function TarotOnlineRoomPage() {
       setClockNow(now);
       if (game.phase === "building" && game.buildStartedAt) {
         const deadline = game.buildStartedAt.toMillis() + game.timerSeconds * 1000;
-        if (now >= deadline) void advanceTarotOnlinePhaseIfExpired(roomId).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to advance the game timer."));
+        if (now >= deadline) void advanceTarotOnlinePhaseIfExpired(roomId).catch((timerError) => setGameError(safeOnlineError(timerError, "Unable to advance the game timer.")));
       }
       if (playersLoaded) {
         const isFreshlyConnected = (uid: string) => {
@@ -201,19 +208,18 @@ export default function TarotOnlineRoomPage() {
         if (resolverUid === userUid && now - lastAiCoordinatorCheckRef.current >= 5000) {
           lastAiCoordinatorCheckRef.current = now;
           void runTarotOnlineAITakeover(roomId).catch((aiError) => {
-            const message = aiError instanceof Error ? aiError.message : "Unable to run the disconnected-player AI.";
-            setGameError(/firestore transactions require all reads to be executed before all writes/i.test(message) ? "The game is syncing. Please wait." : message);
+            setGameError(safeOnlineError(aiError, "Unable to run the disconnected-player AI."));
           });
         }
         if (resolverUid === userUid && game.phase === "alliance" && game.allianceProposerUid) {
           const proposerConnected = isFreshlyConnected(game.allianceProposerUid);
           const allianceExpired = !!game.allianceStartedAt && now >= game.allianceStartedAt.toMillis() + ONLINE_ALLIANCE_TIMER_MS;
           if (!proposerConnected || allianceExpired) {
-            void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to resolve the alliance turn."));
+            void resolveTarotOnlineAllianceTimer(roomId, proposerConnected).catch((timerError) => setGameError(safeOnlineError(timerError, "Unable to resolve the alliance turn.")));
           }
         }
         if (resolverUid === userUid && ["asking", "voting", "judgement"].includes(game.phase) && game.phaseStartedAt && now >= game.phaseStartedAt.toMillis() + ONLINE_ALLIANCE_TIMER_MS) {
-          void resolveTarotOnlineAllianceTimer(roomId, true).catch((timerError) => setGameError(timerError instanceof Error ? timerError.message : "Unable to advance the alliance turn."));
+          void resolveTarotOnlineAllianceTimer(roomId, true).catch((timerError) => setGameError(safeOnlineError(timerError, "Unable to advance the alliance turn.")));
         }
       }
     };
@@ -283,8 +289,7 @@ export default function TarotOnlineRoomPage() {
   async function voteOnInvite(accept: boolean) {
     try { await voteTarotOnlineAllianceInvite(roomId, accept); setGameError(""); }
     catch (actionError) {
-      const message = actionError instanceof Error ? actionError.message : "Unable to submit your alliance vote.";
-      setGameError(/firestore transactions require all reads to be executed before all writes/i.test(message) ? "The game is syncing. Please try again." : message);
+      setGameError(safeOnlineError(actionError, "Unable to submit your alliance vote."));
     }
   }
 
