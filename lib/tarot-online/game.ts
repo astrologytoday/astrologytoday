@@ -52,7 +52,7 @@ export type OnlineGameState = {
   finalRound?: boolean;
   gameWinner: string | null;
   specialCardNotice?: { id: string; card: "The Hanged Man" | "The Last Judgement"; actorUid: string; targetUid: string } | null;
-  allianceResultNotice?: { id: string; rejectedBy: string; votes: { label: string; yes: number; total: number; required: number }[] } | null;
+  allianceResultNotice?: { id: string; requesterUid: string; rejectedBy: string; votes: { label: string; yes: number; total: number; required: number }[] } | null;
   updatedAt: Timestamp | null;
 };
 
@@ -408,7 +408,7 @@ export function watchTarotOnlineGame(roomId: string, callback: (state: OnlineGam
       roundAwards: d.roundAwards ?? {}, roundPrizeCounts: d.roundPrizeCounts ?? {},
       roundTie: Boolean(d.roundTie), finalRound: Boolean(d.finalRound), gameWinner: typeof d.gameWinner === "string" ? d.gameWinner : null,
       specialCardNotice: d.specialCardNotice && typeof d.specialCardNotice.id === "string" ? d.specialCardNotice : null,
-      allianceResultNotice: d.allianceResultNotice && typeof d.allianceResultNotice.id === "string" ? { id: d.allianceResultNotice.id, rejectedBy: typeof d.allianceResultNotice.rejectedBy === "string" ? d.allianceResultNotice.rejectedBy : "A player", votes: Array.isArray(d.allianceResultNotice.votes) ? d.allianceResultNotice.votes : [] } : null,
+      allianceResultNotice: d.allianceResultNotice && typeof d.allianceResultNotice.id === "string" ? { id: d.allianceResultNotice.id, requesterUid: typeof d.allianceResultNotice.requesterUid === "string" ? d.allianceResultNotice.requesterUid : "", rejectedBy: typeof d.allianceResultNotice.rejectedBy === "string" ? d.allianceResultNotice.rejectedBy : "A player", votes: Array.isArray(d.allianceResultNotice.votes) ? d.allianceResultNotice.votes : [] } : null,
       updatedAt: d.updatedAt instanceof Timestamp ? d.updatedAt : null,
     });
   }, (error) => onError?.(error));
@@ -588,7 +588,7 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
           required: Math.floor(members.length / 2) + 1,
         }));
         const noticeId = "alliance-rejected-" + Date.now() + "-" + user.uid;
-        await declineInvite({ id: noticeId, rejectedBy, votes: voteDetails });
+        await declineInvite({ id: noticeId, requesterUid: invite.fromUid, rejectedBy, votes: voteDetails });
       }
       return;
     }
@@ -1054,6 +1054,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
           ];
           const rejectionNotice = {
             id: "alliance-rejected-ai-" + now,
+            requesterUid: invite.fromUid,
             rejectedBy: rejectedTeams.flatMap(({ members }) => members.filter((uid) => votes[uid] === false).map((uid) => String(state.playerNames?.[uid] ?? "Player"))).join(" + "),
             votes: rejectedTeams.map(({ label, members }) => ({
               label,
