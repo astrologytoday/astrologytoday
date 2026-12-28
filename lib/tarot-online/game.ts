@@ -529,7 +529,7 @@ export async function submitTarotOnlineAllianceInvite(roomId: string, targetUid:
     const requestTeam = groupFor(alliances, user.uid); const targetTeam = groupFor(alliances, targetUid);
     if (requestTeam.some((uid) => targetTeam.includes(uid))) throw new Error("That player is already in your alliance.");
     const votes: Record<string, boolean> = { [user.uid]: true };
-    tx.update(ref, { phase: "voting", phaseStartedAt: Timestamp.now(), pendingInvite: { fromUid: user.uid, targetUid, requestTeam, targetTeam, votes }, updatedAt: serverTimestamp() });
+    tx.update(ref, { phase: "voting", pendingInvite: { fromUid: user.uid, targetUid, requestTeam, targetTeam, votes }, updatedAt: serverTimestamp() });
   });
 }
 
@@ -627,7 +627,7 @@ export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean
     if (!cards.some((card) => card.name === "Judgement")) throw new Error("The Last Judgement is no longer in your hand.");
     const remainingCards = cards.filter((card) => card.name !== "Judgement");
     const members = [...new Set([...invite.requestTeam, ...invite.targetTeam, invite.fromUid])];
-    const startedAt = Timestamp.now();
+    const startedAt = state.phaseStartedAt instanceof Timestamp ? state.phaseStartedAt : Timestamp.now();
     tx.update(hand, { cards: remainingCards, updatedAt: serverTimestamp() });
     tx.update(ref, {
       phase: "alliance", alliances: serializeAllianceGroups(mergeGroups(deserializeAllianceGroups(state.alliances), members)),
