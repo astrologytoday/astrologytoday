@@ -780,7 +780,16 @@ function TarotOnlineRoomPage() {
       </section></div>}
       {game?.phase === "judgement" && activeInvite && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
         {activeInvite.fromUid === userUid
-          ? <><p className="panel-kicker">REQUEST DECLINED</p><h2>{activeInvite.targetTeam.map((uid) => displayNames[uid] ?? "Player").join(" + ")} rejected your request to join</h2><p>You still hold The Last Judgement. Would you like to use it?</p><div className="modal-actions"><button className="quiet-button" onClick={() => void resolveTarotOnlineJudgement(roomId, false)}>No</button><button className="gold-button" onClick={() => void resolveTarotOnlineJudgement(roomId, true)}>Use The Last Judgement</button></div></>
+          ? <><p className="panel-kicker">REQUEST DECLINED</p>
+            <h2>{[...(activeInvite.requestTeam.filter((uid) => activeInvite.votes[uid] === false).length > activeInvite.requestTeam.length - (Math.floor(activeInvite.requestTeam.length / 2) + 1) ? [activeInvite.requestTeam] : []), ...(activeInvite.targetTeam.filter((uid) => activeInvite.votes[uid] === false).length > activeInvite.targetTeam.length - (Math.floor(activeInvite.targetTeam.length / 2) + 1) ? [activeInvite.targetTeam] : [])].map((team) => team.map((uid) => displayNames[uid] ?? "Player").join(" + ")).join(" + ")} rejected your request to join</h2>
+            <div className="alliance-vote-list">{[activeInvite.requestTeam, activeInvite.targetTeam].filter((team) => team.some((uid) => activeInvite.votes[uid] === false) && team.filter((uid) => activeInvite.votes[uid] === false).length > team.length - (Math.floor(team.length / 2) + 1)).map((team) => {
+              const yes = team.filter((uid) => activeInvite.votes[uid] === true).length;
+              const required = Math.floor(team.length / 2) + 1;
+              const label = team.map((uid) => displayNames[uid] ?? "Player").join(" + ");
+              return <div className="alliance-vote-card" key={label}><span>{label}</span><strong>{yes} / {team.length}</strong><small>{required} votes required</small></div>;
+            })}</div>
+            <p>You still hold The Last Judgement. Would you like to use it?</p>
+            <div className="modal-actions"><button className="quiet-button" onClick={() => void resolveTarotOnlineJudgement(roomId, false)}>No</button><button className="gold-button" onClick={() => void resolveTarotOnlineJudgement(roomId, true)}>Use The Last Judgement</button></div></>
           : <p>A player is deciding whether or not to use a Special Card.</p>}
       </section></div>}
       {game?.phase === "hanged" && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="dialog" aria-modal="true">
@@ -800,9 +809,12 @@ function TarotOnlineRoomPage() {
       </section></div>}
       {game?.allianceResultNotice && dismissedAllianceResultId !== game.allianceResultNotice.id && <div className="game-modal-backdrop"><section className="game-modal tarot-online-alliance-modal" role="alertdialog" aria-modal="true" aria-labelledby="alliance-result-title">
         <p className="panel-kicker">REQUEST DECLINED</p>
-        <h2 id="alliance-result-title">{game.allianceResultNotice.title}</h2>
-        <p>{game.allianceResultNotice.message}</p>
-        <button className="gold-button" onClick={() => setDismissedAllianceResultId(game.allianceResultNotice!.id)}>Continue</button>
+        <h2 id="alliance-result-title">{game.allianceResultNotice.rejectedBy} rejected your request to join</h2>
+        <p>Your asking turn is complete.</p>
+        <div className="alliance-vote-list">{game.allianceResultNotice.votes.map((vote) => <div className="alliance-vote-card" key={vote.label}>
+          <span>{vote.label}</span><strong>{vote.yes} / {vote.total}</strong><small>{vote.required} votes required</small>
+        </div>)}</div>
+        <button className="gold-button" onClick={() => setDismissedAllianceResultId(game.allianceResultNotice!.id)}>CONTINUE</button>
       </section></div>}
       {game?.specialCardNotice && dismissedSpecialNoticeId !== game.specialCardNotice.id && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="online-special-card-title"><div className="hanged-alert-card">
         <p className="panel-kicker">SPECIAL CARD PLAYED</p>
