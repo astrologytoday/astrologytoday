@@ -173,6 +173,7 @@ export default function TarotOnlineRoomPage() {
 
   useEffect(() => {
     if (game?.phase !== "alliance") setAllianceSelectedCard(null);
+    if (game?.phase !== "hanged") setHangedTargetsOpen(false);
   }, [game?.phase]);
 
   useEffect(() => {
@@ -765,7 +766,7 @@ export default function TarotOnlineRoomPage() {
         <p>{trashPileCards.length} cards in the trash pile. The playing fields remain visible so you can inspect every card before continuing.</p>
         <div className="modal-actions"><button className="gold-button" onClick={() => void continueRound()}>{game.finalRound ? "Finish game and reveal winner" : "Continue playing"}</button></div>
       </section></div>}
-      {game?.specialCardNotice && dismissedSpecialNoticeId !== game.specialCardNotice.id && <div className="game-modal-backdrop"><section className="game-modal special-card-notice" role="alertdialog" aria-modal="true" aria-labelledby="online-special-card-title">
+      {game?.specialCardNotice && dismissedSpecialNoticeId !== game.specialCardNotice.id && <div className="hanged-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="online-special-card-title"><div className="hanged-alert-card">
         <p className="panel-kicker">SPECIAL CARD PLAYED</p>
         <h2 id="online-special-card-title">{game.specialCardNotice.card}</h2>
         <p><strong>{game.specialCardNotice.actorUid === userUid ? "You" : displayNames[game.specialCardNotice.actorUid] ?? "A player"}</strong> used {game.specialCardNotice.card} against <strong>{game.specialCardNotice.targetUid === userUid ? "you" : displayNames[game.specialCardNotice.targetUid] ?? "a player"}</strong>.</p>
@@ -773,7 +774,7 @@ export default function TarotOnlineRoomPage() {
           ? (game.specialCardNotice.targetUid === userUid ? "You have" : (displayNames[game.specialCardNotice.targetUid] ?? "The player") + " has") + " been excluded from this round’s prize-card distribution. Their share will be sent to the trash pile."
           : (game.specialCardNotice.actorUid === userUid ? "You" : displayNames[game.specialCardNotice.actorUid] ?? "The proposer") + " was rejected and used The Last Judgement to force the alliance."}</p>
         <button className="gold-button" onClick={() => setDismissedSpecialNoticeId(game.specialCardNotice?.id ?? null)}>Continue</button>
-      </section></div>}
+      </div></div>}
       {game?.phase === "gameover" && !trashViewerOpen && <div className="game-modal-backdrop"><section className="game-modal" role="dialog" aria-modal="true">
         <p className="panel-kicker">GAME COMPLETE</p>
         <div className="game-winner-announcement">
