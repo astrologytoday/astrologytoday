@@ -52,7 +52,7 @@ export type OnlineGameState = {
   finalRound?: boolean;
   gameWinner: string | null;
   specialCardNotice?: { id: string; card: "The Hanged Man" | "The Last Judgement"; actorUid: string; targetUid: string } | null;
-  allianceResultNotice?: { id: string; title: string; message: string } | null;
+  allianceResultNotice?: { id: string; rejectedBy: string; votes: { label: string; yes: number; total: number; required: number }[] } | null;
   updatedAt: Timestamp | null;
 };
 
@@ -577,20 +577,18 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
         });
       } else {
         const rejectedTeams = [
-          ...(requestVote.rejected ? [{ label: invite.requestTeam.map((uid) => state.playerNames?.[uid] ?? "Player").join(" + "), vote: requestVote, members: invite.requestTeam }] : []),
-          ...(targetVote.rejected ? [{ label: invite.targetTeam.map((uid) => state.playerNames?.[uid] ?? "Player").join(" + "), vote: targetVote, members: invite.targetTeam }] : []),
+          ...(requestVote.rejected ? [{ label: invite.requestTeam.map((uid) => state.playerNames?.[uid] ?? "Player").join(" + "), members: invite.requestTeam }] : []),
+          ...(targetVote.rejected ? [{ label: invite.targetTeam.map((uid) => state.playerNames?.[uid] ?? "Player").join(" + "), members: invite.targetTeam }] : []),
         ];
-        const details = rejectedTeams.map(({ label, vote, members }) => {
-          const yes = members.filter((uid) => votes[uid] === true).length;
-          const required = Math.floor(members.length / 2) + 1;
-          return label + " voted " + yes + "/" + members.length + " in favour; " + required + " required";
-        }).join("; ");
+        const rejectedBy = rejectedTeams.map(({ label }) => label).join(" + ");
+        const voteDetails = rejectedTeams.map(({ label, members }) => ({
+          label,
+          yes: members.filter((uid) => votes[uid] === true).length,
+          total: members.length,
+          required: Math.floor(members.length / 2) + 1,
+        }));
         const noticeId = "alliance-rejected-" + Date.now() + "-" + user.uid;
-        await declineInvite({
-          id: noticeId,
-          title: "Alliance proposal rejected",
-          message: "The alliance was rejected by majority vote. " + details + ". The asking turn has passed.",
-        });
+        await declineInvite({ id: noticeId, rejectedBy, votes: voteDetails });
       }
       return;
     }
