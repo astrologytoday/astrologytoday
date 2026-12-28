@@ -821,7 +821,7 @@ export async function startNextTarotOnlineRound(roomId: string) {
       allianceProposerUid: null, allianceMembers: [], allianceStartedAt: null,
       askingQueue: [], askingCursor: 0, currentAskerUid: null, alliances: [], pendingInvite: null,
       hangedHolderUid: null, hangedTargets: [], winningTeam: [], roundAwards: {}, roundPrizeCounts: {}, roundTie: false,
-      finalRound: false, updatedAt: serverTimestamp(),
+      specialCardNotice: null, finalRound: false, updatedAt: serverTimestamp(),
     });
   });
 }
