@@ -19,7 +19,7 @@ export default function TarotOnlineLeaderboardsPage() {
   return (
     <main className="tarot-online-page">
       <header className="tarot-online-header">
-        <button type="button" className="tarot-online-back" onClick={() => router.push("/tarot-game/online")}>← Back to Lobby</button>
+        <button type="button" className="tarot-online-back" onClick={() => router.push("/tarocchi/online")}>← Back to Lobby</button>
         <h1>LEADERBOARDS</h1>
         <span />
       </header>
