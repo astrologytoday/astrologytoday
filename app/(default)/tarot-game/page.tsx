@@ -898,13 +898,13 @@ export default function TarotGamePage() {
     const move = (event: PointerEvent) => {
       setDragPointer({ x: event.clientX, y: event.clientY });
       const start = dragStartRef.current;
-      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 6 && !dragMovedRef.current) {
+      if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 12 && !dragMovedRef.current) {
         dragMovedRef.current = true;
-        playGameSound("card");
       }
     };
     const finish = (event: PointerEvent) => {
       if (dragMovedRef.current && !locked && phase === "building") {
+        playGameSound("card");
         const pointerX = event.clientX;
         const pointerY = event.clientY;
         setHand((cards) => {
