@@ -639,6 +639,11 @@ export async function resolveTarotOnlineJudgement(roomId: string, useIt: boolean
       [`handCounts.${user.uid}`]: remainingCards.length,
       updatedAt: serverTimestamp(),
     });
+    tx.set(doc(collection(db, "tarotRooms", roomId, "messages")), {
+      uid: "system", username: "TAROCCHI",
+      text: members.map((uid) => String(state.playerNames?.[uid] ?? "Player")).join(" + ") + " have joined an alliance!",
+      system: true, createdAt: serverTimestamp(),
+    });
   });
 }
 
@@ -1013,6 +1018,11 @@ export async function runTarotOnlineAITakeover(roomId: string) {
       if (handUpdates.length) gameUpdate = { boards, handCounts, updatedAt: serverTimestamp() };
     } else if (state.phase === "asking" && staleUids.includes(String(state.currentAskerUid ?? ""))) {
       const asker = String(state.currentAskerUid);
+      tx.set(doc(db, "tarotRooms", roomId, "messages", `system-alliance-turn-${state.round}-${state.askingCursor}`), {
+        uid: "system", username: "TAROCCHI",
+        text: String(state.playerNames?.[asker] ?? "Player") + " is deciding whether to join an alliance.",
+        system: true, createdAt: serverTimestamp(),
+      }, { merge: true });
       const alliances = deserializeAllianceGroups(state.alliances);
       const ownTeam = groupFor(alliances, asker);
       let target: string | null = null;
@@ -1116,6 +1126,11 @@ export async function runTarotOnlineAITakeover(roomId: string) {
           specialCardNotice: { id: "judgement-ai-" + now, card: "The Last Judgement", actorUid: proposer, targetUid: invite.targetUid },
           handCounts, updatedAt: serverTimestamp(),
         };
+        tx.set(systemMessageRef, {
+          uid: "system", username: "TAROCCHI",
+          text: allianceMembers.map((uid) => String(state.playerNames?.[uid] ?? "Player")).join(" + ") + " have joined an alliance!",
+          system: true, createdAt: serverTimestamp(),
+        });
       } else advanceAsking();
     } else if (state.phase === "alliance" && staleUids.includes(String(state.allianceProposerUid ?? ""))) {
       const proposer = String(state.allianceProposerUid);
