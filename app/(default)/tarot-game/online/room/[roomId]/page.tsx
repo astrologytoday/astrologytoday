@@ -446,19 +446,6 @@ export default function TarotOnlineRoomPage() {
   playGameSoundRef.current = playGameSound;
 
   useEffect(() => {
-    const active = [
-      showRules && "rules", deckViewerOpen && "deck", trashViewerOpen && "trash",
-      audioOpen && "audio", peopleMenuOpen && "people", cardInfoVisible && "card-info",
-      firstNoticeOpen && "first-notice",
-      ["voting", "judgement", "hanged", "results", "gameover"].includes(game?.phase ?? "") ? game?.phase : null,
-      game?.specialCardNotice && dismissedSpecialNoticeId !== game.specialCardNotice.id ? "special-card" : null,
-      game?.allianceResultNotice && dismissedAllianceResultId !== game.allianceResultNotice.id ? "alliance-result" : null,
-    ].filter((value): value is string => typeof value === "string");
-    if (active.some((key) => !popupStateRef.current.includes(key))) playGameSoundRef.current("popup");
-    popupStateRef.current = active;
-  }, [showRules, deckViewerOpen, trashViewerOpen, audioOpen, peopleMenuOpen, cardInfoVisible, firstNoticeOpen, game?.phase, game?.specialCardNotice?.id, game?.allianceResultNotice?.id, dismissedSpecialNoticeId, dismissedAllianceResultId]);
-
-  useEffect(() => {
     if (game?.phase !== "results" || !game.winningTeam.length) return;
     const roundKey = roomId + "-" + game.round;
     if (roundWinPlayedRef.current === roundKey) return;
@@ -616,6 +603,24 @@ export default function TarotOnlineRoomPage() {
     return seats.map((_, index) => seats[(firstSeatIndex - index + seats.length) % seats.length]);
   })();
   const previewColumns = room && room.settings.playerCount <= 4 ? 2 : 4;
+
+  useEffect(() => {
+    const active = [
+      showRules && "rules", deckViewerOpen && "deck", trashViewerOpen && "trash",
+      audioOpen && "audio", peopleMenuOpen && "people", cardInfoVisible && "card-info",
+      firstNoticeOpen && "first-notice",
+      game?.phase === "voting" && activeInvite && canVoteOnInvite && (!hasVotedOnInvite || activeInvite.fromUid === userUid) ? "vote" : null,
+      game?.phase === "judgement" && activeInvite?.fromUid === userUid ? "judgement" : null,
+      game?.phase === "hanged" ? "hanged" : null,
+      game?.phase === "results" && !trashViewerOpen ? "results" : null,
+      game?.phase === "gameover" && !trashViewerOpen ? "gameover" : null,
+      game?.specialCardNotice && dismissedSpecialNoticeId !== game.specialCardNotice.id ? "special-card" : null,
+      game?.allianceResultNotice && game.allianceResultNotice.requesterUid === userUid && dismissedAllianceResultId !== game.allianceResultNotice.id ? "alliance-result" : null,
+    ].filter((value): value is string => typeof value === "string");
+    if (active.some((key) => !popupStateRef.current.includes(key))) playGameSoundRef.current("popup");
+    popupStateRef.current = active;
+  }, [showRules, deckViewerOpen, trashViewerOpen, audioOpen, peopleMenuOpen, cardInfoVisible, firstNoticeOpen, game?.phase, game?.specialCardNotice?.id, game?.allianceResultNotice?.id, dismissedSpecialNoticeId, dismissedAllianceResultId, activeInvite?.fromUid, canVoteOnInvite, hasVotedOnInvite, userUid, game?.finalRound]);
+
 
   return (
     <main className="tarot-game-shell tarot-online-board-shell" onClick={(event) => {
