@@ -612,12 +612,11 @@ export default function TarotOnlineRoomPage() {
       game?.phase === "voting" && activeInvite && canVoteOnInvite && (!hasVotedOnInvite || activeInvite.fromUid === userUid) ? "vote" : null,
       game?.phase === "judgement" && activeInvite?.fromUid === userUid ? "judgement" : null,
       game?.phase === "hanged" ? "hanged" : null,
-      game?.phase === "results" && !trashViewerOpen ? "results" : null,
-      game?.phase === "gameover" && !trashViewerOpen ? "gameover" : null,
+      game?.phase === "results" && !trashViewerOpen && !game.winningTeam.length ? "results" : null,
       game?.specialCardNotice && dismissedSpecialNoticeId !== game.specialCardNotice.id ? "special-card" : null,
       game?.allianceResultNotice && game.allianceResultNotice.requesterUid === userUid && dismissedAllianceResultId !== game.allianceResultNotice.id ? "alliance-result" : null,
     ].filter((value): value is string => typeof value === "string");
-    if (active.some((key) => !popupStateRef.current.includes(key))) playGameSoundRef.current("popup");
+    active.filter((key) => !popupStateRef.current.includes(key)).forEach(() => playGameSoundRef.current("popup"));
     popupStateRef.current = active;
   }, [showRules, deckViewerOpen, trashViewerOpen, audioOpen, peopleMenuOpen, cardInfoVisible, firstNoticeOpen, game?.phase, game?.specialCardNotice?.id, game?.allianceResultNotice?.id, dismissedSpecialNoticeId, dismissedAllianceResultId, activeInvite?.fromUid, canVoteOnInvite, hasVotedOnInvite, userUid, game?.finalRound]);
 
