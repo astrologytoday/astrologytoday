@@ -1325,7 +1325,7 @@ const GENDER_LABELS: Record<GenderCategory, string> = {
   feminine: "Feminine ♀",
   eunuch: "Eunuch ⚲",
   hermaphrodite: "Hermaphrodite ⚧",
-  virgin: "Virgin ☿",
+  virgin: "Androgyne ☿",
 };
 
 const RELATION_STYLES: Record<
@@ -6092,21 +6092,21 @@ export default function LoveComputerPage() {
     setHouseAssignments: (next: HouseAssignment[]) => void,
     setBirthDetails: (next: BirthDetails) => void,
     setCalculationStatus: (next: CalculationStatus) => void
-  ) => {
+  ): Promise<boolean> => {
     const date = buildBirthDateString(details);
     if (!date) {
       setCalculationStatus({ kind: "error", message: "Choose a full birth date first." });
-      return;
+      return false;
     }
 
     if (!details.location.trim()) {
       setCalculationStatus({ kind: "error", message: "Enter a birth city or town first." });
-      return;
+      return false;
     }
 
     if (details.birthTimeKnown && !buildBirthTimeString(details)) {
       setCalculationStatus({ kind: "error", message: "Choose a valid birth time first." });
-      return;
+      return false;
     }
 
     setCalculationStatus({ kind: "loading", message: "Generating chart..." });
@@ -6150,11 +6150,13 @@ export default function LoveComputerPage() {
         message: "",
       });
       setSaveStatus(`${data.name} placements generated for ${target === "a" ? "Primary" : "Comparison"} Chart.`);
+      return true;
     } catch (error) {
       setCalculationStatus({
         kind: "error",
         message: error instanceof Error ? error.message : "Chart generation failed unexpectedly.",
       });
+      return false;
     }
   };
 
@@ -6411,6 +6413,7 @@ export default function LoveComputerPage() {
           onSexChange={setPersonASex}
           onBirthDetailsChange={setBirthDetailsA}
           onChange={(next) => updatePlacementMap("a", next)}
+          onUseCurrentTime={(details) => runPlacementCalculation("a", personAName, details, setPersonA, setRetrogradesA, setDegreeMarkersA, setDegreesA, setAngleSignsA, setHouseAssignmentsA, setBirthDetailsA, setCalculationStatusA)}
           onGenerate={() =>
             runPlacementCalculation(
               "a",
@@ -6444,6 +6447,7 @@ export default function LoveComputerPage() {
           onSexChange={setPersonBSex}
           onBirthDetailsChange={setBirthDetailsB}
           onChange={(next) => updatePlacementMap("b", next)}
+          onUseCurrentTime={(details) => runPlacementCalculation("b", personBName, details, setPersonB, setRetrogradesB, setDegreeMarkersB, setDegreesB, setAngleSignsB, setHouseAssignmentsB, setBirthDetailsB, setCalculationStatusB)}
           onGenerate={() =>
             runPlacementCalculation(
               "b",
@@ -7089,6 +7093,7 @@ function PlacementCard({
   onSexChange,
   onBirthDetailsChange,
   onChange,
+  onUseCurrentTime,
   onGenerate,
   saveFeedback,
   onSave,
@@ -7105,6 +7110,7 @@ function PlacementCard({
   onSexChange: (next: Sex) => void;
   onBirthDetailsChange: (next: BirthDetails) => void;
   onChange: (next: PlacementMap) => void;
+  onUseCurrentTime: (next: BirthDetails) => Promise<boolean>;
   onGenerate: () => void;
   saveFeedback: "saved" | "taken" | null;
   onSave: () => void;
@@ -7112,6 +7118,9 @@ function PlacementCard({
   const [locationSuggestions, setLocationSuggestions] = useState<AstrologyLocationOption[]>([]);
   const [locationSearchBusy, setLocationSearchBusy] = useState(false);
   const [locationSearchOpen, setLocationSearchOpen] = useState(false);
+  const [currentTimeEnabled, setCurrentTimeEnabled] = useState(false);
+  const [currentTimeLoading, setCurrentTimeLoading] = useState(false);
+  const [currentTimeError, setCurrentTimeError] = useState("");
 
   useEffect(() => {
     const query = birthDetails.location.trim();
@@ -7158,7 +7167,90 @@ function PlacementCard({
   }, [birthDetails.location]);
 
   const handleBirthDetailChange = (updates: Partial<BirthDetails>) => {
+    setCurrentTimeEnabled(false);
+    setCurrentTimeError("");
     onBirthDetailsChange({ ...birthDetails, ...updates });
+  };
+
+  const handleUseCurrentTime = async (checked: boolean) => {
+    setCurrentTimeError("");
+    if (!checked) {
+      setCurrentTimeEnabled(false);
+      return;
+    }
+    if (!navigator.geolocation) {
+      setCurrentTimeEnabled(false);
+      setCurrentTimeError("Geolocation is not available in this browser.");
+      return;
+    }
+
+    setCurrentTimeLoading(true);
+    try {
+      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: false,
+          timeout: 15000,
+          maximumAge: 60000,
+        });
+      });
+      const latitude = Number(position.coords.latitude.toFixed(6));
+      const longitude = Number(position.coords.longitude.toFixed(6));
+      const response = await fetch(
+        `/api/astrology/location-reverse?lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(String(longitude))}`
+      );
+      const data = (await response.json()) as { result?: AstrologyLocationOption; error?: string };
+      if (!response.ok || !data.result?.location) {
+        throw new Error(data.error || "We could not identify your current location.");
+      }
+
+      const timezone = data.result.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (!timezone) throw new Error("We could not determine your current time zone.");
+      const now = new Date();
+      const [month, day, year, hour, minute, meridiem] = formatInTimeZone(
+        now,
+        timezone,
+        "MMMM|d|yyyy|h|mm|a"
+      ).split("|");
+      const nextDetails: BirthDetails = {
+        ...birthDetails,
+        month,
+        day,
+        year,
+        hour,
+        minute,
+        meridiem: meridiem as Meridiem,
+        birthTimeKnown: true,
+        location: data.result.location,
+        latitude: data.result.latitude,
+        longitude: data.result.longitude,
+        timezone,
+      };
+
+      onBirthDetailsChange(nextDetails);
+      const succeeded = await onUseCurrentTime(nextDetails);
+      if (!succeeded) {
+        setCurrentTimeEnabled(false);
+        setCurrentTimeError("The current-time chart could not be generated. Please check the chart details and try again.");
+        return;
+      }
+      setCurrentTimeEnabled(true);
+    } catch (error) {
+      setCurrentTimeEnabled(false);
+      const geoError = error as GeolocationPositionError;
+      const message =
+        typeof geoError.code === "number"
+          ? geoError.code === geoError.PERMISSION_DENIED
+            ? "Location access was denied. Allow location access to use Current time."
+            : geoError.code === geoError.TIMEOUT
+              ? "Getting your current location timed out. Please try again."
+              : "We could not read your current location."
+          : error instanceof Error
+            ? error.message
+            : "We could not determine your current location.";
+      setCurrentTimeError(message);
+    } finally {
+      setCurrentTimeLoading(false);
+    }
   };
 
   return (
@@ -7188,14 +7280,21 @@ function PlacementCard({
         <input
           type="text"
           value={name}
-          onChange={(event) => onNameChange(event.target.value)}
+          onChange={(event) => {
+            setCurrentTimeEnabled(false);
+            onNameChange(event.target.value);
+          }}
+          disabled={currentTimeLoading}
           placeholder="Enter a name"
         />
       </label>
 
       <label className="sex-row">
         <span>Sex</span>
-        <select value={sex} onChange={(event) => onSexChange(event.target.value as Sex)}>
+        <select value={sex} disabled={currentTimeLoading} onChange={(event) => {
+          setCurrentTimeEnabled(false);
+          onSexChange(event.target.value as Sex);
+        }}>
           <option value="male">Male</option>
           <option value="female">Female</option>
           <option value="intersex">Intersex</option>
@@ -7206,7 +7305,7 @@ function PlacementCard({
         <label className="sex-row">
           <span>Birth Day</span>
           <div className="birth-grid birth-grid-date">
-            <select value={birthDetails.month} onChange={(event) => handleBirthDetailChange({ month: event.target.value })}>
+            <select value={birthDetails.month} disabled={currentTimeLoading} onChange={(event) => handleBirthDetailChange({ month: event.target.value })}>
               <option value="">Month</option>
               {MONTH_OPTIONS.map((month) => (
                 <option key={month} value={month}>
@@ -7214,7 +7313,7 @@ function PlacementCard({
                 </option>
               ))}
             </select>
-            <select value={birthDetails.day} onChange={(event) => handleBirthDetailChange({ day: event.target.value })}>
+            <select value={birthDetails.day} disabled={currentTimeLoading} onChange={(event) => handleBirthDetailChange({ day: event.target.value })}>
               <option value="">Day</option>
               {DAY_OPTIONS.map((day) => (
                 <option key={day} value={day}>
@@ -7222,7 +7321,7 @@ function PlacementCard({
                 </option>
               ))}
             </select>
-            <select value={birthDetails.year} onChange={(event) => handleBirthDetailChange({ year: event.target.value })}>
+            <select value={birthDetails.year} disabled={currentTimeLoading} onChange={(event) => handleBirthDetailChange({ year: event.target.value })}>
               <option value="">Year</option>
               {YEAR_OPTIONS.map((year) => (
                 <option key={year} value={year}>
@@ -7238,7 +7337,7 @@ function PlacementCard({
           <div className="birth-grid birth-grid-time">
             <select
               value={birthDetails.hour}
-              disabled={!birthDetails.birthTimeKnown}
+              disabled={!birthDetails.birthTimeKnown || currentTimeLoading}
               onChange={(event) => handleBirthDetailChange({ hour: event.target.value })}
             >
               {HOUR_OPTIONS.map((hour) => (
@@ -7250,7 +7349,7 @@ function PlacementCard({
             <span className="birth-time-separator">:</span>
             <select
               value={birthDetails.minute}
-              disabled={!birthDetails.birthTimeKnown}
+              disabled={!birthDetails.birthTimeKnown || currentTimeLoading}
               onChange={(event) => handleBirthDetailChange({ minute: event.target.value })}
             >
               {MINUTE_OPTIONS.map((minute) => (
@@ -7261,7 +7360,7 @@ function PlacementCard({
             </select>
             <select
               value={birthDetails.meridiem}
-              disabled={!birthDetails.birthTimeKnown}
+              disabled={!birthDetails.birthTimeKnown || currentTimeLoading}
               onChange={(event) => handleBirthDetailChange({ meridiem: event.target.value as Meridiem })}
             >
               <option value="AM">AM</option>
@@ -7272,6 +7371,7 @@ function PlacementCard({
             <input
               type="checkbox"
               checked={!birthDetails.birthTimeKnown}
+              disabled={currentTimeLoading}
               onChange={(event) =>
                 handleBirthDetailChange({
                   birthTimeKnown: !event.target.checked,
@@ -7283,6 +7383,16 @@ function PlacementCard({
             />
             <span>Birth time unknown</span>
           </div>
+          <div className="birth-time-unknown">
+            <input
+              type="checkbox"
+              checked={currentTimeEnabled}
+              disabled={currentTimeLoading}
+              onChange={(event) => void handleUseCurrentTime(event.target.checked)}
+            />
+            <span>{currentTimeLoading ? "Getting current time and location..." : "Current time"}</span>
+          </div>
+          {currentTimeError ? <p className="birth-form-status birth-form-status-error">{currentTimeError}</p> : null}
         </label>
 
         <label className="sex-row location-search-row">
@@ -7291,6 +7401,7 @@ function PlacementCard({
             <input
               type="text"
               value={birthDetails.location}
+              disabled={currentTimeLoading}
               onChange={(event) => {
                 handleBirthDetailChange({
                   location: event.target.value,
@@ -7315,8 +7426,7 @@ function PlacementCard({
                     type="button"
                     className="location-suggestion"
                     onClick={() => {
-                      onBirthDetailsChange({
-                        ...birthDetails,
+                      handleBirthDetailChange({
                         location: option.location,
                         latitude: option.latitude,
                         longitude: option.longitude,
@@ -7356,7 +7466,12 @@ function PlacementCard({
 
             <select
               value={values[planet] ?? ""}
-              onChange={(event) => onChange({ ...values, [planet]: event.target.value as Sign | "" })}
+              disabled={currentTimeLoading}
+              onChange={(event) => {
+                setCurrentTimeEnabled(false);
+                setCurrentTimeError("");
+                onChange({ ...values, [planet]: event.target.value as Sign | "" });
+              }}
             >
               <option value="">Unknown</option>
               {SIGNS.map((sign) => (
