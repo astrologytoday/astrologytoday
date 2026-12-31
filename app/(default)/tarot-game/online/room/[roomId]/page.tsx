@@ -32,6 +32,14 @@ type RoomChatMessage = {
 
 const ONLINE_ALLIANCE_TIMER_MS = 2 * 60 * 1000;
 
+const USERNAME_COLORS = ["#a34d43", "#397a70", "#6b5ca5", "#a06a32", "#3970a5", "#8b4f7d", "#5f7d37", "#ad536d"];
+
+function usernameColor(uid: string) {
+  let hash = 0;
+  for (let index = 0; index < uid.length; index++) hash = (hash * 31 + uid.charCodeAt(index)) | 0;
+  return USERNAME_COLORS[Math.abs(hash) % USERNAME_COLORS.length];
+}
+
 function safeOnlineError(error: unknown, fallback: string) {
   const message = error instanceof Error ? error.message : fallback;
   return /firestore transactions require all reads to be executed before all writes/i.test(message)
@@ -257,15 +265,27 @@ export default function TarotOnlineRoomPage() {
   useEffect(() => {
     if (!game || !room || !game.playerOrder.length || !playersLoaded || !myRole) return;
     const db = getTarotOnlineFirestore();
-    const turnOrder = game.playerOrder.map((uid) => game.playerNames[uid] ?? "Player").join(" → ");
+    const turnOrder = game.playerOrder.map((uid, index) => `${index + 1}. ${game.playerNames[uid] ?? "Player"}`).join("\n");
     void setDoc(doc(db, "tarotRooms", roomId, "messages", "system-turn-order"), {
-      uid: "system", username: "TAROCCHI", text: "Turn Order: " + turnOrder, system: true, createdAt: serverTimestamp(),
+      uid: "system", username: "TAROCCHI", text: "Turn Order:\n" + turnOrder, system: true, createdAt: serverTimestamp(),
     }, { merge: true }).catch((chatError) => setError(chatError.message));
     if (!firstNoticeShownRef.current) {
       firstNoticeShownRef.current = true;
       if (myRole !== "SPECTATOR") setFirstNoticeOpen(true);
     }
   }, [game?.roomId, game?.firstAskingUid, myRole, playersLoaded]);
+
+  useEffect(() => {
+    if (!joined || !game || game.phase !== "asking" || !game.currentAskerUid) return;
+    const db = getTarotOnlineFirestore();
+    const messageId = `system-alliance-turn-${game.round}-${game.askingCursor}`;
+    const askerName = game.playerNames[game.currentAskerUid] ?? "Player";
+    void setDoc(doc(db, "tarotRooms", roomId, "messages", messageId), {
+      uid: "system", username: "TAROCCHI",
+      text: askerName + " is deciding whether to join an alliance.",
+      system: true, createdAt: serverTimestamp(),
+    }, { merge: true }).catch((chatError) => setError(chatError.message));
+  }, [joined, game?.phase, game?.round, game?.askingCursor, game?.currentAskerUid, roomId]);
 
   useEffect(() => { const panel = chatMessagesRef.current; if (panel) panel.scrollTo({ top: panel.scrollHeight, behavior: "smooth" }); }, [chatMessages]);
 
@@ -602,10 +622,10 @@ export default function TarotOnlineRoomPage() {
         <section className="tarot-game-layout tarot-online-game-layout">
           <aside className="tarot-sidebar tarot-online-chat-sidebar">
             <section className="tarot-panel tarot-online-chat-panel">
-              <div className="tarot-online-chat-header"><button type="button" className="tarot-online-people-trigger" aria-expanded={peopleMenuOpen} onClick={() => setPeopleMenuOpen((open) => !open)}>{players.length} USERS</button><strong>{timerLabel}</strong></div>{peopleMenuOpen && <div className="tarot-online-people-menu" role="dialog" aria-label="People in this room"><div className="tarot-online-people-list">{players.map((person) => <div className="tarot-online-person-row" key={person.uid}><span>{person.username}{person.uid === userUid ? " (You)" : ""}</span><button type="button" disabled={person.uid === userUid} onClick={() => setMutedChatUsers((current) => current.includes(person.uid) ? current.filter((uid) => uid !== person.uid) : [...current, person.uid])}>{mutedChatUsers.includes(person.uid) ? "UNMUTE" : "MUTE"}</button></div>)}</div><label className="tarot-online-mute-chat"><input type="checkbox" checked={chatSoundsMuted} onChange={(event) => setChatSoundsMuted(event.target.checked)} /><span>Mute chat sounds</span></label></div>}<div className="panel-kicker">ROOM CHAT</div>
+              <div className="tarot-online-chat-header"><button type="button" className="tarot-online-people-trigger" aria-expanded={peopleMenuOpen} onClick={() => setPeopleMenuOpen((open) => !open)}>{players.length} USERS</button><strong>{timerLabel}</strong></div>{peopleMenuOpen && <div className="tarot-online-people-menu" role="dialog" aria-label="People in this room"><div className="tarot-online-people-list">{players.map((person) => <div className="tarot-online-person-row" key={person.uid}><span style={{ color: usernameColor(person.uid) }}>{person.username}{person.uid === userUid ? " (You)" : ""}</span><button type="button" disabled={person.uid === userUid} onClick={() => setMutedChatUsers((current) => current.includes(person.uid) ? current.filter((uid) => uid !== person.uid) : [...current, person.uid])}>{mutedChatUsers.includes(person.uid) ? "UNMUTE" : "MUTE"}</button></div>)}</div><label className="tarot-online-mute-chat"><input type="checkbox" checked={chatSoundsMuted} onChange={(event) => setChatSoundsMuted(event.target.checked)} /><span>Mute chat sounds</span></label></div>}<div className="panel-kicker">ROOM CHAT</div>
               <div className="tarot-online-chat-messages" ref={chatMessagesRef} aria-live="polite">
                 {chatMessages.filter((message) => message.system || message.uid === userUid || !mutedChatUsers.includes(message.uid)).map((message) => <div className={"tarot-online-chat-message" + (message.system ? " is-system" : "")} key={message.id}>
-                  <strong>{message.system ? "TAROCCHI" : message.username}</strong><p>{message.text}</p>
+                  <strong style={message.system ? undefined : { color: usernameColor(message.uid) }}>{message.system ? "TAROCCHI" : message.username}</strong><p>{message.text}</p>
                 </div>)}
               </div>
               <form className="tarot-online-chat-form" onSubmit={sendChat}>
