@@ -404,6 +404,11 @@ async function createTarotRoomInternal(input: {
       joinedAt: serverTimestamp(),
       lastSeenAt: serverTimestamp(),
     });
+    transaction.set(doc(collection(db, ROOM_COLLECTION, roomRef.id, "messages")), {
+      uid: "system", username: "TAROCCHI",
+      text: normalized.username + " has joined the room",
+      system: true, createdAt: serverTimestamp(),
+    });
   });
 
   return { roomId: roomRef.id, username: normalized.username, uid: user.uid };
@@ -461,6 +466,11 @@ export async function joinTarotRoom(roomId: string, username: string, role: "PLA
         aiControlled: false,
         joinedAt: serverTimestamp(),
       });
+      transaction.set(doc(collection(db, ROOM_COLLECTION, roomId, "messages")), {
+        uid: "system", username: "TAROCCHI",
+        text: normalized.username + " has joined the room",
+        system: true, createdAt: serverTimestamp(),
+      });
       const nextPlayerCount = Number(room.playerCount ?? 0) + 1;
       transaction.update(roomRef, {
         playerCount: nextPlayerCount,
@@ -477,6 +487,11 @@ export async function joinTarotRoom(roomId: string, username: string, role: "PLA
         role,
         connected: true,
         joinedAt: serverTimestamp(),
+      });
+      transaction.set(doc(collection(db, ROOM_COLLECTION, roomId, "messages")), {
+        uid: "system", username: "TAROCCHI",
+        text: normalized.username + " has joined the room",
+        system: true, createdAt: serverTimestamp(),
       });
       transaction.update(roomRef, {
         spectatorCount: Number(room.spectatorCount ?? 0) + 1,
