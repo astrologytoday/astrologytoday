@@ -6092,21 +6092,21 @@ export default function LoveComputerPage() {
     setHouseAssignments: (next: HouseAssignment[]) => void,
     setBirthDetails: (next: BirthDetails) => void,
     setCalculationStatus: (next: CalculationStatus) => void
-  ) => {
+  ): Promise<boolean> => {
     const date = buildBirthDateString(details);
     if (!date) {
       setCalculationStatus({ kind: "error", message: "Choose a full birth date first." });
-      return;
+      return false;
     }
 
     if (!details.location.trim()) {
       setCalculationStatus({ kind: "error", message: "Enter a birth city or town first." });
-      return;
+      return false;
     }
 
     if (details.birthTimeKnown && !buildBirthTimeString(details)) {
       setCalculationStatus({ kind: "error", message: "Choose a valid birth time first." });
-      return;
+      return false;
     }
 
     setCalculationStatus({ kind: "loading", message: "Generating chart..." });
@@ -6150,11 +6150,13 @@ export default function LoveComputerPage() {
         message: "",
       });
       setSaveStatus(`${data.name} placements generated for ${target === "a" ? "Primary" : "Comparison"} Chart.`);
+      return true;
     } catch (error) {
       setCalculationStatus({
         kind: "error",
         message: error instanceof Error ? error.message : "Chart generation failed unexpectedly.",
       });
+      return false;
     }
   };
 
@@ -6411,6 +6413,7 @@ export default function LoveComputerPage() {
           onSexChange={setPersonASex}
           onBirthDetailsChange={setBirthDetailsA}
           onChange={(next) => updatePlacementMap("a", next)}
+          onUseCurrentTime={(details) => runPlacementCalculation("a", personAName, details, setPersonA, setRetrogradesA, setDegreeMarkersA, setDegreesA, setAngleSignsA, setHouseAssignmentsA, setBirthDetailsA, setCalculationStatusA)}
           onGenerate={() =>
             runPlacementCalculation(
               "a",
@@ -6444,6 +6447,7 @@ export default function LoveComputerPage() {
           onSexChange={setPersonBSex}
           onBirthDetailsChange={setBirthDetailsB}
           onChange={(next) => updatePlacementMap("b", next)}
+          onUseCurrentTime={(details) => runPlacementCalculation("b", personBName, details, setPersonB, setRetrogradesB, setDegreeMarkersB, setDegreesB, setAngleSignsB, setHouseAssignmentsB, setBirthDetailsB, setCalculationStatusB)}
           onGenerate={() =>
             runPlacementCalculation(
               "b",
@@ -7089,6 +7093,7 @@ function PlacementCard({
   onSexChange,
   onBirthDetailsChange,
   onChange,
+  onUseCurrentTime,
   onGenerate,
   saveFeedback,
   onSave,
@@ -7105,6 +7110,7 @@ function PlacementCard({
   onSexChange: (next: Sex) => void;
   onBirthDetailsChange: (next: BirthDetails) => void;
   onChange: (next: PlacementMap) => void;
+  onUseCurrentTime: (next: BirthDetails) => Promise<boolean>;
   onGenerate: () => void;
   saveFeedback: "saved" | "taken" | null;
   onSave: () => void;
