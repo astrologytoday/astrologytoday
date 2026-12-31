@@ -725,6 +725,11 @@ async function completeAskingInTransaction(tx: any, roomId: string, state: Recor
   });
   const nextTrash = [...trashPile, ...discarded];
   tx.update(engine, { trashPile: nextTrash, prizePiles, drawPile });
+  tx.set(doc(collection(getDb(), "tarotRooms", roomId, "messages")), {
+    uid: "system", username: "TAROCCHI",
+    text: winningMembers.map((uid) => String(state.playerNames?.[uid] ?? "Player")).join(" + ") + " won the round and added " + Object.values(counts).reduce((sum, count) => sum + count, 0) + " cards to their prize pile!",
+    system: true, createdAt: serverTimestamp(),
+  });
   tx.update(gameRef(roomId), {
     phase: "results", winningTeam: winningMembers, roundAwards: awards, roundPrizeCounts: counts, roundTie: false,
     hangedHolderUid: null, hangedTargets: [], trashPileCount: nextTrash.length,
@@ -790,7 +795,7 @@ export async function resolveTarotOnlineAllianceTimer(roomId: string, proposerCo
       if (state.phase === "voting") {
         tx.set(timeoutMessageRef, {
           uid: "system", username: "TAROCCHI",
-          text: "The alliance invitation expired before both teams reached a majority. The asking turn has passed.",
+          text: "The alliance invitation expired before both teams reached a majority.",
           system: true, createdAt: serverTimestamp(),
         });
       }
@@ -1073,7 +1078,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
           else gameUpdate = { ...(gameUpdate ?? {}), allianceResultNotice: rejectionNotice };
           tx.set(systemMessageRef, {
             uid: "system", username: "TAROCCHI",
-            text: "The alliance invitation was declined by majority vote. The next player's turn has begun.",
+            text: "The alliance invitation was declined by majority vote.",
             system: true, createdAt: serverTimestamp(),
           });
         }
@@ -1088,7 +1093,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
         };
         tx.set(systemMessageRef, {
           uid: "system", username: "TAROCCHI",
-          text: "The alliance invitation was accepted by both teams.",
+          text: allianceMembers.map((uid) => String(state.playerNames?.[uid] ?? "Player")).join(" + ") + " have joined an alliance!",
           system: true, createdAt: serverTimestamp(),
         });
       } else gameUpdate = { pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() };
@@ -1145,12 +1150,7 @@ export async function runTarotOnlineAITakeover(roomId: string) {
         };
       } else {
         completion = { state: { ...state }, excludedUid: null, skipHangedUid: holder };
-        tx.set(systemMessageRef, {
-          uid: "system", username: "TAROCCHI",
-          text: (state.playerNames?.[holder] ?? "The AI") + " held The Hanged Man. The expected prize share did not meet its use threshold.",
-          system: true, createdAt: serverTimestamp(),
-        });
-      }
+       }
     }
 
     if (completion) {
