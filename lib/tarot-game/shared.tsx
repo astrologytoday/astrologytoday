@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 
 export type CardKind = "PC" | "SC" | "EC" | "WC";
 export type TarotCardData = {
