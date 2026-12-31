@@ -1325,7 +1325,7 @@ const GENDER_LABELS: Record<GenderCategory, string> = {
   feminine: "Feminine ♀",
   eunuch: "Eunuch ⚲",
   hermaphrodite: "Hermaphrodite ⚧",
-  virgin: "Virgin ☿",
+  virgin: "Androgyne ☿",
 };
 
 const RELATION_STYLES: Record<
