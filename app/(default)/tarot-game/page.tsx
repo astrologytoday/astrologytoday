@@ -884,7 +884,7 @@ export default function TarotGamePage() {
     const active = [
       showRules && "rules", showResetConfirm && "reset", onlineEntryOpen && "online-entry",
       firstAskingNoticeOpen && "first-notice", hangedAlert && "hanged-alert",
-      allianceNotice && "alliance-notice", cardInfoVisible && "card-info",
+      allianceNotice && "alliance-notice",
       deckViewer && "deck", trashPileViewer && "trash", prizePileViewer && "prize-pile",
       ["ai-invite", "judgement", "hanged", "exclude", "ask-rejected", "ask-feedback"].includes(phase) ? phase : null,
       phase === "results" && !winningTeam.length ? "results" : null,
