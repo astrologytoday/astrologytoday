@@ -368,6 +368,11 @@ export async function initializeTarotOnlineGame(input: {
     const existing = await tx.get(game); if (existing.exists()) return;
     const state = emptyGame({ roomId: input.roomId, players, timerSeconds: input.settings.timerMinutes * 60, firstUid: players[firstIndex].uid, dealerIndex, drawPile: deck });
     tx.set(game, state);
+    tx.set(doc(db, "tarotRooms", input.roomId, "messages", "system-turn-order"), {
+      uid: "system", username: "TAROCCHI",
+      text: "Starting Turn Order: " + players.map((player) => player.username).join(" → "),
+      system: true, createdAt: serverTimestamp(),
+    });
     tx.set(engine, { drawPile: deck, trashPile: [], prizePiles: Object.fromEntries(players.map((player) => [player.uid, []])), creatorUid: user.uid, createdAt: serverTimestamp() });
     players.forEach((player) => tx.set(handRef(input.roomId, player.uid), { cards: sortHand(hands[player.uid]), updatedAt: serverTimestamp() }));
   });
@@ -450,7 +455,7 @@ export async function placeTarotOnlineCard(roomId: string, cell: number, cardId:
     if (field.some((item) => item.cell === cell)) throw new Error("That board space is occupied.");
     const card = cards.find((item) => item.id === cardId);
     if (!card) throw new Error("That card is no longer in your hand.");
-    if (card.name === "The Hanged Man" || card.name === "Judgement") throw new Error("That card is reserved for its special end-of-round effect.");
+    if (card.name === "The Hanged Man" || card.name === "Judgement") throw new Error("This card is a wild card that cannot be placed.");
     if (!placementIsValid(card, cell, field)) throw new Error("That placement would create an invalid connection.");
     tx.update(hand, { cards: cards.filter((item) => item.id !== cardId), updatedAt: serverTimestamp() });
     tx.update(game, { [`boards.${user.uid}`]: [...field, { card, cell, ownerUid: user.uid }], [`handCounts.${user.uid}`]: Math.max(0, cards.length - 1), updatedAt: serverTimestamp() });
@@ -516,6 +521,11 @@ export async function passTarotOnlineAskingTurn(roomId: string) {
     const queue = state.askingQueue as string[]; const next = Number(state.askingCursor ?? 0) + 1;
     if (next >= queue.length) await completeAskingInTransaction(tx, roomId, { ...state, askingCursor: next });
     else tx.update(ref, { askingCursor: next, currentAskerUid: queue[next], phaseStartedAt: Timestamp.now(), updatedAt: serverTimestamp() });
+    tx.set(doc(collection(db, "tarotRooms", roomId, "messages")), {
+      uid: "system", username: "TAROCCHI",
+      text: String(state.playerNames?.[user.uid] ?? "Player") + " did not form an alliance.",
+      system: true, createdAt: serverTimestamp(),
+    });
   });
 }
 
@@ -568,6 +578,11 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
     // The proposer may invoke The Last Judgement when either team's majority
     // rejects the proposal, including rejection by their own requesting team.
     if (requestVote.rejected || targetVote.rejected) {
+      tx.set(doc(collection(db, "tarotRooms", roomId, "messages")), {
+        uid: "system", username: "TAROCCHI",
+        text: "The alliance invitation was declined by majority vote.",
+        system: true, createdAt: serverTimestamp(),
+      });
       const proposerHandSnap = await tx.get(handRef(roomId, invite.fromUid));
       const proposerCards = (proposerHandSnap.data()?.cards ?? []) as OnlineTarotCard[];
       if (proposerCards.some((card) => card.name === "Judgement")) {
@@ -602,6 +617,11 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
         allianceProposerUid: invite.fromUid, allianceMembers: members,
         allianceStartedAt: startedAt, phaseStartedAt: startedAt,
         pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp(),
+      });
+      tx.set(doc(collection(db, "tarotRooms", roomId, "messages")), {
+        uid: "system", username: "TAROCCHI",
+        text: members.map((uid) => String(state.playerNames?.[uid] ?? "Player")).join(" + ") + " have joined an alliance!",
+        system: true, createdAt: serverTimestamp(),
       });
       return;
     }
@@ -864,7 +884,7 @@ export async function startNextTarotOnlineRound(roomId: string) {
       const high = Math.max(0, ...scores.map((item) => item.score)); const winners = scores.filter((item) => item.score === high);
       const heldCards = order.flatMap((uid) => hands[uid]);
       const trashPile = (privateData.trashPile ?? []) as OnlineTarotCard[];
-      const leaderboardRefs = order.map((uid) => doc(db, "tarotLeaderboards", uid));
+      const leaderboardRefs = order.map((uid) => doc(db, "tarotLeaderboardsV2", uid));
       const leaderboardSnaps = await Promise.all(leaderboardRefs.map((leaderboardRef) => tx.get(leaderboardRef)));
       const winnerUid = winners.length === 1 ? winners[0].uid : null;
       leaderboardRefs.forEach((leaderboardRef, index) => {
@@ -873,8 +893,9 @@ export async function startNextTarotOnlineRound(roomId: string) {
         const score = scores.find((entry) => entry.uid === uid)?.score ?? 0;
         tx.set(leaderboardRef, {
           username: String(state.playerNames?.[uid] ?? "Player"),
-          score: Number(previous.score ?? 0) + score,
+          score: Math.max(Number(previous.score ?? 0), score),
           wins: Number(previous.wins ?? 0) + (winnerUid === uid ? 1 : 0),
+          gamesPlayed: Number(previous.gamesPlayed ?? 0) + 1,
           updatedAt: serverTimestamp(),
         }, { merge: true });
       });
