@@ -13,6 +13,12 @@ import type {
   AstrologySignName,
 } from "../../lib/astrology";
 import {
+  DEGREE_MEANINGS,
+  INCONJUNCTIVE_SIGNS,
+  LIFE_PATH_TRIPLES,
+  SIGN_KEYWORDS,
+} from "../../lib/love-computer-report-data";
+import {
   getLoveComputerCloudState,
   getWebAccountByUsername,
   setLoveComputerCloudState,
@@ -61,7 +67,9 @@ type ChartBody = Planet | "♇" | "⚷" | "⚸";
 type PlacementMap = Partial<Record<ChartBody, Sign | "">>;
 type RetrogradeMap = Partial<Record<ChartBody, boolean>>;
 type DegreeMarkerMap = Partial<Record<ChartBody, "☯︎" | "CD" | "BM" | "NM" | "FM">>;
-type DegreeMap = Partial<Record<ChartBody, number>>;
+type ReportAngle = "DSC" | "MC" | "IC";
+type AngleSignMap = Partial<Record<ReportAngle, Sign>>;
+type DegreeMap = Partial<Record<ChartBody | ReportAngle, number>>;
 
 type GridCell = {
   aPlanet: Planet;
@@ -170,6 +178,18 @@ type BirthDetails = {
   latitude: number | null;
   longitude: number | null;
   timezone: string;
+};
+
+type SinglePersonReportData = {
+  name: string;
+  placements: PlacementMap;
+  sex: Sex;
+  degrees: DegreeMap;
+  degreeMarkers: DegreeMarkerMap;
+  retrogrades: RetrogradeMap;
+  angleSigns: AngleSignMap;
+  birthDetails: BirthDetails;
+  houses: HouseAssignment[];
 };
 
 type ClockLocation = {
@@ -3456,6 +3476,412 @@ function buildCalculationReport(options: {
   ].join("\n\n");
 }
 
+
+const REPORT_PLANET_KEYS: ChartBody[] = ["☉", "♀", "☿", "☽", "♂", "♃", "♄", "♅", "♆", "♇"];
+const REPORT_CORE_PLANETS: Planet[] = ["☉", "♀", "☿", "☽", "♄", "♃", "♂"];
+const REPORT_CHART_POINTS: Array<{ key: ChartBody | ReportAngle; label: string; symbol: string }> = [
+  { key: "☉", label: "Sun", symbol: "☉" },
+  { key: "☽", label: "Moon", symbol: "☽" },
+  { key: "☿", label: "Mercury", symbol: "☿" },
+  { key: "♀", label: "Venus", symbol: "♀" },
+  { key: "♂", label: "Mars", symbol: "♂" },
+  { key: "♃", label: "Jupiter", symbol: "♃" },
+  { key: "♄", label: "Saturn", symbol: "♄" },
+  { key: "♅", label: "Uranus", symbol: "♅" },
+  { key: "♆", label: "Neptune", symbol: "♆" },
+  { key: "♇", label: "Pluto", symbol: "♇" },
+  { key: "⥉", label: "ASC", symbol: "ASC" },
+  { key: "DSC", label: "DSC", symbol: "DSC" },
+  { key: "MC", label: "MC", symbol: "MC" },
+  { key: "IC", label: "IC", symbol: "IC" },
+];
+
+function getReportPointSign(
+  key: ChartBody | ReportAngle,
+  placements: PlacementMap,
+  angleSigns: AngleSignMap
+): Sign | undefined {
+  if (key === "DSC") {
+    if (angleSigns.DSC) return angleSigns.DSC;
+    const ascendant = placements["⥉"];
+    return ascendant ? SIGNS[(SIGN_INDEX[ascendant] + 6) % 12] : undefined;
+  }
+  if (key === "MC" || key === "IC") return angleSigns[key];
+  return placements[key] || undefined;
+}
+
+function getReportPointDegree(key: ChartBody | ReportAngle, degrees: DegreeMap): number | undefined {
+  if (key === "DSC" && degrees.DSC === undefined) return degrees["⥉"];
+  return degrees[key];
+}
+
+function getReportDegreeNumber(degree: number) {
+  return Math.min(30, Math.max(1, Math.floor(degree) + 1));
+}
+
+function formatReportListSection(title: string, entries: string[], emptyText = "None.") {
+  if (entries.length === 0) return `${title}: ${emptyText}`;
+  if (entries.length === 1) return `${title}: ${entries[0]}`;
+  return [`${title}:`, ...entries.map((entry) => `- ${entry}`)].join("\n");
+}
+
+function getCuspSignPair(sign: Sign, degree: number) {
+  const roundedDegree = Math.round(degree);
+  if (roundedDegree === 0 || roundedDegree === 1) {
+    const previousSign = SIGNS[(SIGN_INDEX[sign] + 11) % 12];
+    return `${SIGN_LABELS[previousSign]}/${SIGN_LABELS[sign]}`;
+  }
+  if (roundedDegree === 30) {
+    const nextSign = SIGNS[(SIGN_INDEX[sign] + 1) % 12];
+    return `${SIGN_LABELS[sign]}/${SIGN_LABELS[nextSign]}`;
+  }
+  return null;
+}
+
+function getSinglePersonMoonPhase(data: SinglePersonReportData) {
+  if (!data.birthDetails.birthTimeKnown) return "Unknown";
+  const sunSign = data.placements["☉"];
+  const moonSign = data.placements["☽"];
+  const sunDegree = data.degrees["☉"];
+  const moonDegree = data.degrees["☽"];
+  if (!sunSign || !moonSign || sunDegree === undefined || moonDegree === undefined) return "Unknown";
+
+  const sunLongitude = SIGN_INDEX[sunSign] * 30 + sunDegree;
+  const moonLongitude = SIGN_INDEX[moonSign] * 30 + moonDegree;
+  const phaseAngle = ((moonLongitude - sunLongitude) % 360 + 360) % 360;
+
+  if (phaseAngle <= 36) return "New Moon";
+  if (phaseAngle >= 324) return "Balsamic Moon";
+  if (phaseAngle >= 154 && phaseAngle <= 216) return "Full Moon";
+  if ((phaseAngle >= 72 && phaseAngle <= 108) || (phaseAngle >= 252 && phaseAngle <= 288)) {
+    return "Half Moon";
+  }
+  return "Crescent Moon";
+}
+
+function buildSinglePersonChartSection(data: SinglePersonReportData) {
+  const chartLines = REPORT_CHART_POINTS.map((point) => {
+    const sign = getReportPointSign(point.key, data.placements, data.angleSigns);
+    return `${point.label.toUpperCase()} - ${sign ? SIGN_LABELS[sign] : "Unknown"}`;
+  });
+
+  const cuspEntries = REPORT_CHART_POINTS
+    .filter((point) => point.key !== "☽" && point.key !== "DSC" && point.key !== "MC" && point.key !== "IC")
+    .flatMap((point) => {
+      const sign = getReportPointSign(point.key, data.placements, data.angleSigns);
+      const degree = getReportPointDegree(point.key, data.degrees);
+      const marker = data.degreeMarkers[point.key as ChartBody];
+      if (!sign || degree === undefined || marker !== "☯︎") return [];
+      const pair = getCuspSignPair(sign, degree);
+      return pair ? [`${point.symbol} ${pair}`] : [];
+    });
+
+  const stelliumGroups = new Map<Sign, ChartBody[]>();
+  for (const planet of REPORT_PLANET_KEYS) {
+    const sign = data.placements[planet];
+    if (!sign) continue;
+    const current = stelliumGroups.get(sign) ?? [];
+    current.push(planet);
+    stelliumGroups.set(sign, current);
+  }
+  const stelliumEntries = Array.from(stelliumGroups.entries())
+    .filter(([, planets]) => planets.length >= 3)
+    .map(([sign, planets]) => `${SIGN_LABELS[sign]} x${planets.length} – ${planets.join(" ")}`);
+
+  const criticalEntries: string[] = [];
+  const anareticEntries: string[] = [];
+  for (const point of REPORT_CHART_POINTS) {
+    if (point.key === "☽" || point.key === "DSC" || point.key === "MC" || point.key === "IC") continue;
+    const sign = getReportPointSign(point.key, data.placements, data.angleSigns);
+    const degree = getReportPointDegree(point.key, data.degrees);
+    if (!sign || degree === undefined || data.degreeMarkers[point.key as ChartBody] !== "CD") continue;
+    const roundedDegree = Math.round(degree);
+    const entry = `${SIGN_LABELS[sign]} ${point.label} (${roundedDegree}°)`;
+    if (roundedDegree >= 2 && roundedDegree <= 3) criticalEntries.push(entry);
+    if (roundedDegree >= 27 && roundedDegree <= 29) anareticEntries.push(entry);
+  }
+
+  const retrogradeEntries = REPORT_PLANET_KEYS.flatMap((planet) => {
+    const sign = data.placements[planet];
+    return data.retrogrades[planet] && sign
+      ? [`${SIGN_LABELS[sign]} ${PLACEMENT_CARD_PLANET_LABELS[planet]}`]
+      : [];
+  });
+
+  const dignityEntries = (predicate: (planet: Planet, sign: Sign) => boolean) =>
+    REPORT_PLANET_KEYS.flatMap((body) => {
+      if (body === "♇") return [];
+      const sign = data.placements[body];
+      return sign && predicate(body as Planet, sign)
+        ? [`${SIGN_LABELS[sign]} ${PLACEMENT_CARD_PLANET_LABELS[body]}`]
+        : [];
+    });
+
+  const domicileEntries = dignityEntries((planet, sign) => SIGN_RULERS[sign].includes(planet));
+  const detrimentEntries = dignityEntries((planet, sign) =>
+    isDetrimentPlacement(planet, sign) ||
+    (planet === "♄" && (sign === "♓︎" || sign === "♐︎")) ||
+    (planet === "♃" && (sign === "♑︎" || sign === "♒︎"))
+  );
+  const fallEntries = dignityEntries((planet, sign) => FALL_PLANETS[sign] === planet);
+  const exaltationEntries = dignityEntries((planet, sign) => EXALTATION_PLANETS[sign] === planet);
+
+  return [
+    `A. ${data.name.toUpperCase()}'S CHART`,
+    chartLines.join("\n"),
+    `MOON PHASE: ${getSinglePersonMoonPhase(data)}.`,
+    formatReportListSection("CUSPS", cuspEntries, "NONE."),
+    formatReportListSection("STELLIUMS", stelliumEntries, "NONE."),
+    formatReportListSection("CRITICAL DEGREES", criticalEntries),
+    formatReportListSection("ANARETIC DEGREES", anareticEntries),
+    formatReportListSection("RETROGRADES", retrogradeEntries),
+    formatReportListSection("DOMICILES", domicileEntries),
+    formatReportListSection("DETRIMENTS", detrimentEntries),
+    formatReportListSection("FALLS", fallEntries),
+    formatReportListSection("EXALTATIONS", exaltationEntries),
+  ].join("\n\n");
+}
+
+function buildAlchemicalPropertiesSection(placements: PlacementMap, sex: Sex) {
+  const elements = buildElementDistribution(placements);
+  const modalities = buildModalityDistribution(placements);
+  const gender = buildFinalGenderDistribution(placements, sex).final;
+  const yinYang = buildYinYangDistribution(elements);
+  const energy = getEnergyQualifier(gender).replace(/\s+Energy\b.*$/, "");
+
+  return [
+    "B. ALCHEMICAL PROPERTIES",
+    `CARDINAL = ${formatPercent(modalities.cardinal)}`,
+    `FIXED = ${formatPercent(modalities.fixed)}`,
+    `MUTABLE = ${formatPercent(modalities.mutable)}`,
+    "",
+    `EARTH = ${formatPercent(elements.earth)}`,
+    `AIR = ${formatPercent(elements.air)}`,
+    `WATER = ${formatPercent(elements.water)}`,
+    `FIRE = ${formatPercent(elements.fire)}`,
+    "",
+    `MASCULINE = ${formatPercent(gender.masculine)}`,
+    `FEMININE = ${formatPercent(gender.feminine)}`,
+    `HERMAPHRODITE = ${formatPercent(gender.hermaphrodite)}`,
+    `EUNUCH = ${formatPercent(gender.eunuch)}`,
+    `ANDROGYNE = ${formatPercent(gender.virgin)}`,
+    "",
+    `YIN = ${formatPercent(yinYang.yin)}`,
+    `YANG = ${formatPercent(yinYang.yang)}`,
+    "",
+    `NATURE: ${getNatureQualifier(elements)}`,
+    `ENERGY: ${energy}`,
+  ].join("\n");
+}
+
+function buildSignCharacteristicsSection(placements: PlacementMap) {
+  const selectedSigns = [
+    ...REPORT_CORE_PLANETS.map((planet) => placements[planet]),
+    placements["⥉"],
+  ].filter((sign): sign is Sign => Boolean(sign));
+  const uniqueSigns = Array.from(new Set(selectedSigns));
+  const lines = uniqueSigns.map((sign) => `[${sign}] Keywords: ${SIGN_KEYWORDS[sign] ?? ""}`);
+  return ["C. SIGN CHARACTERISTICS", ...(lines.length > 0 ? lines : ["None."])].join("\n");
+}
+
+function areElementsHarmonized(a: Element, b: Element) {
+  if (a === b) return true;
+  return (a === "fire" && b === "air") || (a === "air" && b === "fire") ||
+    (a === "earth" && b === "water") || (a === "water" && b === "earth");
+}
+
+function buildLoveMatchesSection(placements: PlacementMap) {
+  const chartSigns = [
+    ...REPORT_CORE_PLANETS.map((planet) => placements[planet]),
+    placements["⥉"],
+  ].filter((sign): sign is Sign => Boolean(sign));
+
+  const lines = SIGNS.map((targetSign) => {
+    const inconjunctiveCount = chartSigns.filter((sign) =>
+      (INCONJUNCTIVE_SIGNS[targetSign] ?? []).includes(sign)
+    ).length;
+    const competingCount = chartSigns.filter((sign) =>
+      MODALITIES[sign] === MODALITIES[targetSign] && !areElementsHarmonized(ELEMENTS[sign], ELEMENTS[targetSign])
+    ).length;
+
+    let compatibility: string;
+    if (inconjunctiveCount > 2 || (inconjunctiveCount === 2 && competingCount > 0)) {
+      compatibility = "Not compatible";
+    } else if (inconjunctiveCount > 0) {
+      compatibility = "Less compatible";
+    } else if (competingCount > 0) {
+      compatibility = "Compatible";
+    } else {
+      compatibility = "Very compatible";
+    }
+
+    return `${SIGN_LABELS[targetSign].toUpperCase()} - ${compatibility}.`;
+  });
+
+  return ["D. LOVE MATCHES", ...lines].join("\n");
+}
+
+function buildSpecialSkillsSection(placements: PlacementMap, name: string) {
+  const skills = buildEvolvedSelfSection(placements, name);
+  return ["E. SPECIAL SKILLS", skills || "None."].join("\n");
+}
+
+function buildDegreeAnalysisSection(data: SinglePersonReportData) {
+  const lines = REPORT_CHART_POINTS.map((point) => {
+    const sign = getReportPointSign(point.key, data.placements, data.angleSigns);
+    const degree = getReportPointDegree(point.key, data.degrees);
+    if (!sign || degree === undefined || (point.key === "☽" && !data.birthDetails.birthTimeKnown)) {
+      return `${point.symbol} - Unknown.`;
+    }
+    const degreeNumber = getReportDegreeNumber(degree);
+    const meaning = DEGREE_MEANINGS[sign]?.[degreeNumber - 1] ?? "Unknown.";
+    return `${sign} ${point.symbol} ${degreeNumber}° – ${meaning}`;
+  });
+
+  return ["F. DEGREE ANALYSIS", ...lines].join("\n");
+}
+
+function buildDecansSection(placements: PlacementMap) {
+  const matches = Object.values(buildRootsOfPowerMatches(placements))
+    .flat()
+    .sort((left, right) => REPORT_CORE_PLANETS.indexOf(left.planet) - REPORT_CORE_PLANETS.indexOf(right.planet));
+  const lines = matches.map(
+    (match, index) =>
+      `${index + 1}. ${SIGN_LABELS[match.sign].toUpperCase()} ${PLACEMENT_CARD_PLANET_LABELS[match.planet].toUpperCase()} – ${match.text}`
+  );
+  return ["G. DECANS", ...(lines.length > 0 ? lines : ["None."])].join("\n");
+}
+
+function buildHouseAnalysisSection(birthDetails: BirthDetails, houses: HouseAssignment[]) {
+  const hasCalculatedBirthData = Boolean(
+    birthDetails.month &&
+      birthDetails.day &&
+      birthDetails.year &&
+      birthDetails.location.trim() &&
+      birthDetails.latitude !== null &&
+      birthDetails.longitude !== null &&
+      birthDetails.timezone
+  );
+  if (!birthDetails.birthTimeKnown || !hasCalculatedBirthData || houses.length === 0) {
+    return "H. HOUSE ANALYSIS\nN/A";
+  }
+
+  const lines = HOUSE_COPY.map((label, index) => {
+    const assignment = houses[index];
+    const placements = assignment?.placements
+      .filter((placement) => placement.sign || placement.planet)
+      .map((placement) => {
+        if (placement.sign && placement.planet) return `${placement.sign} ${placement.planet}`;
+        return placement.sign || placement.planet;
+      }) ?? [];
+    return `${index + 1}. ${label} – ${placements.length > 0 ? placements.join(" + ") : "N/A"}`;
+  });
+
+  return ["H. HOUSE ANALYSIS", ...lines].join("\n");
+}
+
+function buildSoloInteractionsSection(placements: PlacementMap, name: string, sex: Sex) {
+  const blocks: string[] = [];
+  const chartSummary = buildChartSummarySection(placements);
+  if (chartSummary) blocks.push(chartSummary);
+
+  const sameSignBlock = buildSoloRelationSummary("same-sign", placements, name, sex);
+  if (sameSignBlock) blocks.push(`SAME SIGN ${RELATION_STYLES["same-sign"].symbol}\n${sameSignBlock}`);
+
+  const samePlanetBlock = buildSamePlanetSection(placements, name);
+  if (samePlanetBlock) blocks.push(samePlanetBlock);
+
+  const relationOrder: RelationType[] = ["same-element", "elemental-harmony", "teamwork", "awkward", "competing"];
+  for (const relation of relationOrder) {
+    const block = buildSoloRelationSummary(relation, placements, name, sex);
+    if (!block) continue;
+
+    if (relation === "same-element") {
+      const elements = Array.from(
+        new Set(
+          buildGrid(placements, placements)
+            .flat()
+            .filter((cell) => cell.relation === relation && !isMirroredDuplicateCell(cell))
+            .flatMap((cell) => [ELEMENTS[cell.aSign], ELEMENTS[cell.bSign]])
+        )
+      ) as Element[];
+      blocks.push(`SAME ELEMENT ${elements.map((element) => ELEMENT_SYMBOLS[element]).join("")}\n${block}`);
+    } else if (relation === "teamwork") {
+      blocks.push(block);
+    } else {
+      blocks.push(`${RELATION_STYLES[relation].label.toUpperCase()} ${RELATION_STYLES[relation].symbol}\n${block}`);
+    }
+  }
+
+  return ["I. INTERACTIONS", ...blocks].join("\n\n");
+}
+
+function buildSocialPlanetsSection(placements: PlacementMap) {
+  const socialPairs: Array<{ social: Planet; target: Planet; label: string }> = [
+    { social: "♃", target: "☉", label: "philosophy" },
+    { social: "♃", target: "☽", label: "stability" },
+    { social: "♃", target: "☿", label: "morality" },
+    { social: "♃", target: "♂", label: "growth" },
+    { social: "♃", target: "♀", label: "conscience" },
+    { social: "♄", target: "☉", label: "security" },
+    { social: "♄", target: "☽", label: "femininity" },
+    { social: "♄", target: "☿", label: "coping" },
+    { social: "♄", target: "♀", label: "rebellion" },
+    { social: "♄", target: "♂", label: "attraction" },
+  ];
+  const relationMarkers: Record<RelationType, string> = {
+    "same-sign": "⚯",
+    "same-element": "X",
+    "elemental-harmony": "🜊",
+    competing: "⧠",
+    awkward: "⚲",
+    teamwork: "⧊",
+    okay: "O.K.",
+  };
+
+  const lines = socialPairs.map(({ social, target, label }) => {
+    const socialSign = placements[social];
+    const targetSign = placements[target];
+    const marker = socialSign && targetSign ? relationMarkers[classifyRelation(socialSign, targetSign)] : "O.K.";
+    return `${social} + ${target} = ${label} – ${marker}`;
+  });
+  return ["J. SOCIAL PLANETS", ...lines].join("\n");
+}
+
+function buildLifePathSection(placements: PlacementMap) {
+  const risingSign = placements["⥉"];
+  if (!risingSign) return "K. LIFE PATH\nN/A";
+
+  const triples = (LIFE_PATH_TRIPLES[risingSign] ?? "").split(/\s+/);
+  const lines = SIGNS.map((targetSign, index) => {
+    const triple = triples[index] ?? "";
+    const tripleSigns = triple
+      .split("")
+      .map((digit) => SIGNS[Number.parseInt(digit, 36)])
+      .filter((sign): sign is Sign => Boolean(sign));
+    return `${index + 1}. ${targetSign} = ${tripleSigns.join(" + ")}`;
+  });
+
+  return ["K. LIFE PATH", `${risingSign} ASC`, ...lines].join("\n");
+}
+
+function buildSinglePersonReport(data: SinglePersonReportData, calculations: string) {
+  return [
+    buildSinglePersonChartSection(data),
+    buildAlchemicalPropertiesSection(data.placements, data.sex),
+    buildSignCharacteristicsSection(data.placements),
+    buildLoveMatchesSection(data.placements),
+    buildSpecialSkillsSection(data.placements, data.name),
+    buildDegreeAnalysisSection(data),
+    buildDecansSection(data.placements),
+    buildHouseAnalysisSection(data.birthDetails, data.houses),
+    buildSoloInteractionsSection(data.placements, data.name, data.sex),
+    buildSocialPlanetsSection(data.placements),
+    buildLifePathSection(data.placements),
+    calculations.replace(/^CALCULATIONS/, "L. CALCULATIONS"),
+  ].join("\n\n");
+}
+
 function formatShortReportDate(date: Date) {
   const day = date.getDate();
   const month = date.getMonth() + 1;
@@ -3918,6 +4344,7 @@ function buildDownloadReport(
     originalPersonBHouseNoteScope?: string;
     modalNotes?: ModalNotesMap;
     calculations?: string;
+    singlePersonData?: SinglePersonReportData;
   }
 ) {
   const order: RelationType[] = [
@@ -4025,6 +4452,14 @@ function buildDownloadReport(
   };
 
   if (options?.singleReportName) {
+    if (options.singlePersonData) {
+      return [
+        `${options.singleReportName} Report ${formatShortReportDate(new Date())}`,
+        "",
+        buildSinglePersonReport(options.singlePersonData, options.calculations ?? "CALCULATIONS\\nNo calculations available."),
+      ].join("\\n");
+    }
+
     const soloSummary =
       options.mode === "partner-b" &&
       options.originalPersonB &&
@@ -4226,6 +4661,7 @@ export default function LoveComputerPage() {
   const [retrogradesA, setRetrogradesA] = useState<RetrogradeMap>({});
   const [degreeMarkersA, setDegreeMarkersA] = useState<DegreeMarkerMap>({});
   const [degreesA, setDegreesA] = useState<DegreeMap>({});
+  const [angleSignsA, setAngleSignsA] = useState<AngleSignMap>({});
   const [personASex, setPersonASex] = useState<Sex>("male");
   const [birthDetailsA, setBirthDetailsA] = useState<BirthDetails>(() => createDefaultBirthDetails());
   const [calculationStatusA, setCalculationStatusA] = useState<CalculationStatus>({
@@ -4237,6 +4673,7 @@ export default function LoveComputerPage() {
   const [retrogradesB, setRetrogradesB] = useState<RetrogradeMap>({});
   const [degreeMarkersB, setDegreeMarkersB] = useState<DegreeMarkerMap>({});
   const [degreesB, setDegreesB] = useState<DegreeMap>({});
+  const [angleSignsB, setAngleSignsB] = useState<AngleSignMap>({});
   const [personBSex, setPersonBSex] = useState<Sex>("female");
   const [birthDetailsB, setBirthDetailsB] = useState<BirthDetails>(() => createDefaultBirthDetails());
   const [calculationStatusB, setCalculationStatusB] = useState<CalculationStatus>({
@@ -5061,6 +5498,10 @@ export default function LoveComputerPage() {
       setRetrogradesB({});
       setDegreesA({});
       setDegreesB({});
+      setDegreeMarkersA({});
+      setDegreeMarkersB({});
+      setAngleSignsA({});
+      setAngleSignsB({});
       setImportWarnings(result.warnings);
       setImportStatus(
         result.warnings.length > 0
@@ -5110,6 +5551,32 @@ export default function LoveComputerPage() {
       originalPersonBHouseNoteScope: loadedChartIdB || "draft-b",
       modalNotes,
       calculations,
+      singlePersonData:
+        gridViewMode === "couple"
+          ? undefined
+          : gridViewMode === "partner-b"
+            ? {
+                name: personBName,
+                placements: personB,
+                sex: personBSex,
+                degrees: degreesB,
+                degreeMarkers: degreeMarkersB,
+                retrogrades: retrogradesB,
+                angleSigns: angleSignsB,
+                birthDetails: birthDetailsB,
+                houses: houseAssignmentsB,
+              }
+            : {
+                name: personAName,
+                placements: personA,
+                sex: personASex,
+                degrees: degreesA,
+                degreeMarkers: degreeMarkersA,
+                retrogrades: retrogradesA,
+                angleSigns: angleSignsA,
+                birthDetails: birthDetailsA,
+                houses: houseAssignmentsA,
+              },
     });
     const blob = new Blob([report], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -5171,6 +5638,10 @@ export default function LoveComputerPage() {
       setRetrogradesB({});
       setDegreesA({});
       setDegreesB({});
+      setDegreeMarkersA({});
+      setDegreeMarkersB({});
+      setAngleSignsA({});
+      setAngleSignsB({});
       setImportWarnings(result.warnings);
       setImportStatus(
         result.warnings.length > 0
@@ -5246,9 +5717,17 @@ export default function LoveComputerPage() {
     const changedBodies = PLACEMENT_CARD_PLANETS.filter((body) => current[body] !== next[body]);
     setPlacements(next);
     if (changedBodies.length > 0) {
+      if (changedBodies.includes("⥉")) {
+        (target === "a" ? setAngleSignsA : setAngleSignsB)({});
+      }
       setDegrees((existing) => {
         const updated = { ...existing };
         changedBodies.forEach((body) => delete updated[body]);
+        if (changedBodies.includes("⥉")) {
+          delete updated.DSC;
+          delete updated.MC;
+          delete updated.IC;
+        }
         return updated;
       });
     }
@@ -5379,12 +5858,13 @@ export default function LoveComputerPage() {
       setRetrogradesA({ ...(record.retrogrades ?? {}) });
       setDegreeMarkersA({});
       setDegreesA({});
+      setAngleSignsA({});
       setHouseAssignmentsA(normalizeHouseAssignments(record.houses));
       const restoredDetails = record.birthDetails ? { ...record.birthDetails } : createDefaultBirthDetails();
       setBirthDetailsA(restoredDetails);
       setCalculationStatusA({ kind: "idle", message: "" });
       if (record.birthDetails) {
-        void runPlacementCalculation("a", record.profileName, restoredDetails, setPersonA, setRetrogradesA, setDegreeMarkersA, setDegreesA, setHouseAssignmentsA, setBirthDetailsA, setCalculationStatusA);
+        void runPlacementCalculation("a", record.profileName, restoredDetails, setPersonA, setRetrogradesA, setDegreeMarkersA, setDegreesA, setAngleSignsA, setHouseAssignmentsA, setBirthDetailsA, setCalculationStatusA);
       }
     } else {
       setLoadedChartIdB(record.id);
@@ -5394,12 +5874,13 @@ export default function LoveComputerPage() {
       setRetrogradesB({ ...(record.retrogrades ?? {}) });
       setDegreeMarkersB({});
       setDegreesB({});
+      setAngleSignsB({});
       setHouseAssignmentsB(normalizeHouseAssignments(record.houses));
       const restoredDetails = record.birthDetails ? { ...record.birthDetails } : createDefaultBirthDetails();
       setBirthDetailsB(restoredDetails);
       setCalculationStatusB({ kind: "idle", message: "" });
       if (record.birthDetails) {
-        void runPlacementCalculation("b", record.profileName, restoredDetails, setPersonB, setRetrogradesB, setDegreeMarkersB, setDegreesB, setHouseAssignmentsB, setBirthDetailsB, setCalculationStatusB);
+        void runPlacementCalculation("b", record.profileName, restoredDetails, setPersonB, setRetrogradesB, setDegreeMarkersB, setDegreesB, setAngleSignsB, setHouseAssignmentsB, setBirthDetailsB, setCalculationStatusB);
       }
     }
     setSaveStatus(`${record.profileName} loaded into ${target === "a" ? "Primary" : "Comparison"} Chart.`);
@@ -5536,7 +6017,20 @@ export default function LoveComputerPage() {
     for (const [body, placement] of Object.entries(placements) as [ChartBody, NonNullable<typeof placements[ChartBody]> | null][]) {
       if (placement) degrees[body] = placement.degree;
     }
+    for (const [angle, houseNumber] of [["DSC", 7], ["MC", 10], ["IC", 4]] as const) {
+      const cusp = result.houses?.cusps.find((item) => item.house === houseNumber);
+      if (cusp) degrees[angle] = cusp.degree;
+    }
     return degrees;
+  };
+
+  const getCalculatedAngleSigns = (result: AstrologyCalculateResponse): AngleSignMap => {
+    const angleSigns: AngleSignMap = {};
+    for (const [angle, houseNumber] of [["DSC", 7], ["MC", 10], ["IC", 4]] as const) {
+      const cusp = result.houses?.cusps.find((item) => item.house === houseNumber);
+      if (cusp) angleSigns[angle] = ASTROLOGY_SIGN_TO_SYMBOL[cusp.sign];
+    }
+    return angleSigns;
   };
 
   const getCalculatedRetrogrades = (result: AstrologyCalculateResponse): RetrogradeMap => ({
@@ -5580,6 +6074,7 @@ export default function LoveComputerPage() {
     setRetrogrades: (next: RetrogradeMap) => void,
     setDegreeMarkers: (next: DegreeMarkerMap) => void,
     setDegrees: (next: DegreeMap) => void,
+    setAngleSigns: (next: AngleSignMap) => void,
     setHouseAssignments: (next: HouseAssignment[]) => void,
     setBirthDetails: (next: BirthDetails) => void,
     setCalculationStatus: (next: CalculationStatus) => void
@@ -5627,6 +6122,7 @@ export default function LoveComputerPage() {
       setRetrogrades(getCalculatedRetrogrades(data));
       setDegreeMarkers(getCalculatedDegreeMarkers(data));
       setDegrees(getCalculatedDegrees(data));
+      setAngleSigns(getCalculatedAngleSigns(data));
       setHouseAssignments(buildHouseAssignmentsFromCalculation(data));
       setBirthDetails({
         ...details,
@@ -5910,6 +6406,7 @@ export default function LoveComputerPage() {
               setRetrogradesA,
               setDegreeMarkersA,
               setDegreesA,
+              setAngleSignsA,
               setHouseAssignmentsA,
               setBirthDetailsA,
               setCalculationStatusA
@@ -5942,6 +6439,7 @@ export default function LoveComputerPage() {
               setRetrogradesB,
               setDegreeMarkersB,
               setDegreesB,
+              setAngleSignsB,
               setHouseAssignmentsB,
               setBirthDetailsB,
               setCalculationStatusB
