@@ -3479,6 +3479,20 @@ function buildCalculationReport(options: {
 
 const REPORT_PLANET_KEYS: ChartBody[] = ["☉", "♀", "☿", "☽", "♂", "♃", "♄", "♅", "♆", "♇"];
 const REPORT_CORE_PLANETS: Planet[] = ["☉", "♀", "☿", "☽", "♄", "♃", "♂"];
+const SINGLE_REPORT_HOUSE_COPY = [
+  "Self, Mask, Impression",
+  "Money, Stuff, Self-Worth",
+  "Mind, words, siblings",
+  "Home, Roots",
+  "Fun, Creativity",
+  "Health, Daily Habits, Routine",
+  "Relationships, Partnership",
+  "Intensity, Shadow",
+  "Beliefs, travel, expansion",
+  "Career, Reputation, Public Role",
+  "Friends, community, future goals",
+  "Subconscious, Isolation",
+] as const;
 const REPORT_CHART_POINTS: Array<{ key: ChartBody | ReportAngle; label: string; symbol: string }> = [
   { key: "☉", label: "Sun", symbol: "☉" },
   { key: "☽", label: "Moon", symbol: "☽" },
@@ -3766,7 +3780,7 @@ function buildHouseAnalysisSection(birthDetails: BirthDetails, houses: HouseAssi
     return "H. HOUSE ANALYSIS\nN/A";
   }
 
-  const lines = HOUSE_COPY.map((label, index) => {
+  const lines = SINGLE_REPORT_HOUSE_COPY.map((label, index) => {
     const assignment = houses[index];
     const placements = assignment?.placements
       .filter((placement) => placement.sign || placement.planet)
