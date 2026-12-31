@@ -580,15 +580,15 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
     if (requestVote.rejected || targetVote.rejected) {
       const proposerHandSnap = await tx.get(handRef(roomId, invite.fromUid));
       const proposerCards = (proposerHandSnap.data()?.cards ?? []) as OnlineTarotCard[];
-      tx.set(doc(collection(db, "tarotRooms", roomId, "messages")), {
-        uid: "system", username: "TAROCCHI",
-        text: "The alliance invitation was declined by majority vote.",
-        system: true, createdAt: serverTimestamp(),
-      });
       if (proposerCards.some((card) => card.name === "Judgement")) {
         tx.update(ref, {
           phase: "judgement",
           pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp(),
+        });
+        tx.set(doc(collection(db, "tarotRooms", roomId, "messages")), {
+          uid: "system", username: "TAROCCHI",
+          text: "The alliance invitation was declined by majority vote.",
+          system: true, createdAt: serverTimestamp(),
         });
       } else {
         const rejectedTeams = [
@@ -604,6 +604,11 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
         }));
         const noticeId = "alliance-rejected-" + Date.now() + "-" + user.uid;
         await declineInvite({ id: noticeId, requesterUid: invite.fromUid, rejectedBy, votes: voteDetails });
+        tx.set(doc(collection(db, "tarotRooms", roomId, "messages")), {
+          uid: "system", username: "TAROCCHI",
+          text: "The alliance invitation was declined by majority vote.",
+          system: true, createdAt: serverTimestamp(),
+        });
       }
       return;
     }
