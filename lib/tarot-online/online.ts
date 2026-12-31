@@ -668,17 +668,19 @@ export async function leaveTarotRoom(roomId: string) {
   if (roomDeleted) await deleteTarotRoomArtifacts(db, roomId).catch(() => undefined);
 }
 
-export type TarotLeaderboardEntry = { id: string; username: string; score: number; wins: number };
+export type TarotLeaderboardEntry = { id: string; username: string; score: number; winRate: number };
 
-/** Watches the top 500 recorded Tarocchi leaderboard entries. */
+/** Watches the clean-slate leaderboard: best single-game score and win percentage. */
 export function watchTarotLeaderboards(
   callback: (entries: TarotLeaderboardEntry[]) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
   const { db } = getOnlineFirebase();
-  const leaderboardQuery = query(collection(db, "tarotLeaderboards"), orderBy("score", "desc"), limit(500));
+  const leaderboardQuery = query(collection(db, "tarotLeaderboardsV2"), orderBy("score", "desc"), limit(500));
   return onSnapshot(leaderboardQuery, (snapshot) => callback(snapshot.docs.map((item) => {
     const data = item.data();
-    return { id: item.id, username: String(data.username ?? "Unknown"), score: Number(data.score ?? 0), wins: Number(data.wins ?? 0) };
+    const gamesPlayed = Number(data.gamesPlayed ?? 0);
+    const wins = Number(data.wins ?? 0);
+    return { id: item.id, username: String(data.username ?? "Unknown"), score: Number(data.score ?? 0), winRate: gamesPlayed > 0 ? Math.round((wins / gamesPlayed) * 100) : 0 };
   })), (error) => onError?.(error));
 }
