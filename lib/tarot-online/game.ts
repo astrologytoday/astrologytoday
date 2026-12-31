@@ -578,13 +578,13 @@ export async function voteTarotOnlineAllianceInvite(roomId: string, accept: bool
     // The proposer may invoke The Last Judgement when either team's majority
     // rejects the proposal, including rejection by their own requesting team.
     if (requestVote.rejected || targetVote.rejected) {
+      const proposerHandSnap = await tx.get(handRef(roomId, invite.fromUid));
+      const proposerCards = (proposerHandSnap.data()?.cards ?? []) as OnlineTarotCard[];
       tx.set(doc(collection(db, "tarotRooms", roomId, "messages")), {
         uid: "system", username: "TAROCCHI",
         text: "The alliance invitation was declined by majority vote.",
         system: true, createdAt: serverTimestamp(),
       });
-      const proposerHandSnap = await tx.get(handRef(roomId, invite.fromUid));
-      const proposerCards = (proposerHandSnap.data()?.cards ?? []) as OnlineTarotCard[];
       if (proposerCards.some((card) => card.name === "Judgement")) {
         tx.update(ref, {
           phase: "judgement",
@@ -1086,6 +1086,11 @@ export async function runTarotOnlineAITakeover(roomId: string) {
       const requestVote = countVotes(invite.requestTeam);
       const targetVote = countVotes(invite.targetTeam);
       if (requestVote.rejected || targetVote.rejected) {
+        tx.set(systemMessageRef, {
+          uid: "system", username: "TAROCCHI",
+          text: "The alliance invitation was declined by majority vote.",
+          system: true, createdAt: serverTimestamp(),
+        });
         if (staleUids.includes(invite.fromUid) && (hands[invite.fromUid] ?? []).some((card) => card.name === "Judgement")) {
           gameUpdate = { phase: "judgement", phaseStartedAt: Timestamp.now(), pendingInvite: { ...invite, votes }, updatedAt: serverTimestamp() };
         } else {
@@ -1107,11 +1112,6 @@ export async function runTarotOnlineAITakeover(roomId: string) {
           };
           if (next >= queue.length) completion = { state: { ...state, askingCursor: next, pendingInvite: null, allianceResultNotice: rejectionNotice } };
           else gameUpdate = { ...(gameUpdate ?? {}), allianceResultNotice: rejectionNotice };
-          tx.set(systemMessageRef, {
-            uid: "system", username: "TAROCCHI",
-            text: "The alliance invitation was declined by majority vote.",
-            system: true, createdAt: serverTimestamp(),
-          });
         }
       } else if (requestVote.approved && targetVote.approved) {
         const allianceMembers = [...new Set([...invite.requestTeam, ...invite.targetTeam, invite.fromUid])];
