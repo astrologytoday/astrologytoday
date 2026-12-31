@@ -3744,7 +3744,7 @@ function buildDegreeAnalysisSection(data: SinglePersonReportData) {
 function buildDecansSection(placements: PlacementMap) {
   const matches = Object.values(buildRootsOfPowerMatches(placements))
     .flat()
-    .sort((left, right) => REPORT_CORE_PLANETS.indexOf(left.planet) - REPORT_CORE_PLANETS.indexOf(right.planet));
+    .sort((left, right) => SUMMARY_PERSONAL_PLANETS.indexOf(left.planet) - SUMMARY_PERSONAL_PLANETS.indexOf(right.planet));
   const lines = matches.map(
     (match, index) =>
       `${index + 1}. ${SIGN_LABELS[match.sign].toUpperCase()} ${PLACEMENT_CARD_PLANET_LABELS[match.planet].toUpperCase()} – ${match.text}`
