@@ -886,9 +886,10 @@ export default function TarotGamePage() {
       firstAskingNoticeOpen && "first-notice", hangedAlert && "hanged-alert",
       allianceNotice && "alliance-notice", cardInfoVisible && "card-info",
       deckViewer && "deck", trashPileViewer && "trash", prizePileViewer && "prize-pile",
-      ["ai-invite", "judgement", "hanged", "exclude", "ask-rejected", "ask-feedback", "results", "gameover"].includes(phase) ? phase : null,
+      ["ai-invite", "judgement", "hanged", "exclude", "ask-rejected", "ask-feedback"].includes(phase) ? phase : null,
+      phase === "results" && !winningTeam.length ? "results" : null,
     ].filter((value): value is string => typeof value === "string");
-    if (active.some((key) => !popupStateRef.current.includes(key))) playGameSound("pop");
+    active.filter((key) => !popupStateRef.current.includes(key)).forEach(() => playGameSound("pop"));
     popupStateRef.current = active;
   }, [showRules, showResetConfirm, onlineEntryOpen, firstAskingNoticeOpen, hangedAlert, allianceNotice, cardInfoVisible, deckViewer, trashPileViewer, prizePileViewer, phase]);
 
