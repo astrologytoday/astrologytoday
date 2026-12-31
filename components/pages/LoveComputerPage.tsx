@@ -61,6 +61,7 @@ type ChartBody = Planet | "♇" | "⚷" | "⚸";
 type PlacementMap = Partial<Record<ChartBody, Sign | "">>;
 type RetrogradeMap = Partial<Record<ChartBody, boolean>>;
 type DegreeMarkerMap = Partial<Record<ChartBody, "☯︎" | "CD" | "BM" | "NM" | "FM">>;
+type DegreeMap = Partial<Record<ChartBody, number>>;
 
 type GridCell = {
   aPlanet: Planet;
@@ -1848,9 +1849,11 @@ function buildRomanticMatchMultiplier(personA: PlacementMap, personB: PlacementM
 function ModalDetail({
   planet,
   sign,
+  degree,
 }: {
   planet: Planet;
   sign: Sign;
+  degree?: number;
 }) {
   const planetProfile = PLANET_PROFILES[planet];
   const signProfile = getSignProfile(sign);
@@ -1859,7 +1862,7 @@ function ModalDetail({
     <div className="modal-detail">
       <div className="modal-block">
         <p className="modal-block-label">
-          {planet} {PLANET_LABELS[planet]}
+          {planet} {PLANET_LABELS[planet]}{degree !== undefined ? ` (${Math.floor(degree)}°)` : ""}
         </p>
         <h3>{planetProfile.heading}</h3>
         <ul className="modal-list">
@@ -4222,6 +4225,7 @@ export default function LoveComputerPage() {
   const [personA, setPersonA] = useState<PlacementMap>(DEFAULT_A);
   const [retrogradesA, setRetrogradesA] = useState<RetrogradeMap>({});
   const [degreeMarkersA, setDegreeMarkersA] = useState<DegreeMarkerMap>({});
+  const [degreesA, setDegreesA] = useState<DegreeMap>({});
   const [personASex, setPersonASex] = useState<Sex>("male");
   const [birthDetailsA, setBirthDetailsA] = useState<BirthDetails>(() => createDefaultBirthDetails());
   const [calculationStatusA, setCalculationStatusA] = useState<CalculationStatus>({
@@ -4232,6 +4236,7 @@ export default function LoveComputerPage() {
   const [personB, setPersonB] = useState<PlacementMap>(DEFAULT_B);
   const [retrogradesB, setRetrogradesB] = useState<RetrogradeMap>({});
   const [degreeMarkersB, setDegreeMarkersB] = useState<DegreeMarkerMap>({});
+  const [degreesB, setDegreesB] = useState<DegreeMap>({});
   const [personBSex, setPersonBSex] = useState<Sex>("female");
   const [birthDetailsB, setBirthDetailsB] = useState<BirthDetails>(() => createDefaultBirthDetails());
   const [calculationStatusB, setCalculationStatusB] = useState<CalculationStatus>({
@@ -4932,6 +4937,8 @@ export default function LoveComputerPage() {
   const selectedRightHasSamePlanetStar = selectedCell
     ? isSamePlanetPlacement(selectedCell.bPlanet, selectedCell.bSign)
     : false;
+  const selectedLeftDegrees = gridViewMode === "partner-b" ? degreesB : degreesA;
+  const selectedRightDegrees = gridViewMode === "partner-a" ? degreesA : degreesB;
   const selectedInteractionText = useMemo(() => {
     if (!selectedCell) return "";
     if (gridViewMode === "couple") {
@@ -5052,6 +5059,8 @@ export default function LoveComputerPage() {
       setPersonB({ ...createEmptyPlacementMap(), ...result.personB });
       setRetrogradesA({});
       setRetrogradesB({});
+      setDegreesA({});
+      setDegreesB({});
       setImportWarnings(result.warnings);
       setImportStatus(
         result.warnings.length > 0
@@ -5160,6 +5169,8 @@ export default function LoveComputerPage() {
       setPersonB({ ...createEmptyPlacementMap(), ...result.personB });
       setRetrogradesA({});
       setRetrogradesB({});
+      setDegreesA({});
+      setDegreesB({});
       setImportWarnings(result.warnings);
       setImportStatus(
         result.warnings.length > 0
@@ -5226,6 +5237,21 @@ export default function LoveComputerPage() {
     const next = [...savedCharts];
     next.splice(existingIndex, 1);
     persistSavedCharts([updatedRecord, ...next]);
+  };
+
+  const updatePlacementMap = (target: "a" | "b", next: PlacementMap) => {
+    const current = target === "a" ? personA : personB;
+    const setPlacements = target === "a" ? setPersonA : setPersonB;
+    const setDegrees = target === "a" ? setDegreesA : setDegreesB;
+    const changedBodies = PLACEMENT_CARD_PLANETS.filter((body) => current[body] !== next[body]);
+    setPlacements(next);
+    if (changedBodies.length > 0) {
+      setDegrees((existing) => {
+        const updated = { ...existing };
+        changedBodies.forEach((body) => delete updated[body]);
+        return updated;
+      });
+    }
   };
 
   const saveChart = (
@@ -5352,12 +5378,13 @@ export default function LoveComputerPage() {
       setPersonA({ ...record.placements });
       setRetrogradesA({ ...(record.retrogrades ?? {}) });
       setDegreeMarkersA({});
+      setDegreesA({});
       setHouseAssignmentsA(normalizeHouseAssignments(record.houses));
       const restoredDetails = record.birthDetails ? { ...record.birthDetails } : createDefaultBirthDetails();
       setBirthDetailsA(restoredDetails);
       setCalculationStatusA({ kind: "idle", message: "" });
       if (record.birthDetails) {
-        void runPlacementCalculation("a", record.profileName, restoredDetails, setPersonA, setRetrogradesA, setDegreeMarkersA, setHouseAssignmentsA, setBirthDetailsA, setCalculationStatusA);
+        void runPlacementCalculation("a", record.profileName, restoredDetails, setPersonA, setRetrogradesA, setDegreeMarkersA, setDegreesA, setHouseAssignmentsA, setBirthDetailsA, setCalculationStatusA);
       }
     } else {
       setLoadedChartIdB(record.id);
@@ -5366,12 +5393,13 @@ export default function LoveComputerPage() {
       setPersonB({ ...record.placements });
       setRetrogradesB({ ...(record.retrogrades ?? {}) });
       setDegreeMarkersB({});
+      setDegreesB({});
       setHouseAssignmentsB(normalizeHouseAssignments(record.houses));
       const restoredDetails = record.birthDetails ? { ...record.birthDetails } : createDefaultBirthDetails();
       setBirthDetailsB(restoredDetails);
       setCalculationStatusB({ kind: "idle", message: "" });
       if (record.birthDetails) {
-        void runPlacementCalculation("b", record.profileName, restoredDetails, setPersonB, setRetrogradesB, setDegreeMarkersB, setHouseAssignmentsB, setBirthDetailsB, setCalculationStatusB);
+        void runPlacementCalculation("b", record.profileName, restoredDetails, setPersonB, setRetrogradesB, setDegreeMarkersB, setDegreesB, setHouseAssignmentsB, setBirthDetailsB, setCalculationStatusB);
       }
     }
     setSaveStatus(`${record.profileName} loaded into ${target === "a" ? "Primary" : "Comparison"} Chart.`);
@@ -5496,6 +5524,21 @@ export default function LoveComputerPage() {
     return markers;
   };
 
+  const getCalculatedDegrees = (result: AstrologyCalculateResponse): DegreeMap => {
+    const degrees: DegreeMap = {};
+    const placements: Partial<Record<ChartBody, AstrologyCalculateResponse["placements"][keyof AstrologyCalculateResponse["placements"]]>> = {
+      "☉": result.placements.sun, "☽": result.placements.moon, "⥉": result.placements.ascendant,
+      "☿": result.placements.mercury, "♀": result.placements.venus, "♂": result.placements.mars,
+      "♃": result.placements.jupiter, "♄": result.placements.saturn, "♅": result.placements.uranus,
+      "♆": result.placements.neptune, "♇": result.placements.pluto, "⚷": result.placements.chiron,
+      "⚸": result.placements.lilith,
+    };
+    for (const [body, placement] of Object.entries(placements) as [ChartBody, NonNullable<typeof placements[ChartBody]> | null][]) {
+      if (placement) degrees[body] = placement.degree;
+    }
+    return degrees;
+  };
+
   const getCalculatedRetrogrades = (result: AstrologyCalculateResponse): RetrogradeMap => ({
     "☉": result.placements.sun.retrograde,
     "☽": result.placements.moon?.retrograde ?? false,
@@ -5536,6 +5579,7 @@ export default function LoveComputerPage() {
     setPlacements: (next: PlacementMap) => void,
     setRetrogrades: (next: RetrogradeMap) => void,
     setDegreeMarkers: (next: DegreeMarkerMap) => void,
+    setDegrees: (next: DegreeMap) => void,
     setHouseAssignments: (next: HouseAssignment[]) => void,
     setBirthDetails: (next: BirthDetails) => void,
     setCalculationStatus: (next: CalculationStatus) => void
@@ -5582,6 +5626,7 @@ export default function LoveComputerPage() {
       setPlacements(applyCalculatedPlacements(data));
       setRetrogrades(getCalculatedRetrogrades(data));
       setDegreeMarkers(getCalculatedDegreeMarkers(data));
+      setDegrees(getCalculatedDegrees(data));
       setHouseAssignments(buildHouseAssignmentsFromCalculation(data));
       setBirthDetails({
         ...details,
@@ -5855,7 +5900,7 @@ export default function LoveComputerPage() {
           values={personA}
           onSexChange={setPersonASex}
           onBirthDetailsChange={setBirthDetailsA}
-          onChange={setPersonA}
+          onChange={(next) => updatePlacementMap("a", next)}
           onGenerate={() =>
             runPlacementCalculation(
               "a",
@@ -5864,6 +5909,7 @@ export default function LoveComputerPage() {
               setPersonA,
               setRetrogradesA,
               setDegreeMarkersA,
+              setDegreesA,
               setHouseAssignmentsA,
               setBirthDetailsA,
               setCalculationStatusA
@@ -5886,7 +5932,7 @@ export default function LoveComputerPage() {
           values={personB}
           onSexChange={setPersonBSex}
           onBirthDetailsChange={setBirthDetailsB}
-          onChange={setPersonB}
+          onChange={(next) => updatePlacementMap("b", next)}
           onGenerate={() =>
             runPlacementCalculation(
               "b",
@@ -5895,6 +5941,7 @@ export default function LoveComputerPage() {
               setPersonB,
               setRetrogradesB,
               setDegreeMarkersB,
+              setDegreesB,
               setHouseAssignmentsB,
               setBirthDetailsB,
               setCalculationStatusB
@@ -6472,9 +6519,9 @@ export default function LoveComputerPage() {
                     <p>{selectedInteractionText}</p>
                   </div>
                   <div className="modal-compare-grid">
-                    <ModalDetail planet={selectedCell.aPlanet} sign={selectedCell.aSign} />
+                    <ModalDetail planet={selectedCell.aPlanet} sign={selectedCell.aSign} degree={selectedLeftDegrees[selectedCell.aPlanet]} />
                     <div className="modal-cross" aria-hidden="true" />
-                    <ModalDetail planet={selectedCell.bPlanet} sign={selectedCell.bSign} />
+                    <ModalDetail planet={selectedCell.bPlanet} sign={selectedCell.bSign} degree={selectedRightDegrees[selectedCell.bPlanet]} />
                   </div>
                 </div>
                 <aside
