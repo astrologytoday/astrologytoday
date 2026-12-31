@@ -28,13 +28,13 @@ export default function TarotOnlineLeaderboardsPage() {
           <h2>RANKED</h2>
         </div>
         <div className="tarot-online-leaderboard-row">
-          <span>RANK</span><span>PLAYER</span><span>SCORE</span><span>WINS</span>
+          <span>RANK</span><span>PLAYER</span><span>SCORE</span><span>WIN RATE</span>
         </div>
         {loading ? <p className="tarot-online-empty">Loading leaderboards…</p> : error ? <p className="tarot-online-error">{error}</p> : entries.length === 0 ? (
           <p className="tarot-online-empty">No leaderboard results have been recorded yet.</p>
         ) : entries.map((entry, index) => (
           <div className="tarot-online-leaderboard-row" key={entry.id}>
-            <span>{index + 1}</span><span>{entry.username}</span><span>{entry.score.toLocaleString()}</span><span>{entry.wins.toLocaleString()}</span>
+            <span>{index + 1}</span><span>{entry.username}</span><span>{entry.score.toLocaleString()}</span><span>{entry.winRate}%</span>
           </div>
         ))}
       </section>
