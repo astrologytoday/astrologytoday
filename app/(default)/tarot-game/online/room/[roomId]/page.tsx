@@ -266,7 +266,6 @@ export default function TarotOnlineRoomPage() {
 
   useEffect(() => {
     if (!game || !room || !game.playerOrder.length || !playersLoaded || !myRole) return;
-    const db = getTarotOnlineFirestore();
     if (!firstNoticeShownRef.current) {
       firstNoticeShownRef.current = true;
       if (myRole !== "SPECTATOR") setFirstNoticeOpen(true);
