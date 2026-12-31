@@ -1853,7 +1853,7 @@ function ModalDetail({
 }: {
   planet: Planet;
   sign: Sign;
-  degree?: number;
+  degree: number | undefined;
 }) {
   const planetProfile = PLANET_PROFILES[planet];
   const signProfile = getSignProfile(sign);
