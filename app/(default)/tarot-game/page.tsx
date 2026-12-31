@@ -694,6 +694,7 @@ export default function TarotGamePage() {
   const musicRef = useRef<HTMLAudioElement | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
+  const popupStateRef = useRef<string[]>([]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -733,7 +734,7 @@ export default function TarotGamePage() {
     return audioContextRef.current;
   }
 
-  function playGameSound(kind: "card" | "place" | "button" | "click" | "alliance" | "reject" | "flourish" | "win" | "pop") {
+  function playGameSound(kind: "card" | "place" | "button" | "click" | "alliance" | "reject" | "flourish" | "win" | "pop" | "round-win") {
     const context = getAudioContext();
     const master = masterGainRef.current;
     if (!context || !master || soundMuted || masterVolume <= 0) return;
@@ -778,6 +779,9 @@ export default function TarotGamePage() {
       playTone(174.61, now, 0.28, 0.085, "triangle", 130.81);
     } else if (kind === "flourish") {
       [[293.66,0],[369.99,0.12],[440,0.24],[587.33,0.38],[739.99,0.52]].forEach(([f,t]) => playTone(f, now+t, 0.42, 0.053));
+    } else if (kind === "round-win") {
+      [[659.25,0],[783.99,0.13],[987.77,0.27]].forEach(([f,t]) => playTone(f, now+t, 0.24, 0.045));
+      playTone(523.25, now, 0.42, 0.022, "triangle");
     } else if (kind === "button") {
       playTone(523.25, now, 0.085, 0.029);
     } else if (kind === "click") {
@@ -875,6 +879,18 @@ export default function TarotGamePage() {
   const [firstAskingPlayer, setFirstAskingPlayer] = useState<string | null>(null);
   const [seatOrderAnchor, setSeatOrderAnchor] = useState<string | null>(null);
   const [firstAskingNoticeOpen, setFirstAskingNoticeOpen] = useState(false);
+
+  useEffect(() => {
+    const active = [
+      showRules && "rules", showResetConfirm && "reset", onlineEntryOpen && "online-entry",
+      firstAskingNoticeOpen && "first-notice", hangedAlert && "hanged-alert",
+      allianceNotice && "alliance-notice", cardInfoVisible && "card-info",
+      deckViewer && "deck", trashPileViewer && "trash", prizePileViewer && "prize-pile",
+      ["ai-invite", "judgement", "hanged", "exclude", "ask-rejected", "ask-feedback", "results", "gameover"].includes(phase) ? phase : null,
+    ].filter((value): value is string => typeof value === "string");
+    if (active.some((key) => !popupStateRef.current.includes(key))) playGameSound("pop");
+    popupStateRef.current = active;
+  }, [showRules, showResetConfirm, onlineEntryOpen, firstAskingNoticeOpen, hangedAlert, allianceNotice, cardInfoVisible, deckViewer, trashPileViewer, prizePileViewer, phase]);
 
   useEffect(() => {
     if (!draggedHandCardId) return;
@@ -1083,7 +1099,6 @@ export default function TarotGamePage() {
       setSeatOrderAnchor(order[firstIndex]);
       setAskingStartIndex(firstIndex);
       setFirstAskingNoticeOpen(true);
-      playGameSound("pop");
     }
     const existingHandCount = nextHand.length;
     const handMap: Record<string, TarotCardData[]> = { You: nextHand };
@@ -2326,7 +2341,7 @@ export default function TarotGamePage() {
       hand: finalRound ? [] : excluded === player.name ? player.hand.filter((card) => card.name !== "The Hanged Man") : player.hand,
     })));
     setPhase("results");
-    playGameSound("flourish");
+    playGameSound(resolvedTeam.length ? "round-win" : "flourish");
     announce(!resolvedTeam.length
       ? "No single winning team. All active field cards were sent to the trash pile."
       : "The winning team received all eligible cards from every player's board, including unconnected cards and additional strings. Played wild cards went to the trash. Prize cards were dealt evenly and randomly among the winning team.");
