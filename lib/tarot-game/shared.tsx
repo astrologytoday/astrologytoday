@@ -412,7 +412,7 @@ export function riderWaiteDescription(card: TarotCardData): string {
   return "In the Rider–Waite tradition, this card's imagery is associated with " + (themes[rank] ?? "its suit's themes") + ", expressed through " + (suitThemes[card.suit ?? ""] ?? "the card's symbolism") + ".";
 }
 
-export function CardFace({ card, small = false, onClick, selected = false, draggable = false, dragging = false, onPointerDown, cardRef }: { card: TarotCardData; small?: boolean; onClick?: () => void; selected?: boolean; draggable?: boolean; dragging?: boolean; onPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void; cardRef?: (node: HTMLButtonElement | null) => void }) {
+export function CardFace({ card, small = false, onClick, selected = false, draggable = false, dragging = false, onPointerDown, cardRef }: { card: TarotCardData; small?: boolean; onClick?: (event: ReactMouseEvent<HTMLButtonElement>) => void; selected?: boolean; draggable?: boolean; dragging?: boolean; onPointerDown?: (event: ReactPointerEvent<HTMLButtonElement>) => void; cardRef?: (node: HTMLButtonElement | null) => void }) {
   const rankWords: Record<string, string> = { "2": "Two", "3": "Three", "4": "Four", "5": "Five", "6": "Six", "7": "Seven", "8": "Eight", "9": "Nine", "10": "Ten" };
   const artworkName = card.name.replace(/^(2|3|4|5|6|7|8|9|10) of /, (_, rank: string) => rankWords[rank] + " of ");
   // Wikimedia catalogs these two Ace scans under "One of ..." rather than "Ace of ...".
@@ -424,7 +424,7 @@ export function CardFace({ card, small = false, onClick, selected = false, dragg
   const imageUrl = "https://commons.wikimedia.org/wiki/Special:FilePath/" +
     encodeURIComponent(commonsName + " (Rider-Waite Smith tarot deck).png") + "?width=500";
   return (
-    <button type="button" draggable={false} className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "") + (dragging ? " is-dragging" : "") + (draggable ? " is-draggable" : "")} onClick={onClick} onPointerDown={onPointerDown} ref={cardRef} aria-label={card.name}>
+    <button type="button" draggable={false} className={"tarot-card" + (small ? " tarot-card-small" : "") + (selected ? " is-selected" : "") + (dragging ? " is-dragging" : "") + (draggable ? " is-draggable" : "")} onClick={(event) => onClick?.(event)} onPointerDown={onPointerDown} ref={cardRef} aria-label={card.name}>
       <span className="tarot-card-inner">
         <img className="tarot-card-image" src={imageUrl} alt={card.name} loading="lazy" />
         
