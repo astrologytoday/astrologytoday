@@ -3596,7 +3596,7 @@ function buildSinglePersonChartSection(data: SinglePersonReportData) {
     const degree = getReportPointDegree(point.key, data.degrees);
     if (!sign || degree === undefined || data.degreeMarkers[point.key as ChartBody] !== "CD") continue;
     const roundedDegree = Math.round(degree);
-    const entry = `${SIGN_LABELS[sign]} ${point.label} (${getReportDegreeNumber(degree)}°)`;
+    const entry = `${SIGN_LABELS[sign]} ${point.label} (${roundedDegree}°)`;
     if (roundedDegree >= 2 && roundedDegree <= 3) criticalEntries.push(entry);
     if (roundedDegree >= 27 && roundedDegree <= 29) anareticEntries.push(entry);
   }
@@ -3753,7 +3753,18 @@ function buildDecansSection(placements: PlacementMap) {
 }
 
 function buildHouseAnalysisSection(birthDetails: BirthDetails, houses: HouseAssignment[]) {
-  if (!birthDetails.birthTimeKnown || houses.length === 0) return "H. HOUSE ANALYSIS\nN/A";
+  const hasCalculatedBirthData = Boolean(
+    birthDetails.month &&
+      birthDetails.day &&
+      birthDetails.year &&
+      birthDetails.location.trim() &&
+      birthDetails.latitude !== null &&
+      birthDetails.longitude !== null &&
+      birthDetails.timezone
+  );
+  if (!birthDetails.birthTimeKnown || !hasCalculatedBirthData || houses.length === 0) {
+    return "H. HOUSE ANALYSIS\nN/A";
+  }
 
   const lines = HOUSE_COPY.map((label, index) => {
     const assignment = houses[index];
