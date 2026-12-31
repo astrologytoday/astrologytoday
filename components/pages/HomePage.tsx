@@ -1736,7 +1736,7 @@ export default function HomePage({
                 }}
               >
                 <img
-                  src="/october-2026-issue.png"
+                  src="https://pub-aaf69efb40de4f3c99e759fb275b11c9.r2.dev/Tarocchi%20poster.jpg"
                   alt="October 2026 Astrological Report cover"
                   className="home-mock-magazine-image"
                 />
