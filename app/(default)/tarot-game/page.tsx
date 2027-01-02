@@ -891,7 +891,7 @@ export default function TarotGamePage() {
     ].filter((value): value is string => typeof value === "string");
     active.filter((key) => !popupStateRef.current.includes(key)).forEach(() => playGameSound("pop"));
     popupStateRef.current = active;
-  }, [showRules, showResetConfirm, onlineEntryOpen, firstAskingNoticeOpen, hangedAlert, allianceNotice, cardInfoVisible, deckViewer, trashPileViewer, prizePileViewer, phase]);
+  }, [showRules, showResetConfirm, onlineEntryOpen, firstAskingNoticeOpen, hangedAlert, allianceNotice, deckViewer, trashPileViewer, prizePileViewer, phase]);
 
   useEffect(() => {
     if (!draggedHandCardId) return;
